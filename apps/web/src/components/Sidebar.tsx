@@ -4052,7 +4052,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               if (showRecentSearches) clearSearchHighlight();
             }}
           >
-            <ForkSidebar.QueueTabs tabs={sidebarTabs} />
+            <ForkSidebar.QueueTabs tabs={sidebarTabs} isListShown={showThreadList} />
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
               terminalThreadButton={

@@ -62,27 +62,35 @@ export const dispatchOnlyIfIdle = Effect.fn("EnvironmentCommands.dispatchOnlyIfI
 export const isGuarded = (command: OrchestrationV2Command) =>
   "onlyIfIdle" in command && command.onlyIfIdle === true;
 
-/** What a click changes about the row of a thread. None of them carries a text of the user. */
-const ROW_CHANGES: ReadonlySet<OrchestrationV2Command["type"]> = new Set([
-  "thread.archive",
-  "thread.unarchive",
-  "thread.settle",
-  "thread.unsettle",
-  "thread.snooze",
-  "thread.unsnooze",
+/**
+ * These keep their own rules: they carry a text of the user, which a late failure must not touch.
+ * `prepared-run.retry` answers only after an old checkout is gone, which can take long.
+ */
+const UNBOUNDED: ReadonlySet<OrchestrationV2Command["type"]> = new Set([
+  "message.dispatch",
+  "queued-run.edit",
+  "runtime-request.respond",
+  "thread.create",
+  "thread.fork",
+  "thread.metadata.update",
+  "thread.group.set",
+  "thread.tag.set",
+  "prepared-run.retry",
 ]);
 
 /**
- * Ends the wait for a server that took a row change and does not answer. The change then no longer
+ * Ends the wait for a server that took a command and does not answer. The change then no longer
  * shows, the next command of the thread goes out, and the list of the server says what happened.
+ * The time starts when the command goes out, and not while it waits behind another one.
  * The error is not "unavailable", because the outbox would send such a change again.
  */
-export const boundRowChange = <A, E, R>(
+export const boundAnswer = <A, E, R>(
   answer: Effect.Effect<A, E, R>,
   command: OrchestrationV2Command,
 ) =>
-  ROW_CHANGES.has(command.type)
-    ? answer.pipe(
+  UNBOUNDED.has(command.type)
+    ? answer
+    : answer.pipe(
         Effect.timeoutOrElse({
           duration: "60 seconds",
           orElse: () =>
@@ -90,10 +98,10 @@ export const boundRowChange = <A, E, R>(
               new OrchestrationV2DispatchCommandError({
                 commandId: command.commandId,
                 commandType: command.type,
-                message: "The machine did not answer within 60 seconds.",
+                message:
+                  "The machine did not answer within 60 seconds. The change may still arrive.",
                 code: THREAD_OUTCOME_UNKNOWN_CODE,
               }),
             ),
         }),
-      )
-    : answer;
+      );

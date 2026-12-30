@@ -370,12 +370,12 @@ it.layer(
       expect(yield* mayRun("managed")).toBe(false);
       // No poll ran since, so only a fresh look knows of the program.
       state = "busy";
-      expect(yield* mayRun("managed")).toBe(true);
+      expect(yield* mayRun("managed")).toBe("program");
       state = "fails";
-      expect(yield* mayRun("managed")).toBe(true);
+      expect(yield* mayRun("managed")).toBe("program");
       // It can be the program itself, and then it has no child process.
       state = "idle";
-      expect(yield* mayRun("custom")).toBe(true);
+      expect(yield* mayRun("custom")).toBe("customShell");
     }).pipe(Effect.provideService(SpawnExecutableResolution, fakeExecutables)),
   );
 

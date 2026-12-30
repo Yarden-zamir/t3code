@@ -13,7 +13,7 @@ const NOT_IDLE = /It stays as it is/;
 const terminalsOf = (...threads: string[]) => ({
   services: Layer.succeed(TerminalManager.TerminalManager, {
     forkMayRunProgram: ({ threadId }: { readonly threadId: string }) =>
-      Effect.succeed(threads.includes(threadId)),
+      Effect.succeed(threads.includes(threadId) && "program"),
   } as unknown as TerminalManager.TerminalManager["Service"]),
 });
 

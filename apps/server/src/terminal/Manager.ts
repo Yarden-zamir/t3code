@@ -116,6 +116,7 @@ import {
   applyForkProcessPoll,
   applyForkShellOutput,
   type ForkTerminalSession,
+  type MayRunProgram,
   forkShellSpawned,
   forkSummaryFields,
   makeAttachCounts,
@@ -367,8 +368,7 @@ export class TerminalManager extends Context.Service<
       ReadonlyArray<{ readonly threadId: string; readonly programRuns: boolean }>
     >;
 
-    /** Fork: false only when a fresh look shows that no terminal of the thread runs anything. */
-    readonly forkMayRunProgram: (input: { readonly threadId: string }) => Effect.Effect<boolean>;
+    readonly forkMayRunProgram: MayRunProgram;
 
     /**
      * Fork: moves a running session, with its process and its output, to a key that has no
@@ -4991,7 +4991,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       Effect.map(({ sessions }) => unattachedThreadScreens(sessions, forkAttachCounts)),
     );
 
-  const forkMayRunProgram: TerminalManager["Service"]["forkMayRunProgram"] = ({ threadId }) =>
+  const forkMayRunProgram: MayRunProgram = ({ threadId }) =>
     sessionsForThread(threadId).pipe(
       Effect.flatMap((sessions) =>
         mayRunProgram(sessions, acquireSubprocessInspector(CLOSE_IDLE_QUERY_TIMEOUT.win32)),

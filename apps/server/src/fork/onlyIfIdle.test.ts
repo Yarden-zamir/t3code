@@ -8,7 +8,7 @@ import * as Layer from "effect/Layer";
 
 import type { ProjectionStoreV2 } from "../orchestration-v2/ProjectionStore.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
-import { makeRefuseBusy, THREAD_NOT_IDLE_MESSAGE } from "./onlyIfIdle.ts";
+import { CUSTOM_SHELL_MESSAGE, makeRefuseBusy, THREAD_NOT_IDLE_MESSAGE } from "./onlyIfIdle.ts";
 
 const threadId = ThreadId.make("thread");
 const idle = {
@@ -17,10 +17,10 @@ const idle = {
   limitRecovery: null,
 } as unknown as OrchestrationV2ThreadShell;
 
-const terminals = (busy?: string) =>
+const terminals = (busy?: string, why: "program" | "customShell" = "program") =>
   Layer.succeed(TerminalManager.TerminalManager, {
     forkMayRunProgram: ({ threadId }: { readonly threadId: string }) =>
-      Effect.succeed(threadId === busy),
+      Effect.succeed(threadId === busy && why),
   } as unknown as TerminalManager.TerminalManager["Service"]);
 
 const answer = (
@@ -89,6 +89,12 @@ describe("onlyIfIdle", () => {
     Effect.gen(function* () {
       expect(yield* answer(idle, true)).toBe(THREAD_NOT_IDLE_MESSAGE);
     }).pipe(Effect.provide(terminals(threadId))),
+  );
+
+  it.effect("says when a custom shell is why it leaves a thread alone", () =>
+    Effect.gen(function* () {
+      expect(yield* answer(idle, true)).toBe(CUSTOM_SHELL_MESSAGE);
+    }).pipe(Effect.provide(terminals(threadId, "customShell"))),
   );
 
   it.effect("leaves a thread alone when nobody can say what runs in its terminals", () =>

@@ -53,7 +53,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { setBackgroundUse } from "../connection/backgroundUse.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
-import { boundRowChange, dispatchOnlyIfIdle, isGuarded } from "./forkCommands.ts";
+import { boundAnswer, dispatchOnlyIfIdle, isGuarded } from "./forkCommands.ts";
 import {
   currentSession,
   EnvironmentRpcUnavailableError,
@@ -387,7 +387,7 @@ const dispatch = Effect.fnUntraced(function* (command: OrchestrationV2Command) {
   const session = yield* currentSession();
   observe(session);
   return yield* requestInSession(session, ORCHESTRATION_V2_WS_METHODS.dispatchCommand, command);
-}, boundRowChange);
+}, boundAnswer);
 
 // The socket can close after the server accepted the frame but before it answered.
 // The server replays an accepted commandId from its receipt, so the same command

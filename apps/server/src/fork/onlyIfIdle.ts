@@ -1,4 +1,5 @@
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { THREAD_CUSTOM_SHELL_CODE, THREAD_NOT_IDLE_CODE } from "@t3tools/contracts/forkOnlyIfIdle";
 import type { OrchestrationV2ServerCommand } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -13,6 +14,17 @@ import * as TerminalManager from "../terminal/Manager.ts";
 /** Clients count these by `THREAD_NOT_IDLE_CODE`, and show the text of a single one. */
 export const THREAD_NOT_IDLE_MESSAGE =
   "This thread works, has work or a message waiting, or asks something. It stays as it is.";
+
+export const CUSTOM_SHELL_MESSAGE =
+  "A terminal of this thread uses a custom shell, so T3 Code cannot see whether something runs in it. The thread stays as it is.";
+
+/** The `code` of a refusal, by its text. */
+export const guardRefusalCode = (detail: string | undefined) =>
+  detail === THREAD_NOT_IDLE_MESSAGE
+    ? THREAD_NOT_IDLE_CODE
+    : detail === CUSTOM_SHELL_MESSAGE
+      ? THREAD_CUSTOM_SHELL_CODE
+      : undefined;
 
 /**
  * Fork: refuses an archive or settle with `onlyIfIdle` while the thread has anything to lose. It
@@ -30,7 +42,7 @@ export const makeRefuseBusy = Effect.fn("OnlyIfIdle.make")(function* (
   // Without the manager nobody knows, so the thread counts as busy.
   const mayRunProgram = (threadId: ThreadId) =>
     Option.isNone(terminals)
-      ? Effect.succeed(true)
+      ? Effect.succeed("program" as const)
       : terminals.value.forkMayRunProgram({ threadId });
 
   /**
@@ -83,8 +95,7 @@ export const makeRefuseBusy = Effect.fn("OnlyIfIdle.make")(function* (
       (shell.pendingGuestMessageCount ?? 0) > 0 ||
       (shell.pendingBackgroundTasks ?? []).length > 0 ||
       (shell.runningSubagentCount ?? 0) > 0 ||
-      (yield* resumesAfterLimit(command.threadId)) ||
-      (yield* mayRunProgram(command.threadId))
+      (yield* resumesAfterLimit(command.threadId))
     )
       return yield* Effect.fail(THREAD_NOT_IDLE_MESSAGE);
     // What an ended run still has to start again: a message it did not read, and a result of a
@@ -105,5 +116,11 @@ export const makeRefuseBusy = Effect.fn("OnlyIfIdle.make")(function* (
       )
     )
       return yield* Effect.fail(THREAD_NOT_IDLE_MESSAGE);
+    // The dearest question comes last, because it can look at every process of the host.
+    const program = yield* mayRunProgram(command.threadId);
+    if (program !== false)
+      return yield* Effect.fail(
+        program === "customShell" ? CUSTOM_SHELL_MESSAGE : THREAD_NOT_IDLE_MESSAGE,
+      );
   });
 });

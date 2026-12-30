@@ -8,6 +8,7 @@ import {
 import { EnvironmentRpcUnavailableError } from "@t3tools/client-runtime/rpc";
 import { EnvironmentAuthorizationError } from "@t3tools/contracts/auth";
 import {
+  THREAD_CUSTOM_SHELL_CODE,
   THREAD_GUARD_UNSUPPORTED_CODE,
   THREAD_NOT_IDLE_CODE,
   THREAD_OUTCOME_UNKNOWN_CODE,
@@ -19,7 +20,13 @@ import * as Schema from "effect/Schema";
 const PARALLEL = 4;
 
 /** `unknown`: it was sent, and nobody knows what came of it. The others did not change. */
-export type LeftReason = "busy" | "changed" | "unreachable" | "outdated" | "unknown";
+export type LeftReason =
+  | "busy"
+  | "customShell"
+  | "changed"
+  | "unreachable"
+  | "outdated"
+  | "unknown";
 export interface LeftThread<T> {
   readonly thread: T;
   readonly why: LeftReason | { readonly error: unknown };
@@ -32,12 +39,13 @@ const isUnreachable = Schema.is(
   Schema.Union([EnvironmentRpcUnavailableError, EnvironmentAuthorizationError]),
 );
 
-function whyLeft(result: Result): LeftThread<unknown>["why"] | null {
+export function whyLeft(result: Result): LeftThread<unknown>["why"] | null {
   if (result._tag === "Success") return null;
   if (isAtomCommandInterrupted(result) || isAtomCommandOutcomeUnknown(result)) return "unknown";
   const error = squashAtomCommandFailure(result);
   if (isDispatchError(error) && error.code === THREAD_OUTCOME_UNKNOWN_CODE) return "unknown";
   if (isDispatchError(error) && error.code === THREAD_NOT_IDLE_CODE) return "busy";
+  if (isDispatchError(error) && error.code === THREAD_CUSTOM_SHELL_CODE) return "customShell";
   if (isDispatchError(error) && error.code === THREAD_GUARD_UNSUPPORTED_CODE) return "outdated";
   return isUnreachable(error) ? "unreachable" : { error };
 }
@@ -74,3 +82,7 @@ export async function runForThreads<T extends { readonly environmentId: string }
   await Promise.all([...new Set(threads.map((thread) => thread.environmentId))].map(askMachine));
   return left;
 }
+
+/** After Undo nobody asks why a thread stayed. One that can still change is always said. */
+export const leftToSay = <T>(left: ReadonlyArray<LeftThread<T>>, isUndone: boolean) =>
+  isUndone ? left.filter(({ why }) => why === "unknown") : left;

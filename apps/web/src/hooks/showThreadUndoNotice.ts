@@ -14,7 +14,7 @@ import { announce, cancelAnnouncement } from "../lib/announce";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
-import { addUndo, batchOf, claimsShortcut, type ThreadUndoBatch } from "./threadUndoBatch";
+import * as Batch from "./threadUndoBatch";
 
 type UndoResult =
   | AtomCommandResult<unknown, unknown>
@@ -29,7 +29,7 @@ type UndoOptions = {
 };
 
 type UndoNotice = {
-  progress: ReturnType<ThreadUndoBatch["progress"]> | undefined;
+  progress: ReturnType<Batch.ThreadUndoBatch["progress"]> | undefined;
   action: UndoOptions["action"];
   count: number;
   undo: () => Promise<void>;
@@ -162,7 +162,6 @@ function setNotice(notice: UndoNotice | null) {
 }
 
 let liveUndos: UndoOptions[] = [];
-let shown: UndoOptions[] = [];
 let expiry: ReturnType<typeof setTimeout> | undefined;
 // A new notice owns mod+z even inside a text field, until the user presses
 // another key or edits text. After that, mod+z is the field's own undo again.
@@ -171,8 +170,8 @@ let shortcutClaimed = false;
 function scheduleExpiry() {
   clearTimeout(expiry);
   expiry = setTimeout(() => {
-    if (shown.some((entry) => batchOf(entry)?.progress())) return;
-    const expired = shown;
+    const expired = Batch.shown;
+    if (expired.some((entry) => Batch.batchOf(entry)?.progress())) return;
     liveUndos = liveUndos.filter((entry) => !expired.includes(entry));
     for (const { claim, commit } of expired) {
       claim.finish();
@@ -188,6 +187,7 @@ function refreshNotice() {
   for (const entry of stale) entry.commit?.();
   const latest = liveUndos.at(-1);
   if (!latest) {
+    Batch.show([]);
     clearTimeout(expiry);
     setNotice(null);
     return;
@@ -195,15 +195,14 @@ function refreshNotice() {
   const group: UndoOptions[] = [];
   for (let index = liveUndos.length - 1; index >= 0; index--) {
     const entry = liveUndos[index]!;
-    if (entry.action !== latest.action || batchOf(entry) !== batchOf(latest)) break;
+    if (entry.action !== latest.action || Batch.batchOf(entry) !== Batch.batchOf(latest)) break;
     group.push(entry);
   }
-  if (group.at(-1) !== shown.at(-1)) scheduleExpiry();
-  shown = group;
+  if (Batch.show(group)) scheduleExpiry();
   setNotice({
     action: latest.action,
     count: group.length,
-    progress: batchOf(latest)?.progress(),
+    progress: Batch.batchOf(latest)?.progress(),
     undo: async () => {
       const current = group.filter((entry) => liveUndos.includes(entry) && entry.claim.isCurrent());
       if (current.length === 0) return;
@@ -293,9 +292,8 @@ export function releaseThreadUndoShortcut() {
 /** Shows one compact confirmation for the currently undoable thread actions. */
 export function showThreadUndoNotice(options: UndoOptions) {
   if (!options.claim.isCurrent()) return;
-  addUndo(liveUndos, options);
-  if (claimsShortcut(options)) shortcutClaimed = true;
+  Batch.addUndo(liveUndos, options);
+  if (Batch.claimsShortcut(options)) shortcutClaimed = true;
   refreshNotice();
-  scheduleExpiry();
-  if (batchOf(options)?.isUndone) undoLatestThreadAction();
+  if (Batch.batchOf(options)?.isUndone) undoLatestThreadAction();
 }

@@ -6,6 +6,7 @@
 import type { TerminalSummary } from "@t3tools/contracts/terminal";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import type * as Scope from "effect/Scope";
 
@@ -44,6 +45,7 @@ export const makeForkTerminalSession = (shellName: string | null): ForkTerminalS
   shellConfirmedAt: 0,
   shellMarks: null,
   command: null,
+  commandIsOpen: false,
   commandStartedAt: 0,
   commandEndedAt: null,
   shellName,
@@ -74,6 +76,7 @@ export function resetForkSessionForStart(session: ForkSessionHost): void {
   session.fork.attention = null;
   session.fork.shell = null;
   session.fork.command = null;
+  session.fork.commandIsOpen = false;
   session.fork.commandEndedAt = null;
   resetForkShellMarks(session);
 }
@@ -188,10 +191,14 @@ export const unattachedThreadScreens = (
       programRuns: session.hasRunningSubprocess,
     }));
 
+type ProgramState = "program" | "customShell" | false;
+/** False only when it is sure that no terminal of the thread runs anything. */
+export type MayRunProgram = (input: { readonly threadId: string }) => Effect.Effect<ProgramState>;
+
 /**
- * Whether one of the terminals can run a program, for an action that would end it. It asks the
- * host now. True also when the host does not answer, or when nobody can tell: a shell that still
- * starts, and a custom shell, which can be the program itself.
+ * Whether one of the terminals can run a program, for an action that would end it. What the
+ * session knows comes first, and the host is only asked when that leaves it open. No answer counts
+ * as a program. Nobody can tell for a custom shell, which can be the program itself.
  */
 export const mayRunProgram = Effect.fn("terminal.mayRunProgram")(function* <E, F>(
   sessions: ReadonlyArray<
@@ -210,20 +217,26 @@ export const mayRunProgram = Effect.fn("terminal.mayRunProgram")(function* <E, F
       F
     >;
   }>,
-) {
+): Effect.fn.Return<ProgramState> {
   const live = sessions.filter(({ status }) => status === "starting" || status === "running");
+  const isKnown = live.some(
+    ({ pid, shell, fork }) =>
+      pid === null ||
+      shell === null ||
+      fork.commandIsOpen ||
+      fork.shell === "starting" ||
+      fork.shell === "running",
+  );
+  if (isKnown) return "program";
+  if (live.some(({ fork }) => fork.customShell)) return "customShell";
   if (live.length === 0) return false;
   const { inspector } = yield* look;
-  if (Result.isFailure(inspector)) return true;
-  for (const { pid, shell, fork } of live) {
-    if (pid === null || shell === null || fork.customShell) return true;
-    // The marks of the shell also know work without a process of its own.
-    if (fork.shell === "starting" || fork.shell === "running") return true;
-    const runs = yield* inspector.success(pid, shell).pipe(
+  if (Result.isFailure(inspector)) return "program";
+  const runs = yield* Effect.findFirst(live, ({ pid, shell }) =>
+    inspector.success(pid!, shell).pipe(
       Effect.map((result) => result.hasRunningSubprocess),
       Effect.orElseSucceed(() => true),
-    );
-    if (runs) return true;
-  }
-  return false;
+    ),
+  );
+  return Option.isSome(runs) && "program";
 });

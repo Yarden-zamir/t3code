@@ -13,9 +13,6 @@ import type { showThreadUndoNotice } from "./showThreadUndoNotice";
 
 type UndoOptions = Parameters<typeof showThreadUndoNotice>[0];
 
-/** Reads as "said already": no error, and not counted as undone. */
-const NOTHING = () => AsyncResult.failure(Cause.interrupt());
-
 export class ThreadUndoBatch {
   isUndone = false;
   private isOpen = true;
@@ -25,8 +22,11 @@ export class ThreadUndoBatch {
   constructor(
     action: UndoOptions["action"],
     private readonly total: number,
-    /** Takes a thread out of an Undo when it no longer is as this action left it. */
-    private readonly isAsLeft: (threadKey: string) => boolean,
+    /** Runs the Undo of one thread, or leaves the thread alone. */
+    private readonly takeBack: (
+      threadKey: string,
+      undo: UndoOptions["undo"],
+    ) => ReturnType<UndoOptions["undo"]>,
     show: typeof showThreadUndoNotice,
   ) {
     this.start = {
@@ -35,7 +35,8 @@ export class ThreadUndoBatch {
       failureTitle: "",
       undo: async () => {
         this.isUndone = true;
-        return NOTHING();
+        // No error, and not counted as undone.
+        return AsyncResult.failure(Cause.interrupt());
       },
     };
     show(this.start);
@@ -62,7 +63,7 @@ export class ThreadUndoBatch {
     if (!list.includes(this.start)) this.isUndone = true;
     this.done += 1;
     const { threadKey } = entry.claim;
-    const undo = async () => (this.isAsLeft(threadKey) ? entry.undo() : NOTHING());
+    const undo = () => this.takeBack(threadKey, entry.undo);
     const last = list.findLastIndex((other) => batchOf(other) === this);
     list.splice(last === -1 ? list.length : last + 1, 0, { ...entry, undo });
   }
@@ -83,3 +84,13 @@ export function addUndo(list: UndoOptions[], entry: UndoOptions) {
 
 /** A thread of a running action does not take the shortcut back from a text field. */
 export const claimsShortcut = (entry: UndoOptions) => batchOf(entry)?.isStart(entry) ?? true;
+
+/** The entries of the notice that shows now, the newest first. */
+export let shown: ReadonlyArray<UndoOptions> = [];
+
+/** Returns whether the notice needs its whole time again: it is another one, or got one more. */
+export function show(next: ReadonlyArray<UndoOptions>): boolean {
+  const before = shown;
+  shown = next;
+  return next.some((entry) => !before.includes(entry)) || next.at(-1) !== before.at(-1);
+}

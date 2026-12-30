@@ -31,6 +31,7 @@ import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import type { RpcSession } from "../rpc/session.ts";
 import { EnvironmentThreads } from "../state/environmentThreads.ts";
 import { createThreadEnvironmentAtoms } from "../state/threadCommands.ts";
+import { boundAnswer } from "./forkCommands.ts";
 import * as ThreadCommandQueue from "../state/threadCommandQueue.ts";
 import * as EnvironmentShells from "../state/environmentShells.ts";
 import {
@@ -158,6 +159,9 @@ const makeMachine = Effect.fn("TestForkCommands.makeMachine")(function* (options
   return {
     sent,
     asked: Deferred.await(asked),
+    pin: Effect.exit(
+      commands.pin.run(registry, { environmentId, input: { ...input, orderKey: "a" } }),
+    ),
     run,
     kept: outbox
       .update((entries) => entries)
@@ -244,3 +248,28 @@ it.effect.each([true, undefined])(
       expect([machine.isSettled(), yield* machine.kept]).toEqual([false, []]);
     }).pipe(Effect.scoped),
 );
+
+it.effect("ends the wait for a pin too, which an Undo can send", () =>
+  Effect.gen(function* () {
+    const machine = yield* makeMachine({ answer: Effect.never });
+    const pin = yield* Effect.forkChild(machine.pin, { startImmediately: true });
+    yield* machine.asked;
+    const snooze = yield* Effect.forkChild(machine.run("snooze"), { startImmediately: true });
+    yield* TestClock.adjust("60 seconds");
+    expect(failureOf(yield* Fiber.join(pin))).toMatchObject({ code: THREAD_OUTCOME_UNKNOWN_CODE });
+    expect(Exit.isSuccess(yield* Fiber.join(snooze))).toBe(true);
+  }).pipe(Effect.scoped),
+);
+
+it("ends no wait that holds a text of the user", () => {
+  const never = Effect.never;
+  const bounded = (type: string) =>
+    boundAnswer(never, { type } as OrchestrationV2Command) !== never;
+  expect(["thread.pin", "thread.active.reorder", "thread.stop"].map(bounded)).toEqual([
+    true,
+    true,
+    true,
+  ]);
+  const texts = ["message.dispatch", "queued-run.edit", "runtime-request.respond"];
+  expect(texts.map(bounded)).toEqual([false, false, false]);
+});

@@ -30,7 +30,13 @@ import { useUiStateStore } from "../../uiStateStore";
 import { hasReadState } from "../../upNext/ignoresRead";
 import { canMarkLatestRunUnread } from "../threadActionMenu.logic";
 import { toastManager } from "../ui/toast";
-import { type LeftReason, type LeftThread, runForThreads } from "./bulkThreadRun";
+import {
+  type LeftReason,
+  type LeftThread,
+  leftToSay,
+  runForThreads,
+  whyLeft,
+} from "./bulkThreadRun";
 import { withLocalVisit } from "./sidebarTabs.logic";
 
 export type BulkThreadAction =
@@ -137,6 +143,9 @@ export function isAsLeft(
     : thread.settledOverride === "settled" && thread.snoozedUntil === null && !thread.pinnedAt;
 }
 
+/** The group action says why a thread stayed, so its row says nothing. */
+const SAID_ALREADY: Result = AsyncResult.failure(Cause.interrupt());
+
 const NOTICES = { archive: "Archived", settle: "Settled", snooze: "Snoozed" } as const;
 
 /** A thread that is there already is not one that the action leaves alone. */
@@ -147,14 +156,26 @@ export function useGroupThreadAction() {
   const gt = useGT();
   const m = useMessages();
 
-  const sayLeft = (left: ReadonlyArray<LeftThread<SidebarThreadSummary>>, total: number) => {
+  const sayLeft = (
+    action: BulkThreadAction,
+    left: ReadonlyArray<LeftThread<SidebarThreadSummary>>,
+    total: number,
+  ) => {
     const failure = left.find(({ why }) => typeof why === "object");
     const reasonOf = {
       busy: gt`They have work or ask something.`,
       changed: gt`They changed or left the group.`,
       unreachable: gt`Their machine cannot be reached or changed from here.`,
       outdated: gt`Their machine needs a newer T3 Code for this.`,
-      unknown: gt`Their machine has not answered. They can still change.`,
+      customShell: gt`Their terminal uses a custom shell, so T3 Code cannot see whether something runs.`,
+      unknown:
+        action === "archive"
+          ? gt`Their machine did not answer. They may still be archived.`
+          : action === "settle"
+            ? gt`Their machine did not answer. They may still be settled.`
+            : action === "snooze"
+              ? gt`Their machine did not answer. They may still be snoozed.`
+              : gt`Their machine did not answer. They may still change.`,
       failed:
         thrownErrorMessage(typeof failure?.why === "object" ? failure.why.error : null, m) ??
         gt`An error occurred.`,
@@ -172,7 +193,9 @@ export function useGroupThreadAction() {
       title:
         unknown === 0
           ? gt`Left ${{ leftCount }} of ${{ total }} threads as they are`
-          : gt`Left ${{ leftCount }} of ${{ total }} threads as they are, ${{ unknown }} unknown`,
+          : leftCount === 0
+            ? gt`No answer for ${{ unknown }} of ${{ total }} threads`
+            : gt`Left ${{ leftCount }} of ${{ total }} threads as they are, ${{ unknown }} unknown`,
       description: lines.join("\n"),
     });
   };
@@ -192,23 +215,29 @@ export function useGroupThreadAction() {
   }) => {
     const { action, asked, act } = input;
     const group = input.group.filter((thread) => !isThere(action, thread));
-    /** Changed again since, for example on another machine, so Undo leaves them alone. */
-    const newer: LeftThread<SidebarThreadSummary>[] = [];
+    /** What Undo did not take back, or cannot know. All of one moment go into one notice. */
+    const kept: LeftThread<SidebarThreadSummary>[] = [];
+    const keep = (threadKey: string, why: "changed" | "unknown") => {
+      const thread = group.find((member) => upNextThreadKey(member) === threadKey);
+      if (thread && kept.push({ thread, why }) === 1)
+        queueMicrotask(() => sayLeft(action, kept.splice(0), group.length));
+      return SAID_ALREADY;
+    };
     const askedKeys = new Set(asked.map(upNextThreadKey));
     const batch =
       asked.length > 0 && (action === "archive" || action === "settle" || action === "snooze")
         ? new ThreadUndoBatch(
             NOTICES[action],
             asked.length,
-            (threadKey) => {
+            async (threadKey, undo) => {
               const ref = parseScopedThreadKey(threadKey);
-              const now = ref && readThreadShell(ref);
-              if (isAsLeft(action, now, input.snoozedUntil)) return true;
-              const thread = group.find((member) => upNextThreadKey(member) === threadKey);
-              // All of them are looked at in one go, and then said in one notice.
-              if (thread && newer.push({ thread, why: "changed" }) === 1)
-                queueMicrotask(() => sayLeft(newer.splice(0), group.length));
-              return false;
+              // It changed again since, for example on another machine.
+              if (!isAsLeft(action, ref && readThreadShell(ref), input.snoozedUntil))
+                return keep(threadKey, "changed");
+              const result = await undo();
+              return result._tag !== "Refused" && whyLeft(result) === "unknown"
+                ? keep(threadKey, "unknown")
+                : result;
             },
             showThreadUndoNotice,
           )
@@ -242,12 +271,10 @@ export function useGroupThreadAction() {
     );
     batch?.close();
     if (working !== null) toastManager.close(working);
-    if (left.length > 0 && !batch?.isUndone) sayLeft(left, group.length);
+    const said = leftToSay(left, batch?.isUndone === true);
+    if (said.length > 0) sayLeft(action, said, group.length);
   };
 }
-
-/** The group action says why a thread stayed, so its row says nothing. */
-const SAID_ALREADY: Result = AsyncResult.failure(Cause.interrupt());
 
 export type SettledTogether = ReturnType<ReturnType<typeof settleTogether>>;
 

@@ -1,5 +1,6 @@
 import { CommandId } from "@t3tools/contracts/baseSchemas";
 import {
+  THREAD_CUSTOM_SHELL_CODE,
   THREAD_GUARD_UNSUPPORTED_CODE,
   THREAD_NOT_IDLE_CODE,
   THREAD_OUTCOME_UNKNOWN_CODE,
@@ -11,7 +12,7 @@ import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
-import { runForThreads } from "../components/sidebar/bulkThreadRun";
+import { leftToSay, runForThreads } from "../components/sidebar/bulkThreadRun";
 import {
   releaseThreadUndoShortcut,
   showThreadUndoNotice,
@@ -36,6 +37,16 @@ interface Row {
 const rows = (environmentId: string, ...keys: string[]): Row[] =>
   keys.map((key) => ({ environmentId, key }));
 
+const NO_ANSWER = AsyncResult.failure(
+  Cause.fail(
+    new OrchestrationV2DispatchCommandError({
+      commandId: CommandId.make("command"),
+      commandType: "thread.settle",
+      message: "no answer",
+      code: THREAD_OUTCOME_UNKNOWN_CODE,
+    }),
+  ),
+);
 const isRunning = () => notice()?.progress != null;
 
 /** Threads that each answer when the test says so, and the ones that are snoozed by now. */
@@ -68,7 +79,7 @@ function machines() {
     const batch = new ThreadUndoBatch(
       "Snoozed",
       threads.length,
-      (key) => !newer.has(key),
+      async (key, undo) => (newer.has(key) ? AsyncResult.failure(Cause.interrupt()) : undo()),
       showThreadUndoNotice,
     );
     return runForThreads(
@@ -130,6 +141,20 @@ it("keeps a single action of the same kind apart, and both notices are seen", as
   expect([...snoozed]).toEqual(["alone"]);
 });
 
+it("lets a notice go in time while a hidden group makes progress", async () => {
+  const { snooze, answer, snoozeAll } = machines();
+  const run = snoozeAll(rows("mac", "a", "b"));
+  void snooze("alone");
+  await answer("alone");
+  expect(isRunning()).toBe(false);
+  await tick(3_000);
+  await answer("a");
+  await tick(2_000);
+  expect(isRunning()).toBe(true);
+  await answer("b");
+  await run;
+});
+
 it("binds each answer to the action that asked, when a newer one has the same thread", async () => {
   const { snoozed, answer, snoozeAll, undo } = machines();
   void snoozeAll(rows("mac", "a"));
@@ -163,23 +188,30 @@ it("does not take the shortcut back from a text field with each answer", async (
   expect(threadUndoClaimsShortcut()).toBe(false);
 });
 
+it("still says after Undo that a thread may change, when no answer came", async () => {
+  const { undo } = machines();
+  const answer = Promise.withResolvers<void>();
+  const batch = new ThreadUndoBatch("Archived", 1, (_, take) => take(), showThreadUndoNotice);
+  const run = runForThreads(
+    rows("silent", "a"),
+    () => batch.send(() => answer.promise.then(() => NO_ANSWER)),
+    () => batch.isUndone,
+  );
+  await undo();
+  answer.resolve();
+  const left = await run;
+  batch.close();
+  expect(leftToSay(left, batch.isUndone)).toMatchObject([{ thread: { key: "a" }, why: "unknown" }]);
+  expect(leftToSay([{ thread: "b", why: "busy" }], batch.isUndone)).toEqual([]);
+});
+
 it("does not ask a machine again that gave no answer, and reaches the others", async () => {
   const asked: string[] = [];
-  const unknown = AsyncResult.failure(
-    Cause.fail(
-      new OrchestrationV2DispatchCommandError({
-        commandId: CommandId.make("command"),
-        commandType: "thread.settle",
-        message: "no answer",
-        code: THREAD_OUTCOME_UNKNOWN_CODE,
-      }),
-    ),
-  );
   const left = await runForThreads(
     [...rows("silent", "s1", "s2", "s3", "s4", "s5"), ...rows("mac", "m1")],
     async ({ environmentId, key }) => {
       asked.push(key);
-      return environmentId === "silent" ? unknown : AsyncResult.success(undefined);
+      return environmentId === "silent" ? NO_ANSWER : AsyncResult.success(undefined);
     },
   );
   expect(asked).toEqual(["s1", "s2", "s3", "s4", "m1"]);
@@ -209,6 +241,7 @@ it("says why a thread stayed", async () => {
   const results = {
     ok: AsyncResult.success(undefined),
     busy: refused(THREAD_NOT_IDLE_CODE),
+    customShell: refused(THREAD_CUSTOM_SHELL_CODE),
     outdated: refused(THREAD_GUARD_UNSUPPORTED_CODE),
     unreachable: failure(new EnvironmentRpcUnavailableError(gone)),
     unknown: failure(new EnvironmentRpcUnavailableError({ ...gone, outcomeUnknown: true })),
@@ -221,7 +254,7 @@ it("says why a thread stayed", async () => {
   });
   const reasons = new Map(left.map(({ thread, why }) => [thread.key, why]));
   expect(reasons.has("ok")).toBe(false);
-  for (const why of ["busy", "outdated", "unreachable", "unknown", "changed"])
+  for (const why of ["busy", "customShell", "outdated", "unreachable", "unknown", "changed"])
     expect(reasons.get(why)).toBe(why);
   expect(reasons.get("broken")).toMatchObject({ error: { message: "refused" } });
 });
