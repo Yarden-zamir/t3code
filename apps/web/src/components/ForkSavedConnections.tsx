@@ -9,7 +9,7 @@ import {
   startNewSavedConnections,
 } from "../connection/forkSavedConnections";
 import { requestConfirmDialog } from "../confirmDialog";
-import { reloadWindow } from "../reloadWindow";
+import { mayLoseUnsavedContent, reloadWindow } from "../reloadWindow";
 import { ForkSidebarPinsItem } from "./chat/ForkMessagePins";
 import { ForkSettingsSlot } from "./settings/ForkSettingsSlot";
 import { SettingsRow, SettingsSection } from "./settings/settingsLayout";
@@ -47,6 +47,11 @@ const NOTICES: Record<
   },
 };
 
+async function restartForKeychain() {
+  if (await mayLoseUnsavedContent())
+    await window.desktopBridge?.recoverSavedConnections?.("restart");
+}
+
 async function startNewList() {
   const m = await getMessages();
   const confirmed = await requestConfirmDialog(
@@ -62,11 +67,7 @@ async function startNewList() {
 function NoticeAction({ state }: { readonly state: SavedConnectionsState }) {
   if (state === "unavailable") {
     return (
-      <Button
-        size="xs"
-        variant="outline"
-        onClick={() => void window.desktopBridge?.retrySavedConnections?.()}
-      >
+      <Button size="xs" variant="outline" onClick={() => void restartForKeychain()}>
         <T>Restart and try again</T>
       </Button>
     );

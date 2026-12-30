@@ -29,6 +29,7 @@ import * as Schema from "effect/Schema";
 import * as ElectronSafeStorage from "../electron/ElectronSafeStorage.ts";
 import * as DesktopSavedEnvironments from "../settings/DesktopSavedEnvironments.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
+import { type NewCatalogResult, startNewCatalog } from "./forkNewConnectionCatalog.ts";
 
 const EncryptedConnectionCatalogDocument = Schema.Struct({
   version: Schema.Literal(1),
@@ -172,6 +173,7 @@ export class DesktopConnectionCatalogStore extends Context.Service<
       boolean,
       DesktopConnectionCatalogStoreWriteError | DesktopConnectionCatalogStoreProtectionError
     >;
+    readonly startNew: Effect.Effect<NewCatalogResult>;
   }
 >()("@t3tools/desktop/app/DesktopConnectionCatalogStore") {}
 
@@ -559,7 +561,10 @@ export const make = Effect.gen(function* () {
     return Option.some(encoded);
   });
 
-  return DesktopConnectionCatalogStore.of({
+  const store = DesktopConnectionCatalogStore.of({
+    startNew: Effect.suspend(() =>
+      startNewCatalog(store.get, encryptionAvailable, keepUnreadableCatalogFile, writeCatalog),
+    ),
     get: Effect.gen(function* () {
       const document = yield* readDocument(fileSystem, catalogPath);
       if (Option.isNone(document)) {
@@ -571,11 +576,10 @@ export const make = Effect.gen(function* () {
       const catalog = yield* decryptDocument(document.value);
       if (Option.isSome(catalog)) return catalog;
       // Fork: an empty list would hide the machines, and the next save would replace them.
-      const cause = "The stored list cannot be decrypted.";
       return yield* new DesktopConnectionCatalogStoreDecodeError({
         resource: "encryptedCatalog",
         catalogPath,
-        cause,
+        cause: "The stored list cannot be decrypted.",
       });
     }).pipe(Effect.withSpan("desktop.connectionCatalogStore.get")),
     set: Effect.fn("desktop.connectionCatalogStore.set")(function* (catalog) {
@@ -587,6 +591,7 @@ export const make = Effect.gen(function* () {
       return true;
     }),
   });
+  return store;
 });
 
 export const layer = Layer.effect(DesktopConnectionCatalogStore, make);

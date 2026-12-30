@@ -10,6 +10,7 @@ import { useEffect } from "react";
 export const UNSAVED_CONTENT = {
   "an answer to a question": msg("An answer to a question"),
   "an attachment that is not stored": msg("An attachment that is not stored"),
+  "a message that could not be stored": msg("A message that could not be stored"),
   "a dictation": msg("A dictation"),
   "a commit message": msg("A commit message"),
   "a text that you edit": msg("A text that you edit"),

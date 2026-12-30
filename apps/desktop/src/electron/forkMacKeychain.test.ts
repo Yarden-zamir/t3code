@@ -92,6 +92,8 @@ const layerStore = (baseDir: string, calls: ReturnType<typeof ForkMacKeychain.ma
   );
 };
 
+const FILE = "connection-catalog.json";
+
 /** Runs against a store that already holds `stored`, as an earlier version left it. */
 const withStoredCatalog = <A, E>(
   calls: ReturnType<typeof ForkMacKeychain.makeCalls>,
@@ -99,6 +101,9 @@ const withStoredCatalog = <A, E>(
   use: (context: {
     readonly store: DesktopConnectionCatalogStore.DesktopConnectionCatalogStore["Service"];
     readonly files: Effect.Effect<ReadonlyArray<readonly [string, string]>>;
+    readonly write: (text: string) => Effect.Effect<void>;
+    /** Puts a folder in place of the file, so that a read fails. Returns how to undo it. */
+    readonly breakReads: Effect.Effect<Effect.Effect<void>>;
   }) => Effect.Effect<A, E>,
 ) =>
   Effect.gen(function* () {
@@ -108,9 +113,10 @@ const withStoredCatalog = <A, E>(
       const environment = yield* DesktopEnvironment.DesktopEnvironment;
       const store = yield* DesktopConnectionCatalogStore.DesktopConnectionCatalogStore;
       yield* fileSystem.makeDirectory(environment.stateDir, { recursive: true });
+      const file = environment.path.join(environment.stateDir, FILE);
       const encryptedCatalog = Buffer.from(encrypted).toString("base64");
       yield* fileSystem.writeFileString(
-        environment.path.join(environment.stateDir, "connection-catalog.json"),
+        file,
         `{"version":1,"encryptedCatalog":"${encryptedCatalog}"}\n`,
       );
       const files = Effect.gen(function* () {
@@ -121,7 +127,19 @@ const withStoredCatalog = <A, E>(
             .pipe(Effect.map((text) => [name, text] as const)),
         );
       }).pipe(Effect.orDie);
-      return yield* use({ store, files });
+      const write = (text: string) => fileSystem.writeFileString(file, text).pipe(Effect.orDie);
+      const aside = `${file}.aside`;
+      const breakReads = Effect.gen(function* () {
+        yield* fileSystem.rename(file, aside);
+        yield* fileSystem.makeDirectory(file);
+        return Effect.orDie(
+          Effect.andThen(
+            fileSystem.remove(file, { recursive: true }),
+            fileSystem.rename(aside, file),
+          ),
+        );
+      }).pipe(Effect.orDie);
+      return yield* use({ store, files, write, breakReads });
     }).pipe(Effect.provide(layerStore(baseDir, calls)));
   }).pipe(Effect.provide(NodeServices.layer));
 
@@ -155,25 +173,83 @@ describe("ForkMacKeychain", () => {
   });
 
   it.effect(
-    "says that it cannot read a damaged list, and copies it before a new one replaces it",
+    "starts a new list over a damaged one after a copy, and never over a readable one",
     () => {
       const keychain = makeKeychain();
       keychain.answer(true);
       return withStoredCatalog(keychain.calls, "damaged", ({ store, files }) =>
         Effect.gen(function* () {
-          const stored = (yield* files)[0]![1];
+          const before = yield* files;
           const refused = yield* Effect.flip(store.get);
           // The window must not take it for a refused keychain (forkSavedConnections.ts).
           assert.notInclude(refused.message, "check-encryption-availability");
-          assert.equal((yield* files)[0]![1], stored);
-          assert.isTrue(yield* store.set("{}"));
-          const backup = (yield* files).find(([name]) => name.endsWith(".undecryptable"));
-          assert.equal(backup?.[1], stored);
-          assert.deepEqual(yield* store.get, Option.some("{}"));
+          assert.equal((yield* files)[0]![1], before[0]![1]);
+
+          assert.equal(yield* store.startNew, "ready");
+          const list = Option.getOrThrow(yield* store.get);
+          assert.include(list, '"targets":[]');
+          const after = yield* files;
+          assert.isTrue(after.some(([name, text]) => name !== FILE && text === before[0]![1]));
+          // The second try finds a readable list.
+          assert.equal(yield* store.startNew, "ready");
+          assert.deepEqual(yield* files, after);
         }),
       );
     },
   );
+
+  it.effect.each([
+    ["of a newer version", 'v10{"schemaVersion":2}', true],
+    ["that is no list", "v10stored", true],
+    [
+      "that is readable",
+      'v10{"schemaVersion":1,"targets":[],"profiles":[],"credentials":[],"remoteDpopTokens":[]}',
+      false,
+    ],
+  ] as const)("replaces a list %s: only with a copy", ([, encrypted, isReplaced]) => {
+    const keychain = makeKeychain();
+    keychain.answer(true);
+    return withStoredCatalog(keychain.calls, encrypted, ({ store, files }) =>
+      Effect.gen(function* () {
+        const [stored] = yield* files;
+        assert.equal(yield* store.startNew, "ready");
+        const after = yield* files;
+        const copies = after.filter(([name, text]) => name !== FILE && text === stored![1]);
+        assert.equal(copies.length, isReplaced ? 1 : 0);
+        assert.equal(after.find(([name]) => name === FILE)![1] === stored![1], !isReplaced);
+      }),
+    );
+  });
+
+  it.effect(
+    "replaces nothing after Deny, also when the damaged file came before the question",
+    () => {
+      const keychain = makeKeychain();
+      keychain.answer(false);
+      return withStoredCatalog(keychain.calls, "v10stored", ({ store, files, write }) =>
+        Effect.gen(function* () {
+          yield* write("{damaged");
+          const before = yield* files;
+          assert.equal(yield* store.startNew, "denied");
+          assert.deepEqual(yield* files, before);
+        }),
+      );
+    },
+  );
+
+  it.effect("replaces nothing when the file cannot be read", () => {
+    const keychain = makeKeychain();
+    keychain.answer(true);
+    return withStoredCatalog(keychain.calls, "damaged", ({ store, files, breakReads }) =>
+      Effect.gen(function* () {
+        const before = yield* files;
+        const repair = yield* breakReads;
+        assert.equal(yield* store.startNew, "failed");
+        yield* repair;
+        assert.deepEqual(yield* files, before);
+      }),
+    );
+  });
 
   it.effect("ends the process at exit only while the keychain waits", () =>
     Effect.gen(function* () {

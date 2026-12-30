@@ -13,7 +13,7 @@ import {
   setConnectionEnabledInCatalog,
   setConnectionPinnedInCatalog,
   setLastConnectedRouteInCatalog,
-  setRoutesInCatalog,
+  updateRoutesInCatalog,
   replaceCatalogValue,
   Persistence,
   ThreadTriageOutboxStore,
@@ -892,7 +892,7 @@ export const layer = Layer.effectContext(
       setRoutes: Effect.fn("Persistence.ConnectionRegistrationStore.setRoutes")(
         function (environmentId, routes) {
           return catalog
-            .update((document) => setRoutesInCatalog(document, environmentId, routes))
+            .update((document) => updateRoutesInCatalog(document, environmentId, routes))
             .pipe(Effect.mapError((cause) => persistenceError("set-connection-routes", cause)));
         },
       ),

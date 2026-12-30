@@ -1,9 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as DesktopNetworkCost from "./DesktopNetworkCost.ts";
@@ -80,10 +82,21 @@ describe("DesktopNetworkCost on a Mac", () => {
     ["Low Data Mode", answers("en0", link(PLAIN, "WOL,CONSTRAINED")), true],
     ["a plain network", answers("utun4 en0", link(PLAIN)), false],
     ["a cable that goes before a hotspot", answers("en7 en0", link(HOTSPOT)), false],
-    ["no network", { "/usr/sbin/scutil --nwi": network("") }, false],
+    ["no network", { "/usr/sbin/scutil --nwi": network("") }, true],
+    ["only a VPN", { "/usr/sbin/scutil --nwi": network("utun4") }, true],
+    ["other output", answers("en0", "ifconfig: interface en0 does not exist"), true],
+    ["output of another macOS", { "/usr/sbin/scutil --nwi": "" }, true],
   ] as const)("on %s", ([, commands, metered]) =>
     Effect.gen(function* () {
       assert.equal(yield* isMetered(commands), metered);
+    }),
+  );
+
+  it.effect("counts as metered when macOS does not answer", () =>
+    Effect.gen(function* () {
+      const asking = yield* Effect.forkChild(isMetered({}), { startImmediately: true });
+      yield* TestClock.adjust("15 seconds");
+      assert.equal(yield* Fiber.join(asking), true);
     }),
   );
 });

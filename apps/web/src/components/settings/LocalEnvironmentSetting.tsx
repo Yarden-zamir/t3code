@@ -17,6 +17,7 @@ import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { Switch } from "../ui/switch";
 import { SettingsRow } from "./settingsLayout";
+import { mayLoseUnsavedContent } from "../../reloadWindow";
 import { useSearchableSetting } from "./settingsSearch";
 
 // Toggling relaunches desktop; the switch reflects startup state.
@@ -32,6 +33,7 @@ export function LocalEnvironmentSetting() {
   if (!setEnabled) return null;
 
   const applyChange = async () => {
+    if (!(await mayLoseUnsavedContent())) return;
     setIsUpdating(true);
     setError(null);
     try {

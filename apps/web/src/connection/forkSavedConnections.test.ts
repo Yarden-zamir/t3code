@@ -171,30 +171,23 @@ describe("ForkSavedConnections", () => {
     }),
   );
 
-  it("starts a new list only over one that still cannot be read", async () => {
-    const writes: string[] = [];
-    const start = (read: () => Promise<string | null>, accepts = true) => {
-      writes.length = 0;
-      appAtomRegistry.set(ForkSavedConnections.savedConnectionsAtom, "unreadable");
-      return ForkSavedConnections.startNewSavedConnections({
-        getConnectionCatalog: read,
-        setConnectionCatalog: async (raw: string) => {
-          writes.push(raw);
-          return accepts;
-        },
-      } as unknown as DesktopBridge);
-    };
-    const damaged = () => Promise.reject(new Error("Failed to decode encryptedCatalog"));
-    expect(await start(damaged)).toBe(true);
-    expect(writes).toHaveLength(1);
-    expect(state()).toBe("loaded");
-
-    // No copy is made of a readable list, so it must never be replaced.
-    expect(await start(async () => stored)).toBe(true);
-    expect(writes).toEqual([]);
-    expect(state()).toBe("loaded");
-
-    expect(await start(damaged, false)).toBe(false);
-    expect(state()).toBe("unreadable");
+  it.each([
+    ["ready", "loaded"],
+    // Electron asks once per process, so only the notice with the restart helps.
+    ["denied", "unavailable"],
+    ["failed", "unreadable"],
+    ["never answered", "unreadable"],
+  ] as const)("a new list that is %s shows the notice for %s", async (answer, expected) => {
+    vi.stubGlobal("navigator", { platform: "MacIntel" });
+    appAtomRegistry.set(ForkSavedConnections.savedConnectionsAtom, "unreadable");
+    const started = await ForkSavedConnections.startNewSavedConnections({
+      recoverSavedConnections: async () => {
+        if (answer === "never answered") throw new Error("the app ends");
+        return answer;
+      },
+    } as unknown as DesktopBridge);
+    vi.unstubAllGlobals();
+    expect(started).toBe(answer === "ready");
+    expect(state()).toBe(expected);
   });
 });

@@ -20,7 +20,7 @@ import {
   setConnectionEnabledInCatalog,
   setConnectionPinnedInCatalog,
   setLastConnectedRouteInCatalog,
-  setRoutesInCatalog,
+  updateRoutesInCatalog,
   ThreadTriageOutboxStore,
 } from "@t3tools/client-runtime/platform";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -189,7 +189,7 @@ export const layer = Layer.effectContext(
       setRoutes: Effect.fn("Persistence.ConnectionRegistrationStore.setRoutes")(
         (environmentId, routes) =>
           catalog
-            .update((document) => setRoutesInCatalog(document, environmentId, routes))
+            .update((document) => updateRoutesInCatalog(document, environmentId, routes))
             .pipe(Effect.mapError(targetError("set-connection-routes"))),
       ),
       remove: Effect.fn("Persistence.ConnectionRegistrationStore.remove")(

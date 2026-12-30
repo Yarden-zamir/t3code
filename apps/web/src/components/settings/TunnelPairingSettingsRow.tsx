@@ -1,6 +1,7 @@
 import { AuthEnvironmentMaintainScope } from "@t3tools/contracts/auth";
 import { useState } from "react";
 
+import { mayLoseUnsavedContent } from "../../reloadWindow";
 import { isLocalEnvironmentDisabled } from "../../localEnvironment";
 import {
   desktopNetworkAccessStateAtom,
@@ -45,6 +46,7 @@ export function TunnelPairingSettingsRow() {
       !readEnvironmentScope(primaryEnvironmentId, AuthEnvironmentMaintainScope)
     )
       return;
+    if (!(await mayLoseUnsavedContent())) return;
     setIsUpdatingTunnelPairing(true);
     // A promise handler, not try/finally: the React Compiler skips a component with `finally`.
     const error = await desktopBridge.setTunnelPairing(input).then(

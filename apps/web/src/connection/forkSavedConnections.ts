@@ -1,9 +1,6 @@
 import { ConnectionTransientError } from "@t3tools/client-runtime/connection";
 import { translatableDetail } from "@t3tools/client-runtime/errors";
-import {
-  ConnectionCatalogDocument,
-  EMPTY_CONNECTION_CATALOG_DOCUMENT,
-} from "@t3tools/client-runtime/platform";
+import { EMPTY_CONNECTION_CATALOG_DOCUMENT } from "@t3tools/client-runtime/platform";
 import type { DesktopBridge } from "@t3tools/contracts/ipc";
 import { isMacPlatform } from "@t3tools/shared/keybindingMatching";
 import * as Cause from "effect/Cause";
@@ -12,7 +9,6 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-react";
 
@@ -139,20 +135,17 @@ export const openCatalogWithin = Effect.fn("web.fork.savedConnections.open")(fun
   } satisfies CatalogStore;
 });
 
-const CatalogJson = Schema.fromJsonString(ConnectionCatalogDocument);
-const decodeCatalogJson = Schema.decodeUnknownOption(CatalogJson);
-const EMPTY_CATALOG_JSON = Schema.encodeSync(CatalogJson)(EMPTY_CONNECTION_CATALOG_DOCUMENT);
-
 /**
- * After a yes from the person: the way out of a list that stays unreadable. The desktop app copies
- * the old file before it writes. A list that can be read by now has no copy, so it stays.
+ * After a yes from the person: the way out of a list that stays unreadable. The desktop app decides
+ * whether the file may go. A keychain that refuses can be asked again only by a restart.
  */
 export async function startNewSavedConnections(bridge: DesktopBridge): Promise<boolean> {
-  const stored = await bridge.getConnectionCatalog().catch(() => null);
-  const isReadable = stored !== null && Option.isSome(decodeCatalogJson(stored));
-  const isUsable = isReadable || (await bridge.setConnectionCatalog(EMPTY_CATALOG_JSON));
-  if (isUsable) appAtomRegistry.set(savedConnectionsAtom, "loaded");
-  return isUsable;
+  const result = await bridge.recoverSavedConnections?.("new-list").catch(() => null);
+  if (result === "ready") appAtomRegistry.set(savedConnectionsAtom, "loaded");
+  if (result === "denied" && isMacPlatform(navigator.platform)) {
+    appAtomRegistry.set(savedConnectionsAtom, "unavailable");
+  }
+  return result === "ready";
 }
 
 /** Only the keychain of a Mac can ask a person, so only a Mac stops waiting. */

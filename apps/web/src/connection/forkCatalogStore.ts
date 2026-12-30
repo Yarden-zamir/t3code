@@ -2,6 +2,7 @@ import { ConnectionTransientError, RequestHeaderStore } from "@t3tools/client-ru
 import {
   type ConnectionCatalogDocument,
   setRequestHeadersInCatalog,
+  withoutOrphans,
 } from "@t3tools/client-runtime/platform";
 import * as Effect from "effect/Effect";
 
@@ -48,11 +49,17 @@ export const writesOverLastRead = (
   };
 };
 
-/** Repeats a read and its write. It ends, because each repeat means that another window wrote. */
+/**
+ * Repeats a read and its write. It ends, because each repeat means that another window wrote. A
+ * change that this window decided earlier leaves nothing of a machine that another one removed.
+ */
 export const retryStaleWrites = (store: CatalogStore): CatalogStore => ({
   ...store,
-  update: (...change) =>
-    Effect.retry(store.update(...change), { while: (error) => staleWrites.has(error) }),
+  update: (transform, sshTunnelClaim) =>
+    Effect.retry(
+      store.update((document) => withoutOrphans(document, transform(document)), sshTunnelClaim),
+      { while: (error) => staleWrites.has(error) },
+    ),
 });
 
 const requestHeadersOf = (document: ConnectionCatalogDocument, origin: string) =>
