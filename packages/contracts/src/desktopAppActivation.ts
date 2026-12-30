@@ -24,7 +24,6 @@ export const DesktopAppActivationRepository = Schema.Struct({
   openedCheckout: Schema.optionalKey(DesktopAppActivationCheckout),
   checkouts: Schema.Array(TrimmedNonEmptyString),
 });
-export type DesktopAppActivationRepository = typeof DesktopAppActivationRepository.Type;
 
 export const DesktopAppActivationRequest = Schema.Struct({
   version: Schema.Literal(DESKTOP_APP_ACTIVATION_PROTOCOL_VERSION),
