@@ -16,17 +16,23 @@ import { resolveThreadRouteTarget } from "./threadRoutes";
 const creations = new Map<string, Promise<ProjectId>>();
 
 /**
- * Fork: ends a request at its next step once its command stopped waiting. A project that is being
- * added cannot be stopped, so the next request for that folder joins it.
+ * Fork: ends a request at its next step once its command stopped waiting. The deadline decides: the
+ * cancel can arrive later than that. A project that is being added cannot be stopped, so the next
+ * request for that folder joins it.
  */
 export function untilCancelled(
+  { expiresAt = Infinity }: DesktopAppActivationRequest,
   signal: AbortSignal | undefined,
   dependencies: DesktopAppActivationDependencies,
 ): DesktopAppActivationDependencies {
+  const assertAwaited = () => {
+    signal?.throwIfAborted();
+    if (Date.now() >= expiresAt) throw new Error("The command stopped waiting.");
+  };
   return {
     ...dependencies,
     createProject: async (environmentId, workspaceRoot) => {
-      signal?.throwIfAborted();
+      assertAwaited();
       const key = `${environmentId}:${workspaceRoot}`;
       const creation =
         creations.get(key) ??
@@ -42,7 +48,7 @@ export function untilCancelled(
       return creation;
     },
     openThread: async (project, checkout) => {
-      signal?.throwIfAborted();
+      assertAwaited();
       return dependencies.openThread(project, checkout);
     },
   };
@@ -81,9 +87,9 @@ export function activationWorkspace(
   checkout: DesktopAppActivationCheckout | null,
   router: AnyRouter,
 ) {
-  if (checkout !== null) return { ...checkout, envMode: "worktree" } as const;
   const open = resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
-  if (open?.kind !== "draft") return undefined;
+  const chosen = checkout && ({ ...checkout, envMode: "worktree" } as const);
+  if (open?.kind !== "draft") return chosen ?? undefined;
   const { draftId } = open;
   const { getComposerDraft, getDraftSession } = useComposerDraftStore.getState();
   const draft = getDraftSession(draftId);
@@ -97,6 +103,7 @@ export function activationWorkspace(
     !composerDraftHasUserContent(getComposerDraft(draftId));
   // The user chose this folder, also when the draft has it already and a checkout is on its way.
   if (isReused) announceDeparture(draftId);
+  if (chosen) return chosen;
   return isReused && draft.worktreePath != null
     ? ({ worktreePath: null, branch: null, envMode: "local" } as const)
     : undefined;

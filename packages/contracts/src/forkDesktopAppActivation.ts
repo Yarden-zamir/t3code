@@ -24,6 +24,8 @@ const DesktopAppActivationRepository = Schema.Struct({
 export const forkActivationRequestFields = {
   checkout: Schema.optionalKey(DesktopAppActivationCheckout),
   repository: Schema.optionalKey(DesktopAppActivationRepository),
+  // Milliseconds since the epoch. The command gives up soon after, so nothing may open then.
+  expiresAt: Schema.optionalKey(Schema.Number),
 };
 
 /** From the desktop app to its window: the command of this request stopped waiting. */

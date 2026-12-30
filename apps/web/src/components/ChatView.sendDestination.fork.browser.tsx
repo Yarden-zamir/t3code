@@ -8,6 +8,7 @@ import {
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   ORCHESTRATION_V2_WS_METHODS,
@@ -181,8 +182,11 @@ it("a checkout that finishes late leaves the draft where the user opened it sinc
   for (const [checkout, folder] of [
     [{ worktreePath: "/worktrees/opened-since", branch: "since" }, "/worktrees/opened-since"],
     [null, "root"],
+    // The same folder again is a choice too, although it changes nothing in the draft.
+    [{ worktreePath: "/worktrees/same", branch: "same" }, "/worktrees/same"],
   ] as const) {
     const { draftId } = (await act(() => newThread(project, { environmentSelection: "manual" })))!;
+    if (folder === "/worktrees/same") await openPath(checkout);
     const late = Promise.withResolvers<Awaited<Checkout>>();
     const prepared = prepareDraftCheckout(draftId, project, "worktree", late.promise);
     expect((await openPath(checkout))?.draftId).toBe(draftId);
@@ -197,7 +201,7 @@ it("a checkout that finishes late leaves the draft where the user opened it sinc
       expect(launches.sent.at(-1)).toBe(`${ENVIRONMENT_ID} ${projectId} ${folder}: into ${folder}`),
     );
   }
-  expect(launches.sent).toHaveLength(2);
+  expect(launches.sent).toHaveLength(3);
 });
 
 it("a message that waits for its image stays here once the user picks another machine", async () => {
@@ -360,6 +364,68 @@ it("a checkout from the dialog leaves the draft where the user opened it since",
   expect(launches.sent[0]).toContain(since.worktreePath);
 });
 
+it("a checkout from the dialog stays with the group draft that started it", async () => {
+  await using _start = await startTest();
+  const projectId = ProjectId.make("project-group-dialog");
+  using _environment = installFakeEnvironment([], {
+    extraProjects: [{ id: projectId, title: "group-dialog" }],
+  });
+  using _files = answerRpc(WS_METHODS.projectsReadFile, () => Effect.succeed(noFile));
+  using _refs = answerRefs();
+  const pullRequest = {
+    number: 1,
+    title: "pr-1",
+    url: "https://github.com/owner/repo/pull/1",
+    baseBranch: "main",
+    headBranch: "pr-1",
+    state: "open",
+  };
+  using _resolve = answerRpc(WS_METHODS.gitResolvePullRequest, () =>
+    Effect.succeed({ pullRequest }),
+  );
+  // The checkout waits its turn behind these, which the fake would leave unanswered.
+  using _status = answerRpc(WS_METHODS.vcsRefreshStatus, () => Effect.die("No status here"));
+  using _branch = answerRpc(WS_METHODS.vcsRefreshBranch, () => Effect.die("No branch here"));
+  const late = Promise.withResolvers<void>();
+  const checkouts: unknown[] = [];
+  using _checkout = answerRpc(WS_METHODS.gitPreparePullRequestThread, (input: unknown) => {
+    checkouts.push(input);
+    return Effect.promise(() => late.promise).pipe(
+      Effect.as({
+        pullRequest,
+        branch: "pr-1",
+        worktreePath: "/worktrees/pull-request",
+        isOnPullRequestHead: true,
+      }),
+    );
+  });
+  using launches = recordLaunches();
+  await using app = await openApp("/");
+  const project = { environmentId: ENVIRONMENT_ID, projectId };
+  const newThread = createNewThreadHandler(app.router);
+  // The project has an ordinary draft too.
+  const ordinary = (await act(() => newThread(project)))!;
+  const { draftId } = (await act(() =>
+    newThread(project, { group: { id: "group-dialog", name: "Launch" } as ThreadGroup }),
+  ))!;
+  expect(draftId).not.toBe(ordinary.draftId);
+  await userEvent.click(page.getByRole("combobox", { name: /^Branch: / }).first());
+  await userEvent.fill(page.getByPlaceholder("Search refs..."), pullRequest.url);
+  await userEvent.click(page.getByRole("option", { name: /^Checkout pull request/ }));
+  const dialog = page.getByRole("dialog", { name: /^Checkout pull request/ });
+  await dialog.getByRole("button", { name: "Worktree" }).click();
+  await vi.waitFor(() => expect(checkouts).toHaveLength(1));
+
+  late.resolve();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(app.router.state.location.pathname).toBe(`/draft/${draftId}`);
+  expect(draftOf(ordinary.draftId).worktreePath).toBeNull();
+  await text("in the group");
+  await send.click();
+  await vi.waitFor(() => expect(launches.sent).toHaveLength(1));
+  expect(launches.sent[0]).toContain("/worktrees/pull-request: in the group");
+});
+
 it("a message that waits for its image stays here once the user starts without a project", async () => {
   await using _start = await startTest();
   const projectId = ProjectId.make("project-before-scratch");
@@ -502,4 +568,131 @@ it("a send to several models stays here once its base changes during the uploads
   await sentOrKept(launches.sent);
   expect(launches.sent).toEqual([]);
   await expect.element(editor).toHaveTextContent("ask both");
+});
+
+it("a held message stays here when the user picks a worktree or a mode, also before Git answers", async () => {
+  await using _start = await startTest();
+  const projectId = ProjectId.make("project-branch-pick");
+  using _environment = installFakeEnvironment([], {
+    extraProjects: [{ id: projectId, title: "branch-pick" }],
+  });
+  using _files = answerRpc(WS_METHODS.projectsReadFile, () => Effect.succeed(noFile));
+  const confirmed = Promise.withResolvers<void>();
+  const ref = { current: false, isDefault: false };
+  using _refs = answerRpc(WS_METHODS.vcsListRefs, (input: { readonly limit?: number }) =>
+    Effect.promise(async () => {
+      if (input.limit === 1) await confirmed.promise;
+      return {
+        refs: [
+          { ...ref, name: "main", current: true, isDefault: true, worktreePath: null },
+          { ...ref, name: "feature", worktreePath: "/worktrees/feature" },
+        ],
+        isRepo: true,
+        hasPrimaryRemote: false,
+        nextCursor: null,
+        totalCount: 2,
+      };
+    }),
+  );
+  using launches = recordLaunches();
+  await using app = await openApp("/");
+  const { draftId } = (await act(() =>
+    createNewThreadHandler(app.router)({ environmentId: ENVIRONMENT_ID, projectId }),
+  ))!;
+  const held = page.getByRole("button", { name: "Sending when ready" });
+  await text("in the picked place");
+  for (const pick of ["worktree", "mode"] as const) {
+    holdImage(draftId);
+    await userEvent.click(editor);
+    await userEvent.keyboard("{Enter}");
+    await expect.element(held).toBeVisible();
+    if (pick === "worktree") {
+      await userEvent.click(page.getByRole("combobox", { name: /^Branch: / }).first());
+      await userEvent.click(page.getByRole("option", { name: /^feature/ }));
+    } else {
+      await userEvent.click(page.getByRole("combobox", { name: "Workspace" }).first());
+      await userEvent.click(page.getByRole("option", { name: /^New worktree/ }));
+    }
+    finishImage(draftId);
+    await sentOrKept(launches.sent);
+    expect(launches.sent).toEqual([]);
+    await expect.element(editor).toHaveTextContent("in the picked place");
+    confirmed.resolve();
+    if (pick === "worktree") {
+      await vi.waitFor(() => expect(draftOf(draftId).worktreePath).toBe("/worktrees/feature"));
+      await page.getByRole("button", { name: "Dismiss notification" }).first().click();
+      await expect.element(changed).not.toBeInTheDocument();
+    }
+  }
+});
+
+it("a restored send to several models leaves out the one that worked, also on another machine", async () => {
+  await using _start = await startTest();
+  const repositoryIdentity = {
+    canonicalKey: "github.com/render/restored-models",
+    locator: {
+      source: "git-remote" as const,
+      remoteName: "origin",
+      remoteUrl: "https://github.com/render/restored-models",
+    },
+  };
+  const projectId = ProjectId.make("project-restored-models");
+  using _environment = installFakeEnvironment([], {
+    settings: { defaultThreadEnvMode: "worktree" },
+    extraProjects: [{ id: projectId, title: "restored-models", repositoryIdentity }],
+  });
+  using _files = answerRpc(WS_METHODS.projectsReadFile, () => Effect.succeed(noFile));
+  using _refs = answerRefs();
+  using _layoutCommands = answerRpc(WS_METHODS.workspaceLayoutCommands, () =>
+    Effect.succeed({ commands: [] }),
+  );
+  const refused = Promise.withResolvers<void>();
+  const started: string[] = [];
+  using _launch = answerRpc(
+    ORCHESTRATION_V2_WS_METHODS.launchThread,
+    (input: OrchestrationV2ThreadLaunchInput, environmentId) => {
+      const { model } = input.modelSelection!;
+      started.push(`${environmentId} ${model}`);
+      return model === "gpt-5.4"
+        ? Effect.succeed({ threadId: input.threadId, resumed: false })
+        : Effect.promise(() => refused.promise).pipe(Effect.andThen(Effect.die("Refused")));
+    },
+  );
+  await using app = await openApp("/");
+  await using other = await pairMachine("environment-restored-models");
+  const { draftId, threadId } = (await act(() =>
+    createNewThreadHandler(app.router)(
+      { environmentId: ENVIRONMENT_ID, projectId },
+      { environmentSelection: "manual" },
+    ),
+  ))!;
+  const { environment } = readEnvironment(ENVIRONMENT_ID)!.serverConfig!;
+  const capabilities = { ...environment.capabilities, requiredWorktreeBootstrap: true as const };
+  act(() => publishFakeServerConfig({ environment: { ...environment, capabilities } }));
+  const selectionsOn = (environmentId: EnvironmentId) =>
+    draftFanoutSelectionsAtom(scopedThreadKey(scopeThreadRef(environmentId, threadId)));
+  await text("ask both again");
+  act(() => {
+    useComposerDraftStore.getState().setDraftThreadContext(draftId, { branch: "main" });
+    appAtomRegistry.set(
+      selectionsOn(ENVIRONMENT_ID),
+      ["gpt-5.4", "gpt-5.5"].map((model) => ({
+        instanceId: ProviderInstanceId.make("codex"),
+        model,
+      })),
+    );
+  });
+  await userEvent.click(editor);
+  await userEvent.keyboard(background);
+  await vi.waitFor(() => expect(started).toHaveLength(2));
+  await expect.element(editor).toHaveTextContent("");
+  await userEvent.click(page.getByRole("combobox", { name: "Run on" }));
+  await userEvent.click(page.getByRole("option", { name: "Render scenarios" }).nth(1));
+  await vi.waitFor(() => expect(draftOf(draftId).environmentId).toBe(other.environmentId));
+  refused.resolve();
+  await userEvent.click(page.getByRole("button", { name: "Restore prompt" }));
+  await expect.element(editor).toHaveTextContent("ask both again");
+  expect(appAtomRegistry.get(selectionsOn(other.environmentId))?.map(({ model }) => model)).toEqual(
+    ["gpt-5.5"],
+  );
 });

@@ -19,7 +19,7 @@ import {
   useComposerDraftStore,
   DraftId,
 } from "../../composerDraftStore";
-import { applyToPreparingDraft, trackDialogCheckout } from "./forkDialogCheckout";
+import { startDialogCheckout } from "./forkDialogCheckout";
 import { openPullRequestThreadDialog } from "./ChatOverlayHosts";
 interface PullRequestDraftThreadInput {
   readonly routeKind: "server" | "draft";
@@ -63,7 +63,7 @@ export function usePullRequestDraftThread(input: PullRequestDraftThreadInput) {
       return;
     }
     if (activeThreadKey === null) return;
-    const onPreparing = trackDialogCheckout({ activeProject, projectGroupingSettings, draftId });
+    const onPreparing = startDialogCheckout({ activeProject, projectGroupingSettings, draftId });
     openPullRequestThreadDialog(activeThreadKey, onPreparing, reference);
   };
   const openPullRequestDialogStable = useStableCallback(openPullRequestDialog);
@@ -83,7 +83,6 @@ export function usePullRequestDraftThread(input: PullRequestDraftThreadInput) {
       projectGroupingSettings,
     );
     const storedDraftSession = getDraftSessionByLogicalProjectKey(logicalProjectKey);
-    if (applyToPreparingDraft(storedDraftSession?.draftId, input)) return null;
     if (storedDraftSession) {
       setDraftThreadContext(storedDraftSession.draftId, input);
       setLogicalProjectDraftThreadId(

@@ -376,7 +376,8 @@ export function createNewThreadHandler(router: AnyRouter) {
           threadId: emptyStoredDraftThread.threadId,
         };
         seedPrompt(emptyStoredDraftThread.draftId);
-        if (applyProjectFile) dropPendingWorkspace(emptyStoredDraftThread.draftId);
+        if (workspaceContext)
+          dropPendingWorkspace(emptyStoredDraftThread.draftId, !applyProjectFile);
         applyProjectFile?.(emptyStoredDraftThread.draftId);
         const routeTargetAfterWrites = getCurrentRouteTarget();
         applyDraftKind(emptyStoredDraftThread.draftId);

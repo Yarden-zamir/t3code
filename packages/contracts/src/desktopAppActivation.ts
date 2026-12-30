@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 
 import { ProjectId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import {
+  type DesktopAppActivationCancel,
   forkActivationRequestFields,
   forkActivationSuccessFields,
 } from "./forkDesktopAppActivation.ts";
@@ -25,6 +26,9 @@ export const DesktopAppActivationRequest = Schema.Struct({
   platform: DesktopAppActivationPlatform,
 });
 export type DesktopAppActivationRequest = typeof DesktopAppActivationRequest.Type;
+
+/** What the desktop app sends to its window. A window ignores a `type` that it does not know. */
+export type DesktopAppActivationMessage = DesktopAppActivationRequest | DesktopAppActivationCancel;
 
 export const DesktopAppActivationErrorCode = Schema.Literals([
   "invalid-request",

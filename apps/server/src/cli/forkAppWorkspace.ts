@@ -34,7 +34,6 @@ const ORIGIN = "refs/remotes/origin/";
  * folder and reports success without naming it, so then the command cannot say that it worked.
  */
 export const confirmOpened = Effect.fn("cli.app.confirmOpened")(function* (
-  opened: string,
   { workspaceRoot, checkout }: OpenWorkspace,
   { openedPath }: Pick<DesktopAppActivationSuccess, "openedPath">,
 ) {
@@ -42,6 +41,15 @@ export const confirmOpened = Effect.fn("cli.app.confirmOpened")(function* (
   const userMessage = `T3 Code did not confirm that it opened the worktree ${checkout.worktreePath}. The running app is older than this command and may have opened ${workspaceRoot} instead. Update the desktop app, then run \`t3 app\` again.`;
   return yield* new CliError.UserError({ cause: new Error(userMessage), userMessage });
 });
+
+/** The app may open the project a little shorter than this command waits for its answer. */
+export function withDeadline(
+  request: DesktopAppActivationRequest,
+  patienceMs: number,
+): DesktopAppActivationRequest {
+  // oxlint-disable-next-line effecttsgo/global-date -- The app compares this with its own clock, in another process.
+  return { ...request, expiresAt: Date.now() + patienceMs - 1_000 };
+}
 
 export const resolveOpenWorkspace = Effect.fn("cli.app.resolveOpenWorkspace")(function* (
   opened: string,

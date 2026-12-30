@@ -42,6 +42,7 @@ import {
   restoreComposerDraft,
   startFanoutThread,
 } from "./chatViewSend";
+import { presentFanoutSelections } from "./forkFanoutSelections";
 import type { useLocalDispatchState } from "./useLocalDispatchState";
 
 interface MultipleModelSendInput {
@@ -263,7 +264,7 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
       setThreadError(threadId, thrownErrorMessage(error, m) ?? m(msg("Failed to send messages.")));
     }
     const restoreFailedDraft = () => {
-      appAtomRegistry.set(fanoutSelectionsAtom, failedSelections);
+      appAtomRegistry.set(presentFanoutSelections(draftId, routeThreadKey), failedSelections);
       if (clearedDraft) {
         restoreComposerDraft(composerDraftTarget, sendSnapshot);
         if (composerRef.current && currentRouteThreadKeyRef.current === routeThreadKey) {

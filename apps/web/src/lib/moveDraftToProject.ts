@@ -18,6 +18,7 @@ import {
 import { getClientSettings } from "../hooks/useSettings";
 import { hasActiveVoiceInput } from "../speech/voiceInputSession";
 import { trackPendingWorkspaceDefault } from "./draftWorkspaceDefaults";
+import { announceDeparture } from "./forkSendDestination";
 import { retargetDraftWorkspace } from "./retargetDraftWorkspace";
 import { seedDraftModelSelection } from "./seedDraftModelSelection";
 
@@ -50,6 +51,7 @@ export function moveDraftToProject(draftId: DraftId, project: EnvironmentProject
   ) {
     return false;
   }
+  announceDeparture(draftId);
   const projectRef = scopeProjectRef(project.environmentId, project.id);
   carryFanoutSelections(session, project.environmentId);
   store.setLogicalProjectDraftThreadId(

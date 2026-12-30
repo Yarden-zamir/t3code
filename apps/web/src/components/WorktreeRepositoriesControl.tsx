@@ -88,6 +88,7 @@ export const WorktreeRepositoriesControl = memo(function WorktreeRepositoriesCon
   const selection = resolveWorktreeRepositorySelection({ choices, chosen: effective }, messages);
   const selected = new Set(selection.selected);
   const choose = (paths: ReadonlyArray<string>) => {
+    announceDeparture(composerTargetKey(props.draftTarget));
     setDraftThreadContext(props.draftTarget, { worktreeRepositories: paths });
     rememberWorktreeRepositories(props.project, paths);
   };

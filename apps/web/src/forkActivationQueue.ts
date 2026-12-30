@@ -1,5 +1,5 @@
 import type {
-  DesktopAppActivationCancel,
+  DesktopAppActivationMessage,
   DesktopAppActivationRequest,
   DesktopAppActivationResponse,
 } from "@t3tools/contracts/desktopAppActivation";
@@ -18,8 +18,10 @@ export function createActivationQueue(input: {
   const waiting = new Map<string, () => void>();
   let queue = Promise.resolve();
   return {
-    receive: (message: DesktopAppActivationRequest | DesktopAppActivationCancel): void => {
+    receive: (message: DesktopAppActivationMessage): void => {
       if (message.type === "cancel") return waiting.get(message.requestId)?.();
+      // From a newer desktop app.
+      if (message.type !== "open-workspace") return;
       const controller = new AbortController();
       const { promise: cancelled, resolve } = Promise.withResolvers<void>();
       waiting.set(message.requestId, () => {

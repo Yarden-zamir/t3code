@@ -32,7 +32,7 @@ import { expandHomePath, resolveBaseDir } from "../os-jank.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { baseDirFlag } from "./config.ts";
 import { desktopTempDir, orStartDesktopApp } from "./forkAppLaunch.ts";
-import { confirmOpened, resolveOpenWorkspace } from "./forkAppWorkspace.ts";
+import { confirmOpened, resolveOpenWorkspace, withDeadline } from "./forkAppWorkspace.ts";
 
 const CLI_RESPONSE_TIMEOUT_MS = 17_000;
 const SOCKET_RETRY_MS = 200;
@@ -247,9 +247,8 @@ const runAppCommand = Effect.fn("cli.app")(function* (flags: {
   const allowDevFallback = Option.isNone(flags.baseDir) && !environment.t3Home?.trim();
   const rawWorkspaceRoot =
     Option.getOrUndefined(flags.workspaceRoot) ?? (yield* HostProcess.WorkingDirectory);
-  const opened = path.resolve(yield* expandHomePath(rawWorkspaceRoot));
-  const workspace = yield* resolveOpenWorkspace(opened);
-  const workspaceRoot = workspace.checkout?.worktreePath ?? workspace.workspaceRoot;
+  const workspaceRoot = path.resolve(yield* expandHomePath(rawWorkspaceRoot));
+  const workspace = yield* resolveOpenWorkspace(workspaceRoot);
   const tempDir = yield* desktopTempDir(NodeOS.tmpdir());
   const userId = yield* HostProcess.UserId;
   const resolveAddress = (stateSubdirectory: "userdata" | "dev") =>
@@ -278,7 +277,7 @@ const runAppCommand = Effect.fn("cli.app")(function* (flags: {
         address,
         userId,
         ...(fallbackAddress === undefined ? {} : { fallbackAddress }),
-        request,
+        request: withDeadline(request, CLI_RESPONSE_TIMEOUT_MS),
       }),
     catch: (cause) =>
       new DesktopAppUnreachableError({
@@ -307,7 +306,7 @@ const runAppCommand = Effect.fn("cli.app")(function* (flags: {
     });
   }
 
-  yield* Console.log(`Opened ${yield* confirmOpened(opened, workspace, response)} in T3 Code.`);
+  yield* Console.log(`Opened ${yield* confirmOpened(workspace, response)} in T3 Code.`);
 }, Effect.provide(ProcessRunner.layer));
 
 export const appCommand = Command.make("app", {

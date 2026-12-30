@@ -25,7 +25,7 @@ import {
 import type { ProjectScript } from "./project.ts";
 
 import type {
-  DesktopAppActivationRequest,
+  DesktopAppActivationMessage,
   DesktopAppActivationResponse,
 } from "./desktopAppActivation.ts";
 
@@ -362,7 +362,6 @@ export const DesktopUpdateCheckResultSchema = Schema.Struct({
   state: DesktopUpdateStateSchema,
 });
 
-// Fork: a release newer than the downloaded one, found by a check right before an install.
 export const PRIMARY_LOCAL_ENVIRONMENT_ID = "primary";
 
 export interface DesktopEnvironmentBootstrap {
@@ -462,7 +461,7 @@ export const DesktopSshEnvironmentEnsureResultSchema = Schema.Union([
   DesktopSshPasswordPromptCancelledResultSchema,
 ]);
 
-/** Fork: one request to kitshn's device routes (K-1601), sent by the main process: no CORS. */
+/** Fork: one request to kitshn's device invite and machine list (K-1601), sent by the main process: no CORS. */
 export const DesktopKitshnDeviceRequestSchema = Schema.Struct({
   url: Schema.String,
   method: Schema.Literals(["GET", "POST"]),
@@ -527,10 +526,9 @@ export interface DesktopServerExposureState {
   advertisedHost: string | null;
   tailscaleServeEnabled: boolean;
   tailscaleServePort: number;
-  // Fork: tunnel pairing (see apps/desktop DesktopServerExposure).
+  // Fork: tunnel pairing (see apps/desktop DesktopServerExposure). The origins are comma-joined.
   tunnelPairingEnabled: boolean;
   tunnelPairingUrl: string | null;
-  // Fork: comma-joined https origins sent as T3CODE_TRUSTED_BROWSER_ORIGINS.
   trustedBrowserOrigins: string | null;
 }
 
@@ -1252,7 +1250,6 @@ export interface DesktopBridge {
   setConnectionCatalog: (catalog: string, sshTunnelClaim?: string) => Promise<boolean>;
   /** True when the last response from the origin of `url` was a Cloudflare Access login challenge. */
   isCloudflareAccessChallenged?: (url: string) => Promise<boolean>;
-  /** Fork: kitshn's device invite and machine list (K-1601), from the main process. */
   kitshnDeviceRequest?: (
     request: DesktopKitshnDeviceRequest,
   ) => Promise<DesktopKitshnDeviceResponse>;
@@ -1298,11 +1295,10 @@ export interface DesktopBridge {
     readonly enabled: boolean;
     readonly port?: number;
   }) => Promise<DesktopServerExposureState>;
-  // Fork: `url` must be an https origin when `enabled` is true.
+  // Fork: https origins only. `trustedBrowserOrigins` takes commas or lines, null or blank clears it.
   setTunnelPairing: (input: {
     readonly enabled: boolean;
     readonly url: string | null;
-    // Comma or newline separated https origins; null or blank clears them.
     readonly trustedBrowserOrigins: string | null;
   }) => Promise<DesktopServerExposureState>;
   getAdvertisedEndpoints: () => Promise<readonly AdvertisedEndpoint[]>;
@@ -1378,7 +1374,7 @@ export interface DesktopBridge {
   appActivation: {
     setReady: (ready: boolean) => Promise<void>;
     complete: (response: DesktopAppActivationResponse) => Promise<void>;
-    onRequest: (listener: (request: DesktopAppActivationRequest) => void) => () => void;
+    onRequest: (listener: (message: DesktopAppActivationMessage) => void) => () => void;
   };
   preview: DesktopPreviewBridge;
   /** On-device dictation through macOS 26 SpeechAnalyzer; absent in older desktop builds. */

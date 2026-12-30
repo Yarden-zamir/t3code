@@ -12,7 +12,7 @@ import {
   type ComposerThreadTarget,
   useComposerDraftStore,
 } from "../../composerDraftStore";
-import { takeDestination, watchDestination } from "../../lib/forkSendDestination";
+import { takeDestination, watchDeparture, watchDestination } from "../../lib/forkSendDestination";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { composerDraftContentChanged } from "./composerSend.logic";
 import { joinUnsavedContent } from "~/unsavedContent";
@@ -302,7 +302,9 @@ export function holdComposerSend(
       void import("./forkMessageStayed").then((notice) => notice.reportMessageStayed());
     };
     const stopWatchingDestination =
-      draftId && sentFrom ? watchDestination(draftId, sentFrom, leave) : () => {};
+      draftId && sentFrom
+        ? watchDestination(draftId, sentFrom, leave)
+        : watchDeparture(targetKey, leave);
     useHeldSendStore.setState((state) => ({
       targetKeys: { ...state.targetKeys, [targetKey]: true },
     }));

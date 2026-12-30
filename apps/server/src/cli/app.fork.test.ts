@@ -17,6 +17,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as CliError from "effect/cli/CliError";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import { vi } from "vite-plus/test";
 
 import { runCliWith } from "../binCli.ts";
 
@@ -113,7 +114,13 @@ it.layer(layer)("t3 app and the version of the app", (it) => {
         openedPath: request.checkout?.worktreePath,
       }));
 
+      yield* Effect.acquireRelease(
+        Effect.sync(() => vi.useFakeTimers({ toFake: ["Date"], now: 1_000_000 })),
+        () => Effect.sync(() => vi.useRealTimers()),
+      );
       yield* app(topic);
+      // The window opens nothing once this command gave up, which is after 17 seconds.
+      expect(received[0]?.expiresAt).toBe(1_000_000 + 16_000);
       expect(received.map((request) => request.checkout?.worktreePath)).toEqual([topic]);
     }).pipe(Effect.scoped),
   );

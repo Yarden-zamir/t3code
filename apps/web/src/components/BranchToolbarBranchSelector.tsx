@@ -286,7 +286,6 @@ export function BranchToolbarBranchSelector({
       currentWorktreePath: activeWorktreePath,
       effectiveEnvMode,
     });
-    if (!automatic) announceDeparture(draftId);
     setDraftThreadContext(draftId ?? threadRef, {
       branch,
       worktreePath,
@@ -516,6 +515,7 @@ export function BranchToolbarBranchSelector({
     const target = draftId ?? threadRef;
     const targetId = draftId ?? store.getDraftIdByRef(threadRef);
     if (!targetId) return () => latestSelectionRef.current === token;
+    announceDeparture(targetId);
     latestDraftPicks.get(targetId)?.stop();
     // Watches the draft for the pick's own lifetime, not the selector's: closing Thread Details
     // must not drop a checkout that lands later, but any workspace change in between must.

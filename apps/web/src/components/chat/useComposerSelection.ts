@@ -27,6 +27,7 @@ import {
   isSameModel,
   useComposerDraftStore,
 } from "../../composerDraftStore";
+import { announceDeparture } from "../../lib/forkSendDestination";
 import { cancelHeldComposerSend } from "./preparingComposerImages";
 import {
   getStartedThreadModelChangeBlockReason,
@@ -253,7 +254,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
   const onProviderModelSelectStable = useStableCallback(onProviderModelSelect);
   const onEnvModeChange = (mode: DraftThreadEnvMode) => {
     if (multipleModelSelections !== null) return;
-    cancelHeldComposerSend(composerTargetKey(composerDraftTarget));
+    announceDeparture(composerTargetKey(composerDraftTarget));
     if (canOverrideServerThreadEnvMode) {
       if (activeThread) setPendingServerThreadEnvModeEntry({ threadId: activeThread.id, mode });
       scheduleComposerFocus();
@@ -278,7 +279,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
   // re-renders the branch toolbar and thread details panel with it.
   const activeThreadId = activeThread?.id;
   const onStartFromOriginChange = (nextStartFromOrigin: boolean) => {
-    cancelHeldComposerSend(composerTargetKey(composerDraftTarget));
+    announceDeparture(composerTargetKey(composerDraftTarget));
     if (canOverrideServerThreadEnvMode && activeThreadId !== undefined) {
       setPendingServerThreadStartFromOriginByThreadId((current) =>
         current[activeThreadId] === nextStartFromOrigin

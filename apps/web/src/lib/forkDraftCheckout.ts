@@ -14,6 +14,8 @@ export function trackDraftCheckout(
   mode: "local" | "worktree",
   checkoutReady: Promise<boolean>,
 ): () => boolean {
+  // A checkout is a choice of its own: it ends the one before, and a message that still waits.
+  announceDeparture(draftId);
   const from = takeDestination(draftId);
   const { promise: replaced, resolve } = Promise.withResolvers<"moved">();
   let isReplaced = false;
@@ -43,8 +45,8 @@ export function trackDraftCheckout(
   };
 }
 
-/** A draft opened anew waits for nothing that its last opening started. */
-export function dropPendingWorkspace(draftId: DraftId): void {
-  dropWorkspaceDefault(draftId);
+/** A draft that is opened for a workspace waits for nothing that its last opening started. */
+export function dropPendingWorkspace(draftId: DraftId, isExplicit: boolean): void {
+  if (!isExplicit) dropWorkspaceDefault(draftId);
   announceDeparture(draftId);
 }

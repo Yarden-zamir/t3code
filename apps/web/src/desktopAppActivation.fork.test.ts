@@ -7,7 +7,7 @@ import {
   type DesktopAppActivationDependencies,
 } from "./desktopAppActivation";
 import { createActivationQueue } from "./forkActivationQueue";
-import { untilCancelled } from "./forkDesktopAppActivation";
+import { openWorkspaceUntilCancelled } from "./forkOpenWorkspace";
 
 const environmentId = EnvironmentId.make("primary");
 const existingProjectId = ProjectId.make("project-existing");
@@ -58,6 +58,39 @@ describe("desktop app activation", () => {
     );
   });
 
+  it("opens nothing after the deadline of the command, also before the cancel arrives", async () => {
+    vi.useFakeTimers({ now: 0 });
+    using _clock = { [Symbol.dispose]: () => vi.useRealTimers() };
+    const created = Promise.withResolvers<ProjectId>();
+    const deps = {
+      ...dependencies(),
+      findProject: () => null,
+      createProject: vi.fn(() => created.promise),
+    };
+    const late = { ...request, expiresAt: 15_000 };
+    const opening = openWorkspaceUntilCancelled(late, undefined, deps);
+    vi.setSystemTime(15_000);
+    created.resolve(existingProjectId);
+    expect(await opening).toMatchObject({ ok: false });
+    expect(deps.openThread).not.toHaveBeenCalled();
+    expect(
+      await openWorkspaceUntilCancelled(
+        { ...late, workspaceRoot: "/workspace/other" },
+        undefined,
+        deps,
+      ),
+    ).toMatchObject({ ok: false });
+    expect(deps.createProject).toHaveBeenCalledOnce();
+  });
+
+  it("ignores a message kind that it does not know", async () => {
+    const open = vi.fn();
+    const queue = createActivationQueue({ open, complete: async () => {} });
+    queue.receive({ type: "later-kind", requestId: "request-1" } as never);
+    await Promise.resolve();
+    expect(open).not.toHaveBeenCalled();
+  });
+
   it("frees the queue for a command that gave up, and opens nothing for it later", async () => {
     const created = Promise.withResolvers<ProjectId>();
     const known = { id: ProjectId.make("known"), environmentId, workspaceRoot: "/workspace/known" };
@@ -69,7 +102,7 @@ describe("desktop app activation", () => {
     };
     const complete = vi.fn(async (_: DesktopAppActivationResponse) => {});
     const queue = createActivationQueue({
-      open: (next, signal) => handleDesktopAppActivationRequest(next, untilCancelled(signal, deps)),
+      open: (next, signal) => openWorkspaceUntilCancelled(next, signal, deps),
       complete,
     });
     queue.receive({ ...request, requestId: "slow" });

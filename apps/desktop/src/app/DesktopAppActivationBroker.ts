@@ -1,8 +1,8 @@
 // oxlint-disable effecttsgo/global-timers -- This protocol broker owns cancellable request deadlines outside the Effect runtime.
 import {
   DESKTOP_APP_ACTIVATION_PROTOCOL_VERSION,
-  type DesktopAppActivationCancel,
   type DesktopAppActivationFailure,
+  type DesktopAppActivationMessage,
   type DesktopAppActivationRequest,
   type DesktopAppActivationResponse,
 } from "@t3tools/contracts/desktopAppActivation";
@@ -14,7 +14,7 @@ interface PendingActivation {
   dispatched: boolean;
 }
 
-type RendererSender = (message: DesktopAppActivationRequest | DesktopAppActivationCancel) => void;
+type RendererSender = (message: DesktopAppActivationMessage) => void;
 
 function failure(
   requestId: string,
@@ -141,7 +141,7 @@ export class DesktopAppActivationBroker {
     clearTimeout(pending.timeout);
     this.#pending.delete(response.requestId);
     pending.resolve(response);
-    // Fork: the command has its answer, so the window must not open the project any more.
+    // Fork: frees the queue of the window. Its deadline already passed, or its command left.
     if (pending.dispatched && !byRenderer)
       this.#renderer?.({ type: "cancel", requestId: response.requestId });
     this.#flush();

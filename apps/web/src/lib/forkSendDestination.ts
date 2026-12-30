@@ -25,23 +25,25 @@ function isElsewhere(from: DraftThreadState, now: DraftThreadState | null): bool
   );
 }
 
-const departures = new Map<DraftId, Set<() => void>>();
+const departures = new Map<string, Set<() => void>>();
 
 /**
- * The user starts to change the destination. Call it before the change waits for something, so
- * that a message which is ready meanwhile does not leave for the old one.
+ * The user chose a destination: a machine, project, folder, checkout, mode or base. Every place
+ * where they can do that calls this once, for the draft of the choice, before it waits for
+ * something, and also when the choice is the one that the draft has already. What still waits for
+ * the old destination ends: a message, or a checkout. `key` is a draft id or a thread key.
  */
-export function announceDeparture(draftId: string | null | undefined): void {
-  for (const leave of departures.get(draftId as DraftId) ?? []) leave();
+export function announceDeparture(key: string | null | undefined): void {
+  for (const leave of departures.get(key ?? "") ?? []) leave();
 }
 
-/** Calls `onLeave` when the user starts to change the destination. Returns how to stop. */
-export function watchDeparture(draftId: DraftId, onLeave: () => void): () => void {
-  const waiting = departures.get(draftId) ?? new Set();
-  departures.set(draftId, waiting.add(onLeave));
+/** Calls `onLeave` when the user chooses a destination. Returns how to stop. */
+export function watchDeparture(key: string, onLeave: () => void): () => void {
+  const waiting = departures.get(key) ?? new Set();
+  departures.set(key, waiting.add(onLeave));
   return () => {
     waiting.delete(onLeave);
-    if (waiting.size === 0 && departures.get(draftId) === waiting) departures.delete(draftId);
+    if (waiting.size === 0 && departures.get(key) === waiting) departures.delete(key);
   };
 }
 

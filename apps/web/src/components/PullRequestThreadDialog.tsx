@@ -27,6 +27,7 @@ import { sourceControlClients } from "@t3tools/client-runtime/source-control-cli
 import { useEnvironmentQuery } from "~/state/query";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { vcsEnvironment } from "~/state/vcs";
+import type { startDialogCheckout } from "./chat/forkDialogCheckout";
 import { offHeadPullRequestCheckoutToast } from "./pullRequest/pullRequestCheckoutToast";
 import { Button } from "./ui/button";
 import {
@@ -54,8 +55,7 @@ interface PullRequestThreadDialogProps {
     worktreePath: string | null;
     pullRequestUrl: string;
   }) => Promise<void> | void;
-  /** Fork: a checkout started. Returns whether its draft still wants it. */
-  onPreparing: (mode: "local" | "worktree", applied: Promise<boolean>) => () => boolean;
+  onPreparing: ReturnType<typeof startDialogCheckout>;
 }
 
 function pullRequestStatusTone(state: string | undefined): string {
@@ -168,14 +168,14 @@ export function PullRequestThreadDialog({
     setCheckoutError(null);
     setPreparingMode(mode);
     const applied = Promise.withResolvers<boolean>();
-    const isWanted = onPreparing(mode, applied.promise);
+    const checkout = onPreparing(mode, applied.promise);
     const result = await preparePullRequestThreadAction.run({
       reference: parsedReference,
       mode,
       ...(mode === "worktree" ? { threadId } : {}),
     });
     setPreparingMode(null);
-    if (!isWanted()) return onOpenChange(false);
+    if (!checkout.isWanted()) return onOpenChange(false);
     if (result._tag === "Failure") {
       applied.resolve(false);
       if (!isAtomCommandInterrupted(result)) {
@@ -196,7 +196,7 @@ export function PullRequestThreadDialog({
       }
       return;
     }
-    await onPrepared({
+    await (checkout.apply ?? onPrepared)({
       branch: result.value.branch,
       worktreePath: result.value.worktreePath,
       pullRequestUrl: result.value.pullRequest.url,
