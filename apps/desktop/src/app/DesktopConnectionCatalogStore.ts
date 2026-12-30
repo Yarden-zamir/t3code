@@ -228,6 +228,7 @@ const writeDocument = Effect.fn("desktop.connectionCatalogStore.writeDocument")(
   readonly catalogPath: string;
   readonly contents: string;
   readonly suffix: string;
+  readonly beforeReplace?: Effect.Effect<void, DesktopConnectionCatalogStoreWriteError>;
 }): Effect.fn.Return<void, DesktopConnectionCatalogStoreWriteError> {
   const directory = input.path.dirname(input.catalogPath);
   const tempPath = `${input.catalogPath}.${process.pid}.${input.suffix}.tmp`;
@@ -252,6 +253,7 @@ const writeDocument = Effect.fn("desktop.connectionCatalogStore.writeDocument")(
           }),
       ),
     );
+    yield* input.beforeReplace ?? Effect.void;
     yield* input.fileSystem.rename(tempPath, input.catalogPath).pipe(
       Effect.mapError(
         (cause) =>
@@ -413,7 +415,7 @@ export const make = Effect.gen(function* () {
 
   const writeCatalog = Effect.fn("desktop.connectionCatalogStore.writeCatalog")(function* (
     catalog: string,
-    mayReplace: Effect.Effect<boolean> = Effect.succeed(true),
+    beforeReplace: Effect.Effect<void, DesktopConnectionCatalogStoreWriteError> = Effect.void,
   ) {
     const encryptedCatalog = Base64.encode(
       yield* safeStorage.encryptString(catalog).pipe(
@@ -441,13 +443,13 @@ export const make = Effect.gen(function* () {
       ),
     );
     const suffix = (yield* random.uuidV4()).replace(/-/g, "");
-    if (!(yield* mayReplace)) return false;
     yield* writeDocument({
       fileSystem,
       path,
       catalogPath,
       contents: `${encoded}\n`,
       suffix,
+      beforeReplace,
     });
   });
 

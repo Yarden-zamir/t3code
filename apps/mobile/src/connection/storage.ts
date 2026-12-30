@@ -1,5 +1,6 @@
 import {
   lastConnectedRoutesFromCatalog,
+  putCredentialInCatalog,
   putRemoteDpopTokenInCatalog,
   registerConnectionInCatalog,
   forgetRemovedConnectionsInCatalog,
@@ -166,13 +167,7 @@ export const layer = Layer.effectContext(
           ),
         ),
       put: (connectionId, credential) =>
-        catalog.update((document) => ({
-          ...document,
-          credentials: replaceCatalogValue(document.credentials, (value) => value.connectionId, {
-            connectionId,
-            credential,
-          }),
-        })),
+        catalog.update((document) => putCredentialInCatalog(document, connectionId, credential)),
       remove: (connectionId) =>
         catalog.update((document) => ({
           ...document,

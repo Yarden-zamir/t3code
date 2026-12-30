@@ -9,6 +9,7 @@ import {
 } from "../connection/catalog.ts";
 import { BearerConnectionTarget } from "../connection/model.ts";
 import { connectionRouteId } from "../connection/routes.ts";
+import * as Platform from "./index.ts";
 import { updateRoutesInCatalog } from "./forkCatalogUpdates.ts";
 import {
   ConnectionCatalogDocument,
@@ -159,6 +160,60 @@ describe("updateRoutesInCatalog", () => {
     expect(updateRoutesInCatalog(again, ENVIRONMENT_ID, [renamedOld], [old.target])).toBe(again);
   });
 
+  it("keeps the stored order in a rename", () => {
+    const [a, b] = [old.target, moved.target];
+    const document = { ...withOld, targets: [b, a] };
+    const renamed = updateRoutesInCatalog(
+      document,
+      ENVIRONMENT_ID,
+      [renamedOld, machine("new.example", "Renamed").target],
+      [a, b],
+    );
+    expect(renamed.targets).toEqual([machine("new.example", "Renamed").target, renamedOld]);
+  });
+
+  it("a registration keeps the routes and sign-ins that it did not know", () => {
+    const [b, c] = [machine("b.example"), machine("c.example")];
+    const { registerConnectionInCatalog: register } = Platform;
+    const withC = register(withOld, c.registration, [old.target, c.target]);
+    // This window knows only the first address.
+    const withB = register(withC, b.registration, [old.target, b.target]);
+    expect(withB.targets.map(connectionRouteId).toSorted()).toEqual(
+      [old, b, c].map(({ target }) => target.connectionId).toSorted(),
+    );
+    expect(withB.credentials).toHaveLength(3);
+    expect(withB.profiles).toHaveLength(3);
+    // After a removal, only the new address comes back.
+    const removed = removeConnectionFromCatalog(withB, ENVIRONMENT_ID);
+    const again = register(removed, b.registration, [old.target, c.target, b.target]);
+    expect(again.targets).toEqual([b.target]);
+    // The same address under another id takes the place of the old one, as before.
+    const sameAddress = new BearerConnectionTarget({ ...b.target, connectionId: "bearer:again" });
+    const moreRecent = new BearerConnectionRegistration({
+      target: sameAddress,
+      profile: new BearerConnectionProfile({
+        ...b.registration.profile,
+        connectionId: "bearer:again",
+      }),
+      credential: BEARER_CREDENTIAL,
+    });
+    const replaced = register(withB, moreRecent, [sameAddress]);
+    expect(replaced.targets.map(connectionRouteId).toSorted()).toEqual(
+      ["bearer:again", c.target.connectionId, old.target.connectionId].toSorted(),
+    );
+  });
+
+  it("a renewed credential of a removed machine is not written back", () => {
+    const { connectionId } = old.target;
+    const renewed = new BearerConnectionCredential({ token: "renewed" });
+    const put = Platform.putCredentialInCatalog;
+    expect(put(withOld, connectionId, renewed).credentials).toEqual([
+      { connectionId, credential: renewed },
+    ]);
+    const removed = removeConnectionFromCatalog(withOld, ENVIRONMENT_ID);
+    expect(put(removed, connectionId, renewed)).toBe(removed);
+  });
+
   it("applies a change to the routes that are stored now", () => {
     const update = (
       stored: ReadonlyArray<BearerConnectionTarget>,
@@ -189,8 +244,8 @@ describe("updateRoutesInCatalog", () => {
     ]);
     expect(update([a, b], [a, c], [a])).toEqual([
       "bearer:old.example Remote",
-      "bearer:third.example Remote",
       "bearer:new.example Remote",
+      "bearer:third.example Remote",
     ]);
     expect(update([a, b, c], [a], [a, b])).toEqual([
       "bearer:old.example Remote",

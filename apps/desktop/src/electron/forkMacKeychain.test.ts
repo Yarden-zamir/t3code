@@ -62,7 +62,11 @@ function makeKeychain() {
   };
 }
 
-const layerStore = (baseDir: string, calls: ReturnType<typeof ForkMacKeychain.makeCalls>) => {
+const layerStore = (
+  baseDir: string,
+  calls: ReturnType<typeof ForkMacKeychain.makeCalls>,
+  fileSystem: FileSystem.FileSystem,
+) => {
   const layerDependencies = Layer.mergeAll(
     DesktopEnvironment.layer({
       dirname: "/repo/apps/desktop/src",
@@ -85,6 +89,7 @@ const layerStore = (baseDir: string, calls: ReturnType<typeof ForkMacKeychain.ma
     }),
     NodeServices.layer,
     NodeCrypto.layer,
+    Layer.succeed(FileSystem.FileSystem, fileSystem),
   );
   return DesktopConnectionCatalogStore.layer.pipe(
     Layer.provideMerge(DesktopSavedEnvironments.layer.pipe(Layer.provideMerge(layerDependencies))),
@@ -105,6 +110,7 @@ const withStoredCatalog = <A, E>(
     /** Puts a folder in place of the file, so that a read fails. Returns how to undo it. */
     readonly breakReads: Effect.Effect<Effect.Effect<void>>;
   }) => Effect.Effect<A, E>,
+  change: (fileSystem: FileSystem.FileSystem) => FileSystem.FileSystem = (same) => same,
 ) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
@@ -140,7 +146,7 @@ const withStoredCatalog = <A, E>(
         );
       }).pipe(Effect.orDie);
       return yield* use({ store, files, write, breakReads });
-    }).pipe(Effect.provide(layerStore(baseDir, calls)));
+    }).pipe(Effect.provide(layerStore(baseDir, calls, change(fileSystem))));
   }).pipe(Effect.provide(NodeServices.layer));
 
 describe("ForkMacKeychain", () => {
@@ -271,6 +277,126 @@ describe("ForkMacKeychain", () => {
         });
         assert.equal(yield* store.startNew, "ready");
         assert.equal((yield* files).find(([name]) => name === FILE)![1], readable);
+      }),
+    );
+  });
+
+  const READABLE_FILE = `{"version":1,"encryptedCatalog":"${Buffer.from(
+    'v10{"schemaVersion":1,"targets":[],"profiles":[],"credentials":[],"remoteDpopTokens":[]}',
+  ).toString("base64")}"}\n`;
+
+  it.effect("compares the file after the temporary one is written", () => {
+    const keychain = makeKeychain();
+    keychain.answer(true);
+    let onTemporary: Effect.Effect<void> = Effect.void;
+    return withStoredCatalog(
+      keychain.calls,
+      "damaged",
+      ({ store, files, write }) =>
+        Effect.gen(function* () {
+          onTemporary = Effect.suspend(() => {
+            onTemporary = Effect.void;
+            return write(READABLE_FILE);
+          });
+          assert.equal(yield* store.startNew, "ready");
+          assert.equal((yield* files).find(([name]) => name === FILE)![1], READABLE_FILE);
+        }),
+      (fileSystem) => ({
+        ...fileSystem,
+        writeFileString: (path, text, options) =>
+          fileSystem
+            .writeFileString(path, text, options)
+            .pipe(
+              Effect.tap(() =>
+                path.includes(`${FILE}.`) &&
+                path.endsWith(".tmp") &&
+                !path.includes("undecryptable")
+                  ? onTemporary
+                  : Effect.void,
+              ),
+            ),
+      }),
+    );
+  });
+
+  it.effect("keeps a copy of each file, also when only the text around the list differs", () => {
+    const keychain = makeKeychain();
+    keychain.answer(true);
+    return withStoredCatalog(keychain.calls, "v10stored", ({ store, files, write }) =>
+      Effect.gen(function* () {
+        const texts = [1, 2].map(
+          (version) => `{"version":${version},"encryptedCatalog":"djEwYQ=="}`,
+        );
+        for (const text of texts) {
+          yield* write(text);
+          assert.equal(yield* store.startNew, "ready");
+        }
+        const copies = (yield* files).filter(([name]) => name !== FILE).map(([, text]) => text);
+        for (const text of texts) assert.include(copies, text);
+      }),
+    );
+  });
+
+  it.effect.each([
+    ["cannot be read right before the replacement", 1],
+    ["changes again and again", 3],
+  ] as const)("ends when the file %s", ([, attempts]) => {
+    const keychain = makeKeychain();
+    keychain.answer(true);
+    let round = 0;
+    let isBroken = false;
+    return withStoredCatalog(
+      keychain.calls,
+      "damaged",
+      ({ store, files }) =>
+        Effect.gen(function* () {
+          const isUnreadable = attempts === 1;
+          isBroken = isUnreadable;
+          assert.equal(yield* store.startNew, "failed");
+          assert.equal(round, attempts);
+          const file = (yield* files).find(([name]) => name === FILE)![1];
+          assert.notInclude(file, "schemaVersion");
+        }),
+      (fileSystem) => ({
+        ...fileSystem,
+        writeFileString: (path, text, options) =>
+          Effect.gen(function* () {
+            yield* fileSystem.writeFileString(path, text, options);
+            if (!path.endsWith(".tmp") || path.includes("undecryptable")) return;
+            round += 1;
+            if (round >= 20) return yield* Effect.interrupt;
+            const file = path.slice(0, path.indexOf(FILE) + FILE.length);
+            if (!isBroken) return yield* fileSystem.writeFileString(file, `{damaged ${round}`);
+          }),
+        readFileString: (path, encoding) =>
+          Effect.suspend(() =>
+            isBroken && round > 0 && path.endsWith(FILE)
+              ? fileSystem.readFileString(path.slice(0, -FILE.length), encoding)
+              : fileSystem.readFileString(path, encoding),
+          ),
+      }),
+    );
+  });
+
+  it.effect("does not hold the saves back while the person answers the keychain", () => {
+    const keychain = makeKeychain();
+    let encrypts = 0;
+    const calls = {
+      ...keychain.calls,
+      isEncryptionAvailable: Effect.suspend(() =>
+        (encrypts += 1) === 1 ? keychain.calls.isEncryptionAvailable : Effect.succeed(true),
+      ),
+      encryptString: (value: string) => Effect.succeed(Buffer.from(`v10${value}`)),
+    };
+    return withStoredCatalog(calls, "damaged", ({ store, write, files }) =>
+      Effect.gen(function* () {
+        yield* write("{damaged");
+        const recovery = yield* Effect.forkChild(store.startNew, { startImmediately: true });
+        yield* keychain.asked;
+        assert.isTrue(yield* store.set("saved"));
+        keychain.answer(true);
+        yield* Fiber.join(recovery);
+        assert.isNotEmpty(yield* files);
       }),
     );
   });
