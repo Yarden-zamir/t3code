@@ -11,7 +11,9 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
 import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
-import { ServerSettingsError } from "@t3tools/contracts/settings";
+import type { SharedSave } from "@t3tools/contracts/forkSaveForAll";
+import type { ScopedSettingValues } from "@t3tools/contracts/machineMap";
+import { ServerSettingsError, type ServerSettingsPatch } from "@t3tools/contracts/settings";
 import * as ServerConfig from "../../config.ts";
 import * as EnvironmentTheme from "../../environmentTheme.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
@@ -19,12 +21,13 @@ import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import { SELF } from "../machineMap/MachineMap.testkit.ts";
+import { KitshnRequestError } from "./KitshnConnection.ts";
 import * as KitshnGrants from "./KitshnGrants.ts";
 import { fixedKitshnGrants } from "./KitshnGrants.testkit.ts";
 import * as KitshnProvider from "./KitshnProvider.ts";
 import * as KitshnSettingsSync from "./KitshnSettingsSync.ts";
 
-const { effectiveSettings, sharedPartAfterShare } = KitshnSettingsSync;
+const { effectiveSettings } = KitshnSettingsSync;
 
 describe("effectiveSettings", () => {
   it("applies the machine part over the shared part, and ignores what only the shared part holds", () => {
@@ -44,21 +47,6 @@ describe("effectiveSettings", () => {
       server: {},
       client: {},
     });
-  });
-});
-
-describe("sharedPartAfterShare", () => {
-  it("shares the saved values of the named keys, and never a machine-local setting", () => {
-    expect(
-      sharedPartAfterShare(
-        { server: { kept: 1 }, client: {} },
-        { theme: "dark", providerInstances: { secret: true } },
-        {
-          server: ["theme", "providerInstances", "notSaved"],
-          client: { font: "mono", browserProfiles: [] },
-        },
-      ),
-    ).toEqual({ server: { kept: 1, theme: "dark" }, client: { font: "mono" } });
   });
 });
 
@@ -111,6 +99,13 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
           (JSON.parse(text) as ReturnType<typeof rules>).map(({ command }) => command),
         ),
       );
+  const kitshn = {
+    shared: { server: {}, client: {} } as ScopedSettingValues,
+    answers: true,
+    /** Runs before kitshn takes a change. */
+    before: Effect.void as Effect.Effect<unknown>,
+  };
+  let sync: KitshnSettingsSync.KitshnSettingsSync["Service"];
   const start = (settingsParts: Stream.Stream<Parts>) =>
     Layer.build(
       KitshnSettingsSync.layer.pipe(
@@ -120,14 +115,23 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
               KitshnProvider.KitshnProvider,
               KitshnProvider.KitshnProvider.of({
                 run: Effect.void,
-                state: Stream.make(NOTHING_SAID).pipe(Stream.concat(Stream.never)),
+                state: Stream.suspend(() =>
+                  Stream.make({ ...NOTHING_SAID, sharedSettings: kitshn.shared }),
+                ).pipe(Stream.concat(Stream.never)),
                 settingsParts,
                 linkSocket: Effect.succeed(null),
                 settled: Effect.void,
                 connection: Stream.make({ status: "connecting" as const, detail: null }).pipe(
                   Stream.concat(Stream.never),
                 ),
-                updateSharedSettings: () => Effect.void,
+                updateSharedSettings: (update) =>
+                  Effect.gen(function* () {
+                    yield* kitshn.before;
+                    if (!kitshn.answers) {
+                      return yield* new KitshnRequestError({ message: "no answer" });
+                    }
+                    kitshn.shared = update(kitshn.shared);
+                  }),
               }),
             ),
             Layer.succeed(KitshnGrants.KitshnGrants, fixedKitshnGrants(false)),
@@ -141,6 +145,19 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
     settings,
     commands,
     edit,
+    kitshn,
+    /** One save with "All environments", as `machineMap.saveForAll` does it. */
+    saveForAll: (patch: ServerSettingsPatch, client?: Values) =>
+      Effect.suspend(() =>
+        sync.saveForAll(
+          settings
+            .updateSettings(patch)
+            .pipe(Effect.flatMap((saved) => sync.savedValues(saved, Object.keys(patch)))),
+          client ? { client } : {},
+        ),
+      ),
+    tryAgain: (retry: SharedSave) =>
+      Effect.suspend(() => sync.saveForAll(Effect.succeed({}), { retry })),
     recordPath: `${config.stateDir}/kitshn-applied-settings.json`,
     editBoth: Effect.andThen(
       edit(LOCAL[0]!),
@@ -162,7 +179,8 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
           ),
           Stream.flattenIterable,
         );
-        yield* (yield* start(settingsParts)).run;
+        sync = yield* start(settingsParts);
+        yield* sync.run;
       }).pipe(Effect.scoped),
     /** The client settings that a client gets first from a T3 that starts and knows `parts`. */
     clientAfterStart: (parts: Parts) =>
@@ -536,6 +554,99 @@ describe("run", () => {
       ]);
       yield* machine.live([FIRST]);
       expect(yield* machine.holds).toEqual(LOCAL);
+    }).pipe(Effect.provide(machineLayer())),
+  );
+});
+
+const prefix = (branchNamePrefix: string) => ({ branchNamePrefix });
+
+describe("saveForAll", () => {
+  it.effect("publishes what the save wrote, not a value for one machine saved right after it", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      machine.kitshn.before = machine.settings.updateSettings(prefix("mine")).pipe(Effect.orDie);
+      yield* machine.live([both({}, null), machine.saveForAll(prefix("all"))]);
+      expect(machine.kitshn.shared.server).toEqual(prefix("all"));
+      expect((yield* machine.settings.getSettings).branchNamePrefix).toBe("mine");
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
+  it.effect("leaves out what belongs to one machine or does not apply", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      const patch = { ...prefix("all"), environmentName: "Studio" };
+      const client = { chatWidth: 7, sidebarTabsEnabled: true, browserProfiles: [] };
+      yield* machine.live([
+        machine
+          .saveForAll({ environmentName: "Studio" })
+          .pipe(Effect.map(({ status }) => expect(status).toBe("notOnKitshn"))),
+        machine.saveForAll(patch, client),
+      ]);
+      expect(machine.kitshn.shared).toEqual({
+        server: prefix("all"),
+        client: { sidebarTabsEnabled: true },
+      });
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
+  it.effect.each([
+    { who: "nobody", other: {}, status: "published", shared: "all" },
+    {
+      who: "another machine, another setting",
+      other: { terminalThreads: true },
+      status: "published",
+      shared: "all",
+    },
+    {
+      who: "another machine, this setting",
+      other: prefix("theirs"),
+      status: "refused",
+      shared: "theirs",
+    },
+    {
+      who: "kitshn, which took the change without an answer",
+      other: prefix("all"),
+      status: "published",
+      shared: "all",
+    },
+  ])("tries again with the old value when meanwhile changed: $who", ({ other, status, shared }) =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      const { kitshn } = machine;
+      kitshn.shared = { server: prefix("old"), client: {} };
+      yield* machine.live([
+        Effect.gen(function* () {
+          kitshn.answers = false;
+          const failed = yield* machine.saveForAll(prefix("all"));
+          expect(failed).toEqual({
+            status: "failed",
+            share: {
+              values: { server: prefix("all"), client: {} },
+              replaces: { server: prefix("old"), client: {} },
+            },
+          });
+          yield* machine.settings.updateSettings(prefix("mine"));
+          kitshn.answers = true;
+          kitshn.shared = { server: { ...kitshn.shared.server, ...other }, client: {} };
+          expect((yield* machine.tryAgain(failed.share)).status).toBe(status);
+        }),
+      ]);
+      expect(kitshn.shared.server).toEqual({ ...other, ...prefix(shared) });
+      expect((yield* machine.settings.getSettings).branchNamePrefix).toBe("mine");
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
+  it.effect("the keybinding switch for all machines still applies the shared rules here", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      yield* machine.live([
+        both({}, { ...SHARED, keybindingSync: false }),
+        machine.edit("chat.new"),
+        machine.saveForAll({ keybindingSync: true }),
+        FIRST,
+      ]);
+      expect(machine.kitshn.shared.server).toEqual({ keybindingSync: true });
+      expect(yield* machine.commands()).toEqual(["terminal.toggle"]);
     }).pipe(Effect.provide(machineLayer())),
   );
 });

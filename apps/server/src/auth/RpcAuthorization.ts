@@ -375,6 +375,10 @@ const requiredScopesForRpcCall = (
   if (method === WS_METHODS.threadRecreateWorktree) {
     return [AuthSourceControlWriteScope, AuthOrchestrationOperateScope];
   }
+  if (method === WS_METHODS.machineMapSaveForAll) {
+    const scopes = requiredScopesForSettingsUpdate({ patch: {}, ...(payload as object) });
+    return [...new Set([AuthSettingsWriteScope, ...scopes])];
+  }
   if (isAccountsWrite(method)) return [AuthProvidersManageScope, AuthSettingsWriteScope];
   if (method === WS_METHODS.serverUpdateSettings) return requiredScopesForSettingsUpdate(payload);
   // These send the credential they are given to a URL the caller names, as a saved setting would.

@@ -239,6 +239,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   backgroundNetworkControl: Schema.optionalKey(Schema.Boolean),
   /** Fork: Cloudflare Access pairing takes a PKCE `code_challenge`; older servers ignore it. */
   pairingExchangeChallenge: Schema.optionalKey(Schema.Boolean),
+  /** Fork: has `machineMap.saveForAll`. */
+  saveForAll: Schema.optionalKey(Schema.Boolean),
   /** Fork: honors the `providerTypeIcons` setting; older servers drop it. */
   providerTypeIcons: Schema.optionalKey(Schema.Boolean),
   /** Serves a thread's stream, history pages and item detail to a link's session
@@ -326,10 +328,7 @@ export const ExecutionEnvironmentDescriptor = Schema.Struct({
    * for it or report it as failing. Absent on older servers and until two days are measured.
    */
   alwaysOn: Schema.optionalKey(Schema.Boolean),
-  /**
-   * Fork: true when `label` is the kitshn machine name. Clients then rename their saved entry.
-   * Absent on older servers, which renamed by `environmentLabelFromMachineMap` alone.
-   */
+  /** Fork: true when `label` is the kitshn machine name. Clients then rename their saved entry. */
   labelFromKitshn: Schema.optionalKey(Schema.Boolean),
   capabilities: ExecutionEnvironmentCapabilities,
 });

@@ -1,4 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { createReadableThreadEnvironmentAtoms } from "@t3tools/client-runtime/state/readableThreadEnvironments";
 import {
   createEnvironmentRpcCommand,
@@ -10,6 +12,7 @@ import type { MachineMapClientState } from "@t3tools/contracts/machineMapClient"
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 
 import { connectionAtomRuntime } from "../connection/runtime";
+import { appAtomRegistry } from "../rpc/atomRegistry";
 import { useEnvironmentQuery } from "./query";
 
 /** Fork: this server's kitshn client state, pushed whole again on each change. */
@@ -20,12 +23,18 @@ const machineMapState = createEnvironmentRpcSubscriptionAtomFamily(connectionAto
   idleTtlMs: 0,
 });
 
-/** MM-411 on kitshn: a change saved for all environments goes into the shared `t3.settings`. */
-export const shareMachineMapSettings = createEnvironmentRpcCommand(connectionAtomRuntime, {
-  label: "environment-data:machine-map:share-settings",
-  tag: WS_METHODS.machineMapShareSettings,
+/** MM-411: a save for all environments that the server also publishes. See `saveForAll.ts`. */
+export const saveForAllMachines = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "environment-data:machine-map:save-for-all",
+  tag: WS_METHODS.machineMapSaveForAll,
   concurrency: { mode: "serial", key: ({ environmentId }) => environmentId },
 });
+
+/** Null without a mounted reader of `environmentId`; the primary always has one. */
+export const readMachineMapState = (environmentId: EnvironmentId) =>
+  Option.getOrNull(
+    AsyncResult.value(appAtomRegistry.get(machineMapState({ environmentId, input: {} }))),
+  );
 
 export function useMachineMapState(environmentId: EnvironmentId | null): {
   readonly state: MachineMapClientState | null;

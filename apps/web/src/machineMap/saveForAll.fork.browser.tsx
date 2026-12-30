@@ -1,0 +1,94 @@
+import appCss from "~/index.css?inline";
+import { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
+import type { SaveForAllInput, SaveForAllResult } from "@t3tools/contracts/forkSaveForAll";
+import type { MachineMapClientState } from "@t3tools/contracts/machineMapClient";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import { DEFAULT_SERVER_SETTINGS, type ServerSettingsPatch } from "@t3tools/contracts/settings";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import { expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
+
+import {
+  answerRpc,
+  installFakeEnvironment,
+  publishFakeServerConfig,
+} from "../../test/fakeEnvironment";
+import { openApp } from "../../test/openApp";
+import { act } from "../../test/render";
+
+const JOINED: MachineMapClientState = {
+  joined: true,
+  machine: { id: "place-self", name: "studio" },
+  settings: { server: {}, client: {} },
+  connection: {
+    status: "registered",
+    detail: null,
+    reachedMachines: 1,
+    linkProxy: false,
+    cardError: null,
+  },
+};
+const share = (value: string): SaveForAllResult["share"] => ({
+  values: { server: { branchNamePrefix: value }, client: {} },
+  replaces: { server: { branchNamePrefix: "t3" }, client: {} },
+});
+const decodeDescriptor = Schema.decodeUnknownSync(ExecutionEnvironmentDescriptor);
+
+it("a save for all environments is one command, and a failed share offers its old value", async () => {
+  await using stack = new AsyncDisposableStack();
+  const { innerWidth, innerHeight } = window;
+  stack.defer(() => page.viewport(innerWidth, innerHeight));
+  await page.viewport(1100, 800);
+  const css = document.head.appendChild(document.createElement("style"));
+  css.textContent = appCss;
+  stack.defer(() => css.remove());
+  using _environment = installFakeEnvironment([], { settings: { branchNamingMode: "static" } });
+  using _state = answerRpc(WS_METHODS.machineMapSubscribe, () =>
+    Stream.concat(Stream.make(JOINED), Stream.never),
+  );
+  const usual: Array<ServerSettingsPatch> = [];
+  using _usual = answerRpc(
+    WS_METHODS.serverUpdateSettings,
+    ({ patch }: { readonly patch: ServerSettingsPatch }) => {
+      usual.push(patch);
+      return Effect.succeed({ ...DEFAULT_SERVER_SETTINGS, ...patch });
+    },
+  );
+  const forAll: Array<SaveForAllInput> = [];
+  using _forAll = answerRpc(WS_METHODS.machineMapSaveForAll, (input: SaveForAllInput) => {
+    forAll.push(input);
+    if (input.retry) return Effect.succeed({ status: "refused", share: input.retry });
+    const settings = { ...DEFAULT_SERVER_SETTINGS, ...input.patch };
+    return Effect.succeed({ status: "failed", settings, share: share(settings.branchNamePrefix) });
+  });
+  await using _app = await openApp("/settings/worktrees");
+  const prefix = page.getByRole("textbox", { name: "Branch prefix" });
+
+  // An older server only saves, and the person learns that nothing was shared.
+  await userEvent.fill(prefix, "older");
+  await userEvent.tab();
+  await expect.element(page.getByText(/Update T3 Code on this server to share/)).toBeVisible();
+  expect(usual).toEqual([{ branchNamePrefix: "older" }]);
+  expect(forAll).toEqual([]);
+
+  const response = await fetch("/.well-known/t3/environment");
+  const environment = decodeDescriptor(await response.json());
+  const capabilities = { ...environment.capabilities, saveForAll: true };
+  act(() => publishFakeServerConfig({ environment: { ...environment, capabilities } }));
+  await userEvent.fill(prefix, "all");
+  await userEvent.tab();
+  await expect.element(page.getByText(/kitshn did not take it/)).toBeVisible();
+  // The new notice takes the place of the old one.
+  const title = page.getByText("Not shared: Branch name prefix");
+  await vi.waitFor(() => expect(title.elements()).toHaveLength(1));
+  expect(forAll).toEqual([{ patch: { branchNamePrefix: "all" } }]);
+  expect(usual).toHaveLength(1);
+
+  await page.getByRole("button", { name: "Try again" }).click();
+  await vi.waitFor(() => expect(forAll).toHaveLength(2));
+  expect(forAll[1]).toEqual({ retry: share("all") });
+  await expect.element(page.getByText(/Another machine changed it meanwhile/)).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+});

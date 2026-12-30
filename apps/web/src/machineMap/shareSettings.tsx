@@ -3,8 +3,9 @@
  * A change saved for all environments becomes the shared value of the map, so offline and new
  * machines get it too. A row shows a marker when the map syncs its value.
  */
+import { type AtomCommandResult, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { KEYBINDINGS_SETTING_KEY } from "@t3tools/contracts/machineMap";
+import type { SaveForAllInput } from "@t3tools/contracts/forkSaveForAll";
 import type { ServerSettings } from "@t3tools/contracts/settings";
 import { RefreshCwIcon } from "lucide-react";
 
@@ -16,111 +17,58 @@ import {
 import { toastManager } from "../components/ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
 import { usePrimaryEnvironmentId } from "../state/environments";
-import { shareMachineMapSettings, useMachineMapState } from "../state/machineMap";
+import { useMachineMapState } from "../state/machineMap";
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import { serverEnvironment } from "../state/server";
 import { useAtomCommand } from "../state/use-atom-command";
+import { saveForAll, updateSettingsForAll } from "./saveForAll";
 
-type Share = {
-  environmentId: EnvironmentId;
-  server: Set<string>;
-  clientSettings: Record<string, unknown>;
-};
-
-/**
- * A slider or a number field saves at each step. The share waits until the edits stop, so the map
- * gets one revision with the last value, not one for each step.
- */
-const SHARE_DELAY_MS = 1_000;
-let pending: Share | null = null;
-let timer: ReturnType<typeof setTimeout> | undefined;
-
-type SendShare = (request: {
-  environmentId: EnvironmentId;
-  input: { server: string[]; client: Record<string, unknown> };
-}) => unknown;
-
-function queueShare(
-  send: SendShare,
-  environmentId: EnvironmentId,
-  server: readonly string[],
-  client: Record<string, unknown>,
-) {
-  if (server.length === 0 && Object.keys(client).length === 0) return;
-  if (pending !== null && pending.environmentId !== environmentId) flush();
-  pending ??= { environmentId, server: new Set(), clientSettings: {} };
-  for (const key of server) pending.server.add(key);
-  Object.assign(pending.clientSettings, client);
-  clearTimeout(timer);
-  timer = setTimeout(flush, SHARE_DELAY_MS);
-
-  function flush() {
-    const next = pending;
-    pending = null;
-    if (next === null) return;
-    // A machine off the map or offline answers `shared: false`: the save already applied.
-    void send({
-      environmentId: next.environmentId,
-      input: { server: [...next.server], client: next.clientSettings },
-    });
-  }
-}
-
-/** MM-411: call after a save for all environments, with the environments that saved it. */
-export function useShareToMachineMap() {
+/** MM-411: the server that publishes, and how a save with "All environments" uses it. */
+export function useSaveForAll() {
+  const { scope, environments } = useSettingsScope();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const share = useAtomCommand(shareMachineMapSettings, { reportFailure: false });
-  return (
-    plan: ReturnType<typeof planScopedSettingsPatch>,
-    saved: readonly { readonly environmentId: EnvironmentId }[],
-  ) => {
-    // One environment shares. Another one can hold a different full value for a partial patch.
-    const environmentId =
-      saved.find((target) => target.environmentId === primaryEnvironmentId)?.environmentId ??
-      saved[0]?.environmentId ??
-      primaryEnvironmentId;
-    if (environmentId === null) return;
-    const write = plan.serverWrites.find((target) => target.environmentId === environmentId);
-    queueShare(
-      share,
-      environmentId,
-      Object.keys(write?.patch ?? {}),
-      plan.hasClientWrite ? plan.clientPatch : {},
-    );
+  const publisherId =
+    scope.kind === "all" ? (primaryEnvironmentId ?? environments[0]?.environmentId ?? null) : null;
+  return {
+    persist: (request: Parameters<typeof updateSettingsForAll>[0]) =>
+      request.environmentId === publisherId
+        ? updateSettingsForAll(request)
+        : runAtomCommand(appAtomRegistry, serverEnvironment.updateSettings, request, {
+            reportFailure: false,
+          }),
+    onSaved: ({ hasClientWrite, clientPatch }: ReturnType<typeof planScopedSettingsPatch>) => {
+      if (hasClientWrite && publisherId !== null) {
+        void saveForAll(publisherId, { client: clientPatch });
+      }
+    },
   };
 }
 
-/**
- * MM-411 for a value that a feature saves outside T3 Settings, such as the sidebar groups: call
- * after the save on `environmentId` succeeds, so the saved value becomes the shared value.
- */
-export function useShareServerSettingsToMachineMap() {
-  const share = useAtomCommand(shareMachineMapSettings, { reportFailure: false });
-  return (environmentId: EnvironmentId, keys: readonly (keyof ServerSettings)[]) =>
-    queueShare(share, environmentId, keys, {});
-}
-
-/**
- * MM-414: call after a keybinding save or remove succeeds. With "All environments" selected, the
- * file of the primary environment becomes the shared `keybindings` value.
- */
-export function useShareKeybindingsToMachineMap() {
+/** MM-414: a keybinding save, which the primary environment also publishes with all selected. */
+export function useKeybindingSave<K extends "upsertKeybinding" | "removeKeybinding">(kind: K) {
   const { scope, environment, targets } = useSettingsScope();
-  const environmentId = scope.kind === "all" ? (environment?.environmentId ?? null) : null;
-  const { state } = useMachineMapState(environmentId);
-  const share = useAtomCommand(shareMachineMapSettings, { reportFailure: false });
-  return () => {
-    if (environmentId === null || state === null || !state.joined) return;
-    const syncOn = targets.find((target) => target.environmentId === environmentId)?.settings
-      .keybindingSync;
-    // The server reports no `keybindings` with the sync off, so the share would send nothing.
-    if (syncOn !== true) {
-      toastManager.add({
-        type: "info",
-        title: "Keybindings not shared",
-        description: "Turn on Sync keybindings to share them through kitshn.",
-      });
-      return;
+  const publisherId = scope.kind === "all" ? (environment?.environmentId ?? null) : null;
+  const { state } = useMachineMapState(publisherId);
+  const save = useAtomCommand(serverEnvironment[kind], { reportFailure: false });
+  return (request: {
+    readonly environmentId: EnvironmentId;
+    readonly input: NonNullable<SaveForAllInput[K]>;
+  }): Promise<AtomCommandResult<unknown, unknown>> => {
+    const { environmentId, input } = request;
+    if (environmentId === publisherId && state?.joined === true) {
+      const target = targets.find((candidate) => candidate.environmentId === environmentId);
+      if (target?.settings.keybindingSync === true) {
+        const saved = saveForAll(environmentId, { [kind]: input });
+        if (saved !== null) return saved;
+      } else {
+        toastManager.add({
+          type: "info",
+          title: "Keybindings not shared",
+          description: "Turn on Sync keybindings to share them through kitshn.",
+        });
+      }
     }
-    queueShare(share, environmentId, [KEYBINDINGS_SETTING_KEY], {});
+    return save(request as never);
   };
 }
 

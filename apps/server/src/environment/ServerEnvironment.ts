@@ -336,6 +336,7 @@ export const make = Effect.gen(function* () {
       kitshnMcpDelegation: true,
       backgroundNetworkControl: true,
       pairingExchangeChallenge: true,
+      saveForAll: true,
       linkThreadStream: true,
       linkClientPairing: true,
       linkPairingForLink: true,
@@ -406,7 +407,6 @@ export const make = Effect.gen(function* () {
 
   return ServerEnvironment.of({
     getEnvironmentId: Effect.succeed(environmentId),
-    // Fork: the kitshn machine map name replaces the label while its setting is on.
     getDescriptor: yield* withKitshnMachineLabel(
       Effect.gen(function* () {
         const [{ label: machineLabel, machine }, { agentActivityPublishing, alwaysOn }, name] =

@@ -159,3 +159,46 @@ it.effect.each([
     }
   }),
 );
+
+const saveMethod = WS_METHODS.machineMapSaveForAll;
+const saveGroup = WsRpcGroup.omit(
+  ...[...WsRpcGroup.requests.keys()].filter(
+    (tag): tag is Exclude<keyof typeof RpcAuthorization.RPC_REQUIRED_SCOPES, typeof saveMethod> =>
+      tag !== saveMethod,
+  ),
+);
+
+// The command writes settings like `server.updateSettings`, so it must not be a way around it.
+it.effect.each([
+  {
+    scopes: [AuthSettingsWriteScope],
+    input: { patch: { autoUpdateProviders: true } },
+    missing: AuthProvidersManageScope,
+  },
+  {
+    scopes: [AuthProvidersManageScope],
+    input: { patch: { autoUpdateProviders: true }, client: { sidebarTabsEnabled: true } },
+    missing: AuthSettingsWriteScope,
+  },
+  { scopes: [AuthOrchestrationReadScope], input: { client: {} }, missing: AuthSettingsWriteScope },
+])("rejects a save for all machines without $missing", ({ scopes, input, missing }) =>
+  Effect.gen(function* () {
+    const handled: Array<string> = [];
+    const client = yield* RpcTest.makeClient(saveGroup).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          saveGroup.toLayerHandler(saveMethod, () =>
+            Effect.sync(() => handled.push("save")).pipe(Effect.as({} as never)),
+          ),
+          RpcAuthorization.layer(scopes),
+        ),
+      ),
+    );
+    const failure = yield* client[saveMethod](input).pipe(Effect.flip);
+    expect(failure).toMatchObject({
+      _tag: "EnvironmentAuthorizationError",
+      requiredPermission: missing,
+    });
+    expect(handled).toEqual([]);
+  }).pipe(Effect.scoped),
+);

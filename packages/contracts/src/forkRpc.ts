@@ -58,7 +58,9 @@ import {
   StorageRetentionPreviewInput,
   StorageRetentionRunInput,
 } from "./forkStorageCleanup.ts";
-import { StorageCleanupReport } from "./settings.ts";
+import { KeybindingsConfigError } from "./keybindings.ts";
+import { SaveForAllInput, SaveForAllResult } from "./forkSaveForAll.ts";
+import { ServerSettingsError, StorageCleanupReport } from "./settings.ts";
 import { ForkRecreateThreadWorktreeInput } from "./forkWorktreeRecreate.ts";
 import { WorktreeMcpFailure, WorktreeMcpHandoffResult } from "./worktreeMcp.ts";
 import {
@@ -84,6 +86,7 @@ export const FORK_WS_METHODS = {
   // Fork: kitshn client state; the method names stay from the machine map.
   machineMapSubscribe: "machineMap.subscribe",
   machineMapShareSettings: "machineMap.shareSettings",
+  machineMapSaveForAll: "machineMap.saveForAll",
   machineMapReadableEnvironments: "machineMap.readableEnvironments",
 
   // Fork: Web Push (webPush.ts)
@@ -151,11 +154,17 @@ const WsMachineMapSubscribeRpc = Rpc.make(FORK_WS_METHODS.machineMapSubscribe, {
   stream: true,
 });
 /** Fork: only the local desktop app reports. Other sessions get `desktop-only`. */
-/** Fork: MM-411. A change saved for all environments becomes the shared value of the map. */
+/** Fork: older apps share by the names of settings. The server refuses, see `saveForAll`. */
 const WsMachineMapShareSettingsRpc = Rpc.make(FORK_WS_METHODS.machineMapShareSettings, {
   payload: MachineMapShareSettingsInput,
   success: MachineMapShareSettingsResult,
   error: machineMapError,
+});
+
+const WsMachineMapSaveForAllRpc = Rpc.make(FORK_WS_METHODS.machineMapSaveForAll, {
+  payload: SaveForAllInput,
+  success: SaveForAllResult,
+  error: Schema.Union([ServerSettingsError, KeybindingsConfigError, EnvironmentAuthorizationError]),
 });
 
 /** MM-1907: the environments whose threads the agents of this server can read. */
@@ -306,6 +315,7 @@ export const ForkWsRpcGroup = RpcGroup.make(
   WsForkChangelogUpstreamPendingRpc,
   WsMachineMapSubscribeRpc,
   WsMachineMapShareSettingsRpc,
+  WsMachineMapSaveForAllRpc,
   WsMachineMapReadableEnvironmentsRpc,
   WsWebPushPublicKeyRpc,
   WsWebPushSubscribeRpc,
@@ -338,6 +348,7 @@ export const isAccountsWrite = (method: string): boolean =>
 export const FORK_CLIENT_GUARDED_RPC_SCOPES = {
   // Fork: MM-411. Sets shared values of the map, like a settings change on every machine.
   [FORK_WS_METHODS.machineMapShareSettings]: AuthSettingsWriteScope,
+  [FORK_WS_METHODS.machineMapSaveForAll]: AuthSettingsWriteScope,
   // Fork: the local desktop app reports desktop command results and its waiting update.
   // Fork: creates a worktree, as `vcs.createWorktree` does, and runs the project setup script.
   [FORK_WS_METHODS.vcsPrepareDraftWorktree]: AuthSourceControlWriteScope,

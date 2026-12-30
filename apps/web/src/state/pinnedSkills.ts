@@ -1,10 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
+import { updateSettingsForAll } from "../machineMap/saveForAll";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { shareMachineMapSettings } from "./machineMap";
 import { serverEnvironment } from "./server";
 import { useEnvironmentScope } from "./session";
 
@@ -22,18 +21,5 @@ export async function togglePinnedSkill(environmentId: EnvironmentId, name: stri
   const settings = appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId));
   const pins = settings?.pinnedSkills ?? NO_PINS;
   const pinnedSkills = pins.includes(name) ? pins.filter((pin) => pin !== name) : [...pins, name];
-  const saved = await runAtomCommand(
-    appAtomRegistry,
-    serverEnvironment.updateSettings,
-    { environmentId, input: { patch: { pinnedSkills } } },
-    { label: "pinned skills update" },
-  );
-  if (saved._tag === "Failure") return;
-  const input = { server: ["pinnedSkills"], client: {} };
-  await runAtomCommand(
-    appAtomRegistry,
-    shareMachineMapSettings,
-    { environmentId, input },
-    { reportFailure: false },
-  );
+  await updateSettingsForAll({ environmentId, input: { patch: { pinnedSkills } } });
 }
