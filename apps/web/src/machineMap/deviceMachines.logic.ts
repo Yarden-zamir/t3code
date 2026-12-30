@@ -1,5 +1,9 @@
 /** Fork: the desktop app's machines from its kitshn device token (K-1617), as pure decisions. */
-import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
+import type {
+  CloudflareAccessServiceToken,
+  EnvironmentConnectionPhase,
+} from "@t3tools/client-runtime/connection";
+import { deviceTokenOrigin } from "@t3tools/client-runtime/fork/deviceInvite";
 import type { ClientMachine } from "@t3tools/contracts/machineMap";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
@@ -70,6 +74,33 @@ export function listedOrigins(
   return machines.flatMap((machine) =>
     machine.id === ownMachineId ? [] : (originOf(machine.origin) ?? []),
   );
+}
+
+/**
+ * After a list read: the app manages each of `origins` in the main zone of the kitshn that
+ * answered, and gives it the device token. A machine in an additional zone keeps what it has.
+ */
+export async function giveDeviceToken(input: {
+  readonly origins: ReadonlyArray<string>;
+  /** The machine list of the kitshn that answered. */
+  readonly machinesUrl: string;
+  readonly token: CloudflareAccessServiceToken;
+  readonly manage: (origin: string) => void;
+  readonly tokenOf: (origin: string) => Promise<CloudflareAccessServiceToken | null>;
+  readonly saveToken: (origin: string, token: CloudflareAccessServiceToken) => Promise<void>;
+  readonly isStale: () => boolean;
+}): Promise<void> {
+  const { token, isStale } = input;
+  for (const origin of input.origins) {
+    if (isStale()) return;
+    if (deviceTokenOrigin(origin, input.machinesUrl) === null) continue;
+    input.manage(origin);
+    const current = await input.tokenOf(origin);
+    if (isStale()) return;
+    if (current?.clientId !== token.clientId || current.clientSecret !== token.clientSecret) {
+      await input.saveToken(origin, token);
+    }
+  }
 }
 
 /** The least time between two reads of the machine list from the timer, while visible. */

@@ -98,7 +98,9 @@ export function useClientEnroll(
           : [
               `Paired: ${result.paired.join(", ") || "none"}.`,
               ...failures,
-              "This phone keeps the app token and tries the other machines again by itself.",
+              ...(result.failed.some((entry) => !entry.byHand)
+                ? ["This phone keeps the app token and tries the other machines again by itself."]
+                : []),
             ].join("\n"),
       );
     },

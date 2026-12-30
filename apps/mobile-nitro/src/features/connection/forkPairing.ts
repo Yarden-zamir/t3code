@@ -88,7 +88,9 @@ async function enroll(invite: DeviceInvite): Promise<Outcome> {
         msg`Paired: ${{ machines: result.paired.join(", ") || m(msg({ context: "no machines were paired" })`none`) }}.`,
       ),
       ...result.failed.map((entry) => `${entry.name}: ${entry.reason}`),
-      m(msg("This phone keeps the app token and tries the other machines again by itself.")),
+      ...(result.failed.some((entry) => !entry.byHand)
+        ? [m(msg("This phone keeps the app token and tries the other machines again by itself."))]
+        : []),
     ].join("\n"),
   );
 }

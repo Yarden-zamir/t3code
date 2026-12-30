@@ -209,6 +209,6 @@ describe("enrollWithDeviceInvite", () => {
     const both = await enroll({ machines: [vps!, extra] });
     expect(saved).toEqual(["https://kitshn.example.com", "https://t3-vps.example.com"]);
     expect(both.paired).toEqual(["VPS"]);
-    expect(both.failed.map(({ name }) => name)).toEqual(["NAS"]);
+    expect(both.failed).toMatchObject([{ name: "NAS", byHand: true }]);
   });
 });

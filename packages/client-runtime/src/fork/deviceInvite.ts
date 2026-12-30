@@ -197,7 +197,12 @@ export async function readDeviceMachines(
 export interface DeviceEnrollResult {
   readonly name: string;
   readonly paired: ReadonlyArray<string>;
-  readonly failed: ReadonlyArray<{ readonly name: string; readonly reason: string }>;
+  readonly failed: ReadonlyArray<{
+    readonly name: string;
+    readonly reason: string;
+    /** The app does not try this one again: its token has to be entered by hand. */
+    readonly byHand?: true;
+  }>;
 }
 
 const reasonOf = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
@@ -239,15 +244,15 @@ export async function enrollWithDeviceInvite(
   deps.saveClient({ machinesUrl: enrolled.machinesUrl, clientId: enrolled.clientId });
 
   const paired: Array<string> = [];
-  const failed: Array<{ name: string; reason: string }> = [];
+  const failed: Array<DeviceEnrollResult["failed"][number]> = [];
   for (const machine of t3AppMachines(enrolled).machines) {
+    const origin = deviceTokenOrigin(machine.origin, invite.exchangeUrl);
+    if (origin === null) {
+      const reason = "It is not in the main zone of this kitshn. Add it by hand with its token.";
+      failed.push({ name: machine.name, reason, byHand: true });
+      continue;
+    }
     try {
-      const origin = deviceTokenOrigin(machine.origin, invite.exchangeUrl);
-      if (origin === null) {
-        throw new Error(
-          "It is not in the main zone of this kitshn. Add it by hand with its token.",
-        );
-      }
       await deps.saveToken(origin, enrolled.serviceToken);
       await deps.pair({ ...machine, origin });
       paired.push(machine.name);

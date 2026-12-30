@@ -41,6 +41,7 @@ import { SettingsRow } from "../components/settings/settingsLayout";
 import {
   attemptAfterRefusal,
   deviceSyncStep,
+  giveDeviceToken,
   type DeviceSyncTrigger,
   listedOrigins,
   nextPairAttempt,
@@ -251,7 +252,9 @@ export function useJoinWithDeviceInvite() {
       message: [
         `Joined as "${result.name}". Paired: ${result.paired.join(", ") || "none"}.`,
         ...result.failed.map((entry) => `${entry.name}: ${entry.reason}`),
-        result.failed.length > 0 ? "This app tries the other machines again by itself." : "",
+        result.failed.some((entry) => !entry.byHand)
+          ? "This app tries the other machines again by itself."
+          : "",
       ]
         .filter(Boolean)
         .join("\n"),
@@ -393,16 +396,18 @@ export function DesktopDeviceMachines() {
       managed.delete(origin);
       writeManaged(managed);
     }
-    for (const origin of plan.keep) {
-      if (isStale()) return;
-      managed.add(origin);
-      writeManaged(managed);
-      const current = await steps.tokenOf(origin);
-      if (isStale()) return;
-      if (current?.clientId !== token.clientId || current.clientSecret !== token.clientSecret) {
-        await steps.saveToken(origin, token);
-      }
-    }
+    await giveDeviceToken({
+      origins: plan.keep,
+      machinesUrl: client.machinesUrl,
+      token,
+      manage: (origin) => {
+        managed.add(origin);
+        writeManaged(managed);
+      },
+      tokenOf: steps.tokenOf,
+      saveToken: steps.saveToken,
+      isStale,
+    });
   };
 
   const runStep = async (trigger: DeviceSyncTrigger) => {

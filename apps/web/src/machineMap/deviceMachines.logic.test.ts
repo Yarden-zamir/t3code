@@ -5,6 +5,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   attemptAfterRefusal,
   deviceSyncStep,
+  giveDeviceToken,
   LIST_EVENT_GAP_MS,
   LIST_INTERVAL_MS,
   listedOrigins,
@@ -143,5 +144,44 @@ describe("deviceSyncStep", () => {
     expect(due(second, PAIR_RETRY_MIN_MS)).toBe(false);
     expect(signsInAgain(second)).toBe(true);
     expect(signsInAgain(nextPairAttempt(second, "failed", 0))).toBe(false);
+  });
+});
+
+describe("giveDeviceToken", () => {
+  const device = { clientId: "device.access", clientSecret: "made-up" };
+  const byHand = { clientId: "by-hand.access", clientSecret: "made-up" };
+  const refresh = async (saved: ReadonlyArray<readonly [string, typeof device]>, stale = false) => {
+    const tokens = new Map(saved);
+    const managed: Array<string> = [];
+    await giveDeviceToken({
+      origins: [VPS, NAS, PLAIN],
+      machinesUrl: "https://kitshn.example.com/device/machines",
+      token: device,
+      manage: (origin) => void managed.push(origin),
+      tokenOf: async (origin) => tokens.get(origin) ?? null,
+      saveToken: async (origin, token) => void tokens.set(origin, token),
+      isStale: () => stale,
+    });
+    return { tokens, managed };
+  };
+  const NAS = "https://t3-nas.extra-zone.test";
+  const PLAIN = "http://t3-old.example.com";
+
+  it("gives the token to the machines of the main zone, and leaves the others as they are", async () => {
+    const { tokens, managed } = await refresh([
+      [VPS, byHand],
+      [NAS, byHand],
+      [PLAIN, byHand],
+    ]);
+    expect(tokens.get(VPS)).toEqual(device);
+    expect(tokens.get(NAS)).toEqual(byHand);
+    expect(tokens.get(PLAIN)).toEqual(byHand);
+    // A new one of another zone is left to the person, who has its token.
+    expect(managed).toEqual([VPS]);
+    expect((await refresh([])).tokens).toEqual(new Map([[VPS, device]]));
+  });
+
+  it("writes nothing once a join replaced the token", async () => {
+    expect((await refresh([[VPS, byHand]], true)).tokens.get(VPS)).toEqual(byHand);
   });
 });
