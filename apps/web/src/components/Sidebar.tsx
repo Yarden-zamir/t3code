@@ -312,8 +312,6 @@ import {
   SidebarSectionHeader,
   SidebarSectionPlaceholder,
 } from "./sidebar/SidebarListMarkers";
-import { useSidebarProjectGroupSnapshots } from "../hooks/useSidebarProjectGroups";
-import { registerCommandRunner } from "../shortcuts/commandRunner";
 import * as ForkSidebar from "./sidebar/ForkSidebar";
 import {
   sidebarFiltersShow,
@@ -1003,7 +1001,7 @@ function useSidebarLookups(excludedEnvironmentIds: ReadonlySet<EnvironmentId>) {
       : new Set([...allServerConfigs].filter((id) => !excludedEnvironmentIds.has(id)));
   const providerEntriesByEnvironment = useAtomValue(sidebarProviderEntriesAtom);
   const { unsortedProjectGroups, projectGroups } =
-    useSidebarProjectGroupSnapshots(excludedEnvironmentIds);
+    ForkSidebar.useSidebarProjectGroupSnapshots(excludedEnvironmentIds);
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
   const projectIconFallbacksByKey = useAtomValue(
     projectIconFallbacksByKeyAtom(projectGroupingSettings),
@@ -2109,7 +2107,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       settlingThreadKeysRef.current.add(threadKey);
       const navigateAfterSettle = planForwardNavigation(threadKey, opts.coSettlingKeys);
       if (navigateAfterSettle) departRouteThread(threadKey);
-      const result = await settleThread(threadRef);
+      const result = await settleThread(threadRef, ForkSidebar.settleOptions(opts.coSettlingKeys));
       settlingThreadKeysRef.current.delete(threadKey);
       if (result._tag === "Failure") {
         stayOnRouteThread(threadKey);
@@ -3868,7 +3866,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- runs thread.nextUnread for a click on its name and for the composer after "Send and go to next unread thread"
   useEffect(
     () =>
-      registerCommandRunner((command) => {
+      ForkSidebar.registerCommandRunner((command) => {
         if (command !== "thread.nextUnread") return false;
         openNextUnreadThread();
         return true;

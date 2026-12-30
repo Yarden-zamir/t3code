@@ -3,6 +3,7 @@
  * chips and the sidebar tabs. The sidebar imports this module once and keeps one line per hook.
  */
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import type { OnlyIfIdle } from "@t3tools/contracts/forkOnlyIfIdle";
 import type { ComponentProps } from "react";
 
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
@@ -42,6 +43,8 @@ export { useSidebarFilters } from "./useSidebarFilters";
 export { useSidebarTabs } from "./useSidebarTabs";
 export { ForkNewTerminalThreadButton } from "./ForkNewTerminalThreadButton";
 export { isProjectPinShortcut } from "../ProjectPinButton";
+export { useSidebarProjectGroupSnapshots } from "../../hooks/useSidebarProjectGroups";
+export { registerCommandRunner } from "../../shortcuts/commandRunner";
 export { refuseBlockedArchive } from "../../hooks/refuseBlockedArchive";
 export {
   readForkDeleteNotice,
@@ -53,6 +56,13 @@ export {
   type ThreadActionPreset,
   useSidebarKeyboard,
 } from "../focusLevels/useSidebarKeyboard";
+
+/**
+ * Several threads were selected a while ago, so the server looks for work once more. One thread
+ * that the user settles by hand settles as always.
+ */
+export const settleOptions = (keys: ReadonlySet<string> | undefined): OnlyIfIdle =>
+  keys !== undefined && keys.size > 1 ? { onlyIfIdle: true } : {};
 
 type FilterState = Pick<
   ReturnType<typeof useSidebarFilters>,
