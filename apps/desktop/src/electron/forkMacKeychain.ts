@@ -21,8 +21,7 @@ export interface ProcessEnd {
 /**
  * Fork: macOS can ask for the keychain password after an update. These calls wait on a worker
  * thread, with the key and format of the synchronous ones. Without the key, "available" fails:
- * `false` would read as "nothing is stored". With the key, a file that cannot be decrypted had a
- * key that is lost, so the store still replaces it and keeps a copy.
+ * `false` would read as "nothing is stored".
  */
 export function makeCalls(storage: AsyncSafeStorage, processEnd: ProcessEnd): Calls {
   let waiting = 0;

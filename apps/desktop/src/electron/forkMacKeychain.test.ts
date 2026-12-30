@@ -154,20 +154,26 @@ describe("ForkMacKeychain", () => {
     );
   });
 
-  it.effect("keeps a copy of a list whose key is lost, although the keychain answers", () => {
-    const keychain = makeKeychain();
-    keychain.answer(true);
-    return withStoredCatalog(keychain.calls, "of a lost key", ({ store, files }) =>
-      Effect.gen(function* () {
-        const stored = (yield* files)[0]![1];
-        assert.deepEqual(yield* store.get, Option.none());
-        assert.isTrue(yield* store.set("{}"));
-        const backup = (yield* files).find(([name]) => name.endsWith(".undecryptable"));
-        assert.equal(backup?.[1], stored);
-        assert.deepEqual(yield* store.get, Option.some("{}"));
-      }),
-    );
-  });
+  it.effect(
+    "says that it cannot read a damaged list, and copies it before a new one replaces it",
+    () => {
+      const keychain = makeKeychain();
+      keychain.answer(true);
+      return withStoredCatalog(keychain.calls, "damaged", ({ store, files }) =>
+        Effect.gen(function* () {
+          const stored = (yield* files)[0]![1];
+          const refused = yield* Effect.flip(store.get);
+          // The window must not take it for a refused keychain (forkSavedConnections.ts).
+          assert.notInclude(refused.message, "check-encryption-availability");
+          assert.equal((yield* files)[0]![1], stored);
+          assert.isTrue(yield* store.set("{}"));
+          const backup = (yield* files).find(([name]) => name.endsWith(".undecryptable"));
+          assert.equal(backup?.[1], stored);
+          assert.deepEqual(yield* store.get, Option.some("{}"));
+        }),
+      );
+    },
+  );
 
   it.effect("ends the process at exit only while the keychain waits", () =>
     Effect.gen(function* () {

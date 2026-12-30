@@ -11,7 +11,6 @@ import {
   forgetRemovedConnectionsInCatalog,
   removeConnectionFromCatalog,
   setConnectionEnabledInCatalog,
-  setRequestHeadersInCatalog,
   setConnectionPinnedInCatalog,
   setLastConnectedRouteInCatalog,
   setRoutesInCatalog,
@@ -55,7 +54,8 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { projectFaviconCache } from "../assets/projectFaviconCache";
-import { openCatalog, requestHeadersOf } from "./forkSavedConnections";
+import { requestHeaderStore, writesOverLastRead } from "./forkCatalogStore";
+import { openCatalog } from "./forkSavedConnections";
 import { browserThreadTriageOutboxStore } from "./threadTriageOutboxStore";
 
 const DATABASE_NAME = "t3code:connection-runtime";
@@ -831,7 +831,12 @@ export const layer = Layer.effectContext(
       makeDatabaseHandle(),
       (owned) => owned.close,
     );
-    const catalog = yield* openCatalog(yield* makeCatalogStore(makeCatalogBackend(database)));
+    const backend = writesOverLastRead(makeCatalogBackend(database), (raw, replaces) =>
+      withDatabase(database, (opened) =>
+        replaceDatabaseValueOnConnection(opened, CATALOG_STORE_NAME, CATALOG_KEY, raw, replaces),
+      ),
+    );
+    const catalog = yield* openCatalog(yield* makeCatalogStore(backend));
     const pullRequestRoutingPermissions = makeBrowserPullRequestRoutingPermissions();
     // Remembers each thread row's encoding, so a save only encodes rows that changed.
     const encodeStoredShellSnapshot = makeStoredShellSnapshotEncoder({
@@ -1307,17 +1312,7 @@ export const layer = Layer.effectContext(
       Context.add(CredentialStore.ConnectionCredentialStore, credentialStore),
       Context.add(TokenStore.RemoteDpopAccessTokenStore, remoteTokenStore),
       Context.add(Persistence.EnvironmentCacheStore, cacheStore),
-      Context.add(
-        RequestHeaderStore,
-        RequestHeaderStore.of({
-          get: Effect.fn("RequestHeaderStore.get")(function (origin) {
-            return Effect.map(catalog.read, (doc) => requestHeadersOf(doc, origin));
-          }),
-          set: Effect.fn("RequestHeaderStore.set")(function (origin, headers) {
-            return catalog.update((doc) => setRequestHeadersInCatalog(doc, origin, headers));
-          }),
-        }),
-      ),
+      Context.add(RequestHeaderStore, requestHeaderStore(catalog)),
       Context.add(ThreadTriageOutboxStore, browserThreadTriageOutboxStore),
       Context.add(EnvironmentQueryStore, queryStore),
     );

@@ -568,7 +568,15 @@ export const make = Effect.gen(function* () {
       if (!(yield* encryptionAvailable)) {
         return Option.none<string>();
       }
-      return yield* decryptDocument(document.value);
+      const catalog = yield* decryptDocument(document.value);
+      if (Option.isSome(catalog)) return catalog;
+      // Fork: an empty list would hide the machines, and the next save would replace them.
+      const cause = "The stored list cannot be decrypted.";
+      return yield* new DesktopConnectionCatalogStoreDecodeError({
+        resource: "encryptedCatalog",
+        catalogPath,
+        cause,
+      });
     }).pipe(Effect.withSpan("desktop.connectionCatalogStore.get")),
     set: Effect.fn("desktop.connectionCatalogStore.set")(function* (catalog) {
       if (!(yield* encryptionAvailable)) {

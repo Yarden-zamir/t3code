@@ -1,5 +1,6 @@
 import { ConnectionTransientError } from "@t3tools/client-runtime/connection";
 import { EMPTY_CONNECTION_CATALOG_DOCUMENT } from "@t3tools/client-runtime/platform";
+import type { DesktopBridge } from "@t3tools/contracts/ipc";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { translatableDetail } from "@t3tools/client-runtime/errors";
 import { describe, expect, it } from "@effect/vitest";
@@ -104,6 +105,27 @@ describe("ForkSavedConnections", () => {
     }),
   );
 
+  it.effect("starts from the first answer when a second read never ends", () =>
+    Effect.gen(function* () {
+      vi.stubGlobal("navigator", { platform: "MacIntel" });
+      yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllGlobals()));
+      let reads = 0;
+      const store = yield* makeCatalogStore({
+        read: Effect.suspend(() => ((reads += 1) === 1 ? Effect.succeed(stored) : Effect.never)),
+        write: () => Effect.void,
+      });
+      const catalog = yield* ForkSavedConnections.openCatalogWithin(store);
+      const start = yield* Effect.forkChild(catalog.readStored, { startImmediately: true });
+      yield* TestClock.adjust("1 minute");
+      const list = start.pollUnsafe();
+      expect(list && Exit.isSuccess(list) && list.value.disabledEnvironmentIds).toEqual(["saved"]);
+      // A later read decides about removals, so it asks for the stored list again.
+      const later = yield* Effect.forkChild(catalog.readStored, { startImmediately: true });
+      expect(later.pollUnsafe()).toBeUndefined();
+      expect(reads).toBe(2);
+    }),
+  );
+
   it.effect("does not blame the keychain for a damaged list", () =>
     Effect.gen(function* () {
       const { answer, writes, opening } = yield* open();
@@ -148,4 +170,31 @@ describe("ForkSavedConnections", () => {
       expect(writes()).toBe(0);
     }),
   );
+
+  it("starts a new list only over one that still cannot be read", async () => {
+    const writes: string[] = [];
+    const start = (read: () => Promise<string | null>, accepts = true) => {
+      writes.length = 0;
+      appAtomRegistry.set(ForkSavedConnections.savedConnectionsAtom, "unreadable");
+      return ForkSavedConnections.startNewSavedConnections({
+        getConnectionCatalog: read,
+        setConnectionCatalog: async (raw: string) => {
+          writes.push(raw);
+          return accepts;
+        },
+      } as unknown as DesktopBridge);
+    };
+    const damaged = () => Promise.reject(new Error("Failed to decode encryptedCatalog"));
+    expect(await start(damaged)).toBe(true);
+    expect(writes).toHaveLength(1);
+    expect(state()).toBe("loaded");
+
+    // No copy is made of a readable list, so it must never be replaced.
+    expect(await start(async () => stored)).toBe(true);
+    expect(writes).toEqual([]);
+    expect(state()).toBe("loaded");
+
+    expect(await start(damaged, false)).toBe(false);
+    expect(state()).toBe("unreadable");
+  });
 });

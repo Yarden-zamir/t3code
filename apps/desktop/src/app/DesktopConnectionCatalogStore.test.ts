@@ -266,8 +266,9 @@ describe("DesktopConnectionCatalogStore", () => {
       const original = yield* fileSystem.readFileString(catalogPath);
       yield* Ref.set(key, "regenerated-key");
 
-      const results = yield* Effect.all([store.get, store.get], { concurrency: "unbounded" });
-      assert.deepStrictEqual(results, [Option.none(), Option.none()]);
+      yield* Effect.all([Effect.flip(store.get), Effect.flip(store.get)], {
+        concurrency: "unbounded",
+      });
       const findBackups = Effect.gen(function* () {
         const backups: Array<string> = [];
         for (const name of yield* fileSystem.readDirectory(stateDir)) {

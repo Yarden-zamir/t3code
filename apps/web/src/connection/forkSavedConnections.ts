@@ -1,9 +1,10 @@
 import { ConnectionTransientError } from "@t3tools/client-runtime/connection";
 import { translatableDetail } from "@t3tools/client-runtime/errors";
 import {
-  type ConnectionCatalogDocument,
+  ConnectionCatalogDocument,
   EMPTY_CONNECTION_CATALOG_DOCUMENT,
 } from "@t3tools/client-runtime/platform";
+import type { DesktopBridge } from "@t3tools/contracts/ipc";
 import { isMacPlatform } from "@t3tools/shared/keybindingMatching";
 import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
@@ -11,10 +12,12 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-react";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { retryStaleWrites } from "./forkCatalogStore";
 import type { makeCatalogStore } from "./storage";
 
 type CatalogStore = Effect.Success<ReturnType<typeof makeCatalogStore>>;
@@ -76,6 +79,23 @@ export const whenListed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     );
   });
 
+/**
+ * The registry reads the stored list to start, and without an answer no machine works, not even
+ * this one. It gets what the opening found. Later reads decide about removals and sign-outs, so
+ * they need the real list.
+ */
+const startingWith = (
+  first: CatalogStore["read"],
+  later: CatalogStore["readStored"],
+): CatalogStore["readStored"] => {
+  let isRegistryStarted = false;
+  return Effect.suspend(() => {
+    if (isRegistryStarted) return later;
+    isRegistryStarted = true;
+    return first;
+  });
+};
+
 /** The desktop app names the step that failed. Only a Mac asks a keychain, and in only one step. */
 const stateAfter = (read: Exit.Exit<unknown, unknown>): SavedConnectionsState => {
   if (Exit.isSuccess(read)) return "loaded";
@@ -103,7 +123,7 @@ export const openCatalogWithin = Effect.fn("web.fork.savedConnections.open")(fun
   const read = yield* Fiber.join(reading).pipe(Effect.timeoutOption(wait));
   if (Option.isSome(read) && Exit.isSuccess(read.value)) {
     yield* setState("ready");
-    return store;
+    return { ...store, readStored: startingWith(store.read, store.readStored) };
   }
   yield* setState(Option.isSome(read) ? stateAfter(read.value) : "waiting");
   yield* Fiber.join(reading).pipe(
@@ -111,25 +131,32 @@ export const openCatalogWithin = Effect.fn("web.fork.savedConnections.open")(fun
     Effect.forkScoped,
   );
   const unknown = whenListed(Effect.die("The saved connections are listed."));
-  let isRegistryStarted = false;
+  const empty = Effect.succeed(EMPTY_CONNECTION_CATALOG_DOCUMENT);
   return {
-    read: Effect.succeed(EMPTY_CONNECTION_CATALOG_DOCUMENT),
-    // The registry reads the list to start, and without an answer no machine works, not even this
-    // one. Later reads decide about removals and sign-outs, which need the real list.
-    readStored: Effect.suspend(() => {
-      if (isRegistryStarted) return unknown;
-      isRegistryStarted = true;
-      return Effect.succeed(EMPTY_CONNECTION_CATALOG_DOCUMENT);
-    }),
+    read: empty,
+    readStored: startingWith(empty, unknown),
     update: () => unknown,
   } satisfies CatalogStore;
 });
+
+const CatalogJson = Schema.fromJsonString(ConnectionCatalogDocument);
+const decodeCatalogJson = Schema.decodeUnknownOption(CatalogJson);
+const EMPTY_CATALOG_JSON = Schema.encodeSync(CatalogJson)(EMPTY_CONNECTION_CATALOG_DOCUMENT);
+
+/**
+ * After a yes from the person: the way out of a list that stays unreadable. The desktop app copies
+ * the old file before it writes. A list that can be read by now has no copy, so it stays.
+ */
+export async function startNewSavedConnections(bridge: DesktopBridge): Promise<boolean> {
+  const stored = await bridge.getConnectionCatalog().catch(() => null);
+  const isReadable = stored !== null && Option.isSome(decodeCatalogJson(stored));
+  const isUsable = isReadable || (await bridge.setConnectionCatalog(EMPTY_CATALOG_JSON));
+  if (isUsable) appAtomRegistry.set(savedConnectionsAtom, "loaded");
+  return isUsable;
+}
 
 /** Only the keychain of a Mac can ask a person, so only a Mac stops waiting. */
 export const openCatalog = (store: CatalogStore) =>
   isDesktop()
     ? openCatalogWithin(store, isMacPlatform(navigator.platform) ? READ_WAIT : Duration.infinity)
-    : Effect.succeed(store);
-
-export const requestHeadersOf = (document: ConnectionCatalogDocument, origin: string) =>
-  document.requestHeaders.find((value) => value.origin === origin)?.headers ?? [];
+    : Effect.succeed(retryStaleWrites(store));
