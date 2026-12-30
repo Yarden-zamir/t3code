@@ -432,6 +432,45 @@ describe("ForkMacKeychain", () => {
     );
   });
 
+  /** An older save waits for the keychain, and a newer one passes it. */
+  const overtake = (isNewerRefused: boolean) => {
+    const keychain = makeKeychain();
+    const list = (...machines: string[]) =>
+      `{"schemaVersion":1,"targets":[],"profiles":[],"credentials":[],"remoteDpopTokens":[],"disabledEnvironmentIds":${JSON.stringify(machines)}}`;
+    let questions = 0;
+    const calls = {
+      ...keychain.calls,
+      isEncryptionAvailable: Effect.suspend(() =>
+        (questions += 1) === 1 ? keychain.calls.isEncryptionAvailable : Effect.succeed(true),
+      ),
+      encryptString: (value: string) =>
+        isNewerRefused && value === list("a", "b")
+          ? Effect.fail(
+              new ElectronSafeStorage.ElectronSafeStorageEncryptError({ cause: "refused" }),
+            )
+          : Effect.succeed(Buffer.from(`v10${value}`)),
+      decryptString: (value: Uint8Array) =>
+        Effect.succeed(Buffer.from(value).toString().slice("v10".length)),
+    };
+    return withStoredCatalog(calls, `v10${list()}`, ({ store }) =>
+      Effect.gen(function* () {
+        const older = yield* Effect.forkChild(store.set(list("a")), { startImmediately: true });
+        yield* keychain.asked;
+        const newer = yield* Effect.exit(store.set(list("a", "b")));
+        assert.equal(Exit.isSuccess(newer), !isNewerRefused);
+        keychain.answer(true);
+        assert.isTrue(yield* Fiber.join(older));
+        const expected = isNewerRefused ? list("a") : list("a", "b");
+        assert.deepEqual(yield* store.get, Option.some(expected));
+        // The request headers of the app come from this list too.
+        assert.equal(yield* store.newestSaved(list("a")), expected);
+      }),
+    );
+  };
+
+  it.effect("an older save does not replace a newer one that passed it", () => overtake(false));
+  it.effect("an older save is written when the newer one failed", () => overtake(true));
+
   it.effect("ends the process at exit only while the keychain waits", () =>
     Effect.gen(function* () {
       const keychain = makeKeychain();

@@ -174,6 +174,7 @@ export class DesktopConnectionCatalogStore extends Context.Service<
       DesktopConnectionCatalogStoreWriteError | DesktopConnectionCatalogStoreProtectionError
     >;
     readonly startNew: Effect.Effect<NewCatalogResult>;
+    readonly newestSaved: (catalog: string) => Effect.Effect<string>;
   }
 >()("@t3tools/desktop/app/DesktopConnectionCatalogStore") {}
 

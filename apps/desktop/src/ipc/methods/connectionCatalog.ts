@@ -32,7 +32,7 @@ const storeCatalog = Effect.fn("desktop.ipc.connectionCatalog.store")(function* 
   const store = yield* DesktopConnectionCatalogStore.DesktopConnectionCatalogStore;
   const stored = yield* store.set(catalog);
   // Headers that were not stored must not apply either.
-  if (stored) yield* applyRequestHeaders(catalog);
+  if (stored) yield* applyRequestHeaders(yield* store.newestSaved(catalog));
   return stored;
 });
 

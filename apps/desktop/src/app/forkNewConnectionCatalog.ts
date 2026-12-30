@@ -107,8 +107,6 @@ export const withRecovery = Effect.fn("desktop.fork.withRecovery")(function* (
     yield* file.write(yield* encodeCatalog(EMPTY_CONNECTION_CATALOG_DOCUMENT), isSame);
   }).pipe(Effect.retry({ times: MAX_READS - 1, while: (error) => error === changed }));
   // The person can take minutes to answer the keychain, so the question comes before the lock.
-  const locked = <A, E>(write: Effect.Effect<A, E>) =>
-    Effect.andThen(encryptionAvailable, writes.withPermits(1)(write));
   const startNew = Effect.gen(function* () {
     if (!(yield* encryptionAvailable)) return "failed" as const;
     yield* writes.withPermits(1)(replaceUnreadable);
@@ -124,12 +122,29 @@ export const withRecovery = Effect.fn("desktop.fork.withRecovery")(function* (
       ),
     ),
   );
-  const set: Service["set"] = Effect.fn("desktop.fork.connectionCatalog.set")(function (catalog) {
-    return locked(store.set(catalog));
+  // A save can pass an older one that still waits for the keychain. Each save is the whole list, so
+  // the older one then has nothing to add. A save that failed replaces nothing.
+  let arrivals = 0;
+  let saved: { readonly number: number; readonly catalog: string } | null = null;
+  const set: Service["set"] = Effect.fn("desktop.fork.connectionCatalog.set")(function* (catalog) {
+    const number = (arrivals += 1);
+    yield* encryptionAvailable;
+    return yield* writes.withPermits(1)(
+      Effect.gen(function* () {
+        if (saved !== null && number < saved.number) return true;
+        const isStored = yield* store.set(catalog);
+        if (isStored) saved = { number, catalog };
+        return isStored;
+      }),
+    );
   });
+  const newestSaved: Service["newestSaved"] = Effect.fn(
+    "desktop.fork.connectionCatalog.newestSaved",
+  )((catalog) => Effect.sync(() => saved?.catalog ?? catalog));
   return CatalogStore.DesktopConnectionCatalogStore.of({
     get,
     set,
+    newestSaved,
     startNew,
   });
 });
