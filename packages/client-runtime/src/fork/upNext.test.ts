@@ -239,7 +239,14 @@ describe("buildUpNext", () => {
       seen(done("settled", 20, { settledOverride: "settled" })),
     ];
     expect(ids(list(threads))).toEqual(["news", "ask"]);
-    expect(ids(list(threads, { ignoresRead: true }))).toEqual(["news", "ask", "read", "stopped"]);
+    // Pinned threads wait like all others, before them.
+    expect(ids(list(threads, { ignoresRead: true }))).toEqual([
+      "pinned",
+      "news",
+      "ask",
+      "read",
+      "stopped",
+    ]);
   });
 
   it("keeps out what a rule or a row that is off leaves out, also when reading does not count", () => {
@@ -612,7 +619,7 @@ describe("followRound", () => {
 });
 
 describe("groupOutsideUpNext", () => {
-  it("puts pinned and grouped threads that work in Working, the pinned ones first", () => {
+  it("puts pinned and grouped threads that work in Working, and pinned ones first in each group", () => {
     const lineage = { parentThreadId: null, relationshipToParent: null };
     const thread = (id: string, more: object = {}) => done(id, 5, { lineage, ...more } as never);
     const busy = { runtime: { status: "running" } };
@@ -638,10 +645,7 @@ describe("groupOutsideUpNext", () => {
       threads.map(({ id }) => id as string),
     ]);
     expect(Object.fromEntries(names)).toEqual({
-      pinned: ["pinned"],
-      quiet: expect.toSatisfy(
-        (names: string[]) => names.toSorted().join() === "beside pinned,quiet",
-      ),
+      quiet: ["pinned", expect.any(String), expect.any(String)],
       working: ["pinned works", expect.any(String), expect.any(String)],
       waiting: ["pinned waits", "waits"],
       snoozed: ["pinned sleeps"],

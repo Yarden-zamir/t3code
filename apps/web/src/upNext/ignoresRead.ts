@@ -1,5 +1,5 @@
 /** Fork: whether read and unread mean nothing on this device, because Up next runs on decisions. */
-import { NEVER_VISITED, outlastsVisits } from "@t3tools/client-runtime/fork/upNext";
+import { NEVER_VISITED } from "@t3tools/client-runtime/fork/upNext";
 import {
   forkEffectiveSnoozed,
   terminalThreadStatusLabel,
@@ -20,11 +20,11 @@ export const readIgnoresRead = () => select(getClientSettings());
  * which keeps every failure, and no end of a program that went well, so it never says Completed.
  */
 export function useLabelFacts(
-  thread: Pick<SidebarThreadSummary, "pinnedAt" | "terminal">,
+  thread: Pick<SidebarThreadSummary, "terminal">,
   lastVisitedAt: string | undefined,
 ) {
   const { terminal } = thread;
-  if (!useIgnoresRead() || !outlastsVisits(thread)) return { lastVisitedAt, terminal };
+  if (!useIgnoresRead()) return { lastVisitedAt, terminal };
   const endedWell = terminalThreadStatusLabel(terminal, undefined) === "Completed";
   return {
     lastVisitedAt: undefined,
@@ -32,12 +32,11 @@ export function useLabelFacts(
   };
 }
 
+/** Whether threads can be marked read and unread. */
+export const hasReadState = () => !readIgnoresRead();
+
 /** The list reads the setting once for all of its rows. */
 export const IgnoresRead = createContext(false);
-
-/** Mark read and unread are left to the threads that a look still changes. */
-export const hasReadState = (thread: Parameters<typeof outlastsVisits>[0]) =>
-  !readIgnoresRead() || !outlastsVisits(thread);
 
 interface RowStatus {
   readonly isUnread: boolean;
@@ -67,8 +66,7 @@ export function withoutRead<Status extends RowStatus, Gt>(
   const isParked =
     thread.settledOverride === "settled" ||
     forkEffectiveSnoozed(thread, { now: new Date().toISOString() });
-  if (!ignoresRead || isParked || !outlastsVisits(thread))
-    return { ...seen, showsUnread: seen.isUnread };
+  if (!ignoresRead || isParked) return { ...seen, showsUnread: seen.isUnread };
   const status = resolve(thread, NEVER_VISITED, seen.isWoke ? wokeAt : null, gt);
   const topStatus = status.topStatus?.icon === "done" ? null : status.topStatus;
   return { ...status, topStatus, isUnread: true, showsUnread: false };

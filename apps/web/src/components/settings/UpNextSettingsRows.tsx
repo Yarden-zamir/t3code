@@ -104,7 +104,7 @@ export function UpNextSettingsRows() {
         <>
           <SettingsRow
             {...searchableSetting("up-next-read")}
-            description={gt`Reading a thread does not take it off the list. It stays until you reply, settle, snooze or archive it, so nothing is read or unread. A pinned thread comes up only with news.`}
+            description={gt`Reading a thread does not take it off the list. It stays until you reply, settle, snooze or archive it, so nothing is read or unread.`}
             resetAction={
               ignoresRead === DEFAULT_CLIENT_SETTINGS.upNextIgnoresRead ? null : (
                 <SettingResetButton
