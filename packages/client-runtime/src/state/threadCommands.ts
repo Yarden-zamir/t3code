@@ -19,6 +19,7 @@ import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { msg } from "gt-i18n";
 
 import { translatableMessage } from "../errors/translatable.ts";
+import { recreateWorktreeCommand } from "../fork/recreateWorktreeCommand.ts";
 import { withSent } from "../fork/withSent.ts";
 import { EnvironmentRpcUnavailableError, isLostTransportCause } from "../rpc/client.ts";
 import { createOptimisticThreadLifecycle } from "./threadLifecycle.ts";
@@ -412,15 +413,7 @@ export function createThreadEnvironmentAtoms<R, E>(
           `history:${JSON.stringify([environmentId, input.threadId])}`,
       },
     }),
-    // Fork: a thread whose worktree folder is gone moves to a new branch and resends its run.
-    recreateWorktree: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:commands:thread:recreate-worktree",
-      tag: WS_METHODS.threadRecreateWorktree,
-      concurrency: {
-        mode: "singleFlight",
-        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.threadId]),
-      },
-    }),
+    recreateWorktree: recreateWorktreeCommand(runtime),
     uploadFeedback: inThreadOrder(
       createEnvironmentRpcCommand(runtime, {
         label: "environment-data:commands:thread:upload-feedback",
