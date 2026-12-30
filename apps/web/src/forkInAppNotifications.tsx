@@ -48,7 +48,8 @@ const notifications = createThreadNotificationList<Content, NotificationTabs>({
   // It can have waited for long, so the user may know by now.
   isNews: ({ thread, kind, visitedAt }, tabs) => {
     const visit = tabs.visitOf(thread);
-    return timeoutOf(kind) !== null && visit !== undefined && visit === (visitedAt ?? null);
+    const isUnseen = visit !== undefined && visit === (visitedAt ?? null);
+    return isUnseen && !tabs.isOpening(thread) && timeoutOf(kind) !== null;
   },
   show: (notification, toast, tabs): string => {
     const { shown, ...parts } = toastParts(notification, toast, tabs);

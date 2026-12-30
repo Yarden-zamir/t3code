@@ -49,7 +49,7 @@ export function readNotificationTabs() {
   const settings = readSharedPrimarySetting("sidebarTabs");
   const compiled = compileSidebarTabs(settings);
   const context = sidebarTabRuleContext(appAtomRegistry.get(environmentProjects.projectsAtom), 0);
-  const { tabId: storedTabId, held } = useSidebarTabStore.getState();
+  const { tabId: storedTabId, held, selectedForThreadKey } = useSidebarTabStore.getState();
   const openTab = settings.tabs.find((tab) => tab.id === storedTabId);
   const tabId = openTab?.id ?? DEFAULT_SIDEBAR_TAB_ID;
   const known = new Map<string, OtherTab | null>();
@@ -80,6 +80,8 @@ export function readNotificationTabs() {
       known.set(key, tab);
       return tab;
     },
+    /** Opening a thread shows its tab a moment before the visit counts. */
+    isOpening: (ref: ScopedThreadRef): boolean => scopedThreadKey(ref) === selectedForThreadKey,
     /** When the user last visited the thread, or undefined when it is gone or archived. */
     visitOf(ref: ScopedThreadRef): string | null | undefined {
       const key = scopedThreadKey(ref);
