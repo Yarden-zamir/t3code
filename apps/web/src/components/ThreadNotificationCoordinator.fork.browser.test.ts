@@ -382,6 +382,17 @@ describe("what a waiting notification says", () => {
     },
   );
 
+  it("shows only the failure when the run of an approval failed before its text loaded", async () => {
+    using app = setup();
+    app.setThreads(thread("a"));
+    app.start();
+    app.setThreads(thread("a", "gone"));
+    app.setThreads({ ...thread("a"), status: "failed" });
+    await vi.waitFor(() => expect(app.titles()).toContain("Thread failed"));
+    await settled();
+    expect(app.titles()).toEqual(["Thread failed"]);
+  });
+
   it("shows nothing for a request that was withdrawn before its text loaded", async () => {
     using app = setup();
     app.setThreads(thread("a"));

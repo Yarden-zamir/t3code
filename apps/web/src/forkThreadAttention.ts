@@ -47,14 +47,14 @@ export const newsOf = ({
   attention ?? `completed:${completedAt}`;
 
 /**
- * Fork: whether news is over before it shows: the thread asks nothing any more, or has another
- * completion. A thread shows one request at a time, so behind another request this one can still be
- * open. It shows then, because the gate announces it only once.
+ * Fork: whether news is over before it shows: the thread finished, failed or reached a limit, or
+ * asks nothing any more. A thread shows one request at a time, so behind another request this one
+ * can still be open. It shows then, because the gate announces it only once.
  */
 export const isWithdrawn = (
   news: Parameters<typeof newsOf>[0],
-  now: Parameters<typeof newsOf>[0],
-): boolean => now.attention === null && newsOf(now) !== newsOf(news);
+  now: Pick<ThreadNotificationObservation, "attention" | "completedAt" | "requestId">,
+): boolean => now.requestId === null && newsOf(now) !== newsOf(news);
 
 const coming = new Set<string>();
 const comingKey = (thread: ScopedThreadRef, news: string) => `${scopedThreadKey(thread)} ${news}`;
