@@ -11,7 +11,7 @@ import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import { PullRequestProviderError } from "@t3tools/source-control-core/server/PullRequestProvider";
 import { fakePullRequestProvider } from "@t3tools/source-control-testing/fakeSourceControlDriver";
-import { describe, expect, it } from "@effect/vitest";
+import { assert, describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -124,6 +124,7 @@ function makeLink(
 
 interface HarnessOptions {
   readonly thread?: OrchestrationV2AppThread;
+  readonly relative?: OrchestrationV2AppThread;
   readonly readFailure?: PullRequestProviderError;
   readonly readState?: PullRequestSummary["state"];
   readonly readChecksState?: PullRequestSummary["checksState"];
@@ -152,19 +153,21 @@ const makeHarness = Effect.fn("makePullRequestWatchHarness")(function* (
       ? thread
       : { ...thread, snoozedUntil: DateTime.makeUnsafe(options.snoozedUntil) };
   yield* eventSink.write({
-    events: [
-      {
-        id: EventId.make(`event:seed:${thread.id}`),
-        type: "thread.created",
-        threadId: thread.id,
-        occurredAt: NOW,
-        payload: seededThread,
-      },
-    ],
+    events: [...(options.relative ? [options.relative] : []), seededThread].map((seed) => ({
+      id: EventId.make(`event:seed:${seed.id}`),
+      type: "thread.created" as const,
+      threadId: seed.id,
+      occurredAt: NOW,
+      payload: seed,
+    })),
   });
 
   const observedOrchestrator = Layer.succeed(Orchestrator.OrchestratorV2, {
     ...engine,
+    listAppOwnedChildThreadIds: (threadId) =>
+      Effect.succeed(
+        options.relative?.lineage.parentThreadId === threadId ? [options.relative.id] : [],
+      ),
     dispatch: (command) =>
       Ref.update(commands, (recorded) => [...recorded, command]).pipe(
         Effect.andThen(engine.dispatch(command)),
@@ -403,22 +406,51 @@ describe("PullRequestWatchService", () => {
     ),
   );
 
-  it.effect("a subagent watches its own pull request", () =>
+  it.effect("a subagent watches its own pull request, but never one together with its parent", () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const harness = yield* makeHarness({
-          thread: makeThread([makeLink(1, { headBranch: "feature" })], {
+        const parentId = ThreadId.make("parent");
+        const link = makeLink(1, { headBranch: "feature" });
+        const thread = makeThread([link], {
+          lineage: {
+            rootThreadId: parentId,
+            parentThreadId: parentId,
+            relationshipToParent: "subagent",
+          },
+        });
+        const parentWith = (pullRequest: ThreadPullRequestLink) =>
+          makeThread([pullRequest], {
+            id: parentId,
+            lineage: { rootThreadId: parentId, parentThreadId: null, relationshipToParent: null },
+          });
+        const target = { repository: "t3tools/t3code", number: 1 };
+
+        const own = yield* makeHarness({ thread, relative: parentWith(link) });
+        yield* own.setWatching(true, target);
+        const { watch } = (yield* own.getThread())?.pullRequests?.[0] ?? {};
+        assert(watch !== undefined);
+
+        const both = yield* makeHarness({ thread, relative: parentWith({ ...link, watch }) });
+        const error = yield* both.setWatching(true, target).pipe(Effect.flip);
+        expect(error).toMatchObject({ _tag: "PullRequestWatchFromSubagentError" });
+        expect(yield* Ref.get(both.commands)).toEqual([]);
+
+        const childId = ThreadId.make("child");
+        const lead = yield* makeHarness({
+          thread: makeThread([link]),
+          relative: makeThread([{ ...link, watch }], {
+            id: childId,
             lineage: {
-              rootThreadId: ThreadId.make("parent"),
-              parentThreadId: ThreadId.make("parent"),
+              rootThreadId: THREAD_ID,
+              parentThreadId: THREAD_ID,
               relationshipToParent: "subagent",
             },
           }),
         });
-        yield* harness.setWatching(true, { repository: "t3tools/t3code", number: 1 });
-        expect(yield* Ref.get(harness.commands)).toMatchObject([
-          { type: "thread.pull-request.watch", watching: true },
-        ]);
+        expect(yield* lead.setWatching(true, target).pipe(Effect.flip)).toMatchObject({
+          _tag: "PullRequestWatchedBySubagentError",
+          threadId: childId,
+        });
       }),
     ),
   );

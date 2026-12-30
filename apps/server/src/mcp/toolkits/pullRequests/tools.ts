@@ -39,6 +39,7 @@ import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as GitManager from "../../../git/GitManager.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
+import { PullRequestWatchedBySubagentError } from "../../../fork/subagentPullRequestWatch.ts";
 import * as PullRequestWatchService from "../../../pullRequest/PullRequestWatchService.ts";
 import {
   PullRequestBranchHasNoneError,
@@ -274,6 +275,8 @@ export const PullRequestToolError = Schema.Union([
   PullRequestUnlinkFailedError,
   PullRequestListFailedError,
   PullRequestWatchService.PullRequestWatchFailedError,
+  PullRequestWatchService.PullRequestWatchFromSubagentError,
+  PullRequestWatchedBySubagentError,
   PullRequestUnavailableError,
   PullRequestProjectNotFoundError,
   PullRequestGuideFailedError,
@@ -293,7 +296,7 @@ const PullRequestIdentity = {
 
 /** A delegated child's report is how its parent learns the PR, so the link result asks for it. */
 export const CHILD_PULL_REQUEST_REPORT_NEXT =
-  "End your reply with: PR <full URL>, head <SHA>, checks and reviews <state>.";
+  "While checks or reviews are open on a PR you opened, call watch_pull_request and end your turn. End your reply with: PR <full URL>, head <SHA>, checks and reviews <state>.";
 
 /** Small models link despite the standing instructions, but act on what a call just returned. */
 export const OPENED_PULL_REQUEST_NEXT =

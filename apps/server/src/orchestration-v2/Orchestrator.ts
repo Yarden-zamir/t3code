@@ -282,6 +282,7 @@ import {
   isQuietRunForShell,
   isSilentRunForShell,
 } from "./ProjectionStore.ts";
+import { readLiveSideChatIds } from "../fork/liveSideChats.ts";
 import { ProviderAdapterRegistryV2 } from "./ProviderAdapterRegistry.ts";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
@@ -2596,34 +2597,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
    * Side chats live inside their parent, so deleting or archiving the parent takes them too, and
    * the side chats they started. Parents come before their children.
    */
-  const liveSideChatIds = Effect.fn("Orchestrator.liveSideChatIds")(
-    function* (threadId: ThreadId) {
-      const visited = new Set<ThreadId>([threadId]);
-      const queue: Array<ThreadId> = [threadId];
-      for (let index = 0; index < queue.length; index += 1) {
-        const parentId = queue[index]!;
-        const { contextTransfers } = yield* projectionStore
-          .getThreadRecords(parentId, ["contextTransfers"])
-          .pipe(
-            Effect.catchTags({
-              ProjectionStoreThreadNotFoundError: () => Effect.succeed({ contextTransfers: [] }),
-            }),
-          );
-        for (const transfer of contextTransfers) {
-          if (transfer.type !== "fork" || transfer.sourceThreadId !== parentId) continue;
-          if (visited.has(transfer.targetThreadId)) continue;
-          const child = yield* projectionStore.findThread(transfer.targetThreadId);
-          if (child?.lineage.sideChat === true && child.deletedAt === null) {
-            visited.add(child.id);
-            queue.push(child.id);
-          }
-        }
-      }
-      return queue.slice(1);
-    },
-    (effect, threadId) =>
-      effect.pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause }))),
-  );
+  const liveSideChatIds = (threadId: ThreadId) =>
+    readLiveSideChatIds(projectionStore, threadId).pipe(
+      Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
+    );
 
   /**
    * Deleting a thread also takes its side chats and the subagents working for it, nested ones too.
@@ -5716,6 +5693,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     },
   );
 
+  // Fork: the result of a subagent that a watch woke goes to its parent.
+  const dispatchWatchWake = (...[message, events, effects]: Parameters<typeof dispatchMessage>) =>
+    dispatchMessage(message, events, effects).pipe(
+      Effect.andThen(recordSubagentFollowup(message, events)),
+      mapDispatchError(message),
+    );
+
   // Recheck under the lock after reading the host. Record the watch first so wake events carry it.
   const dispatchPullRequestWatchSync = Effect.fn("orchestrationV2.dispatch.pullRequestWatchSync")(
     function* (
@@ -5847,7 +5831,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ? { section: sections[index] }
           : {}),
       }));
-      yield* dispatchMessage(
+      yield* dispatchWatchWake(
         {
           type: "message.dispatch",
           commandId: command.commandId,

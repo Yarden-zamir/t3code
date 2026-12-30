@@ -30,6 +30,7 @@ import * as EventStore from "./EventStore.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
+import { pullRequestWakeMessagePrefix } from "./pullRequestWatch.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 
@@ -424,16 +425,34 @@ const watchedPullRequestWake = (childThreadId: ThreadId) =>
       watching: true,
       link: { url: "https://github.com/acme/app/pull/7", source: "agent" },
     });
-    return yield* send(childThreadId, "Checks failed on pull request #7", {
-      createdBy: "agent",
-      creationSource: "server",
-      dispatchMode: { type: "queue_after_active" },
-      notification: {
-        source: { kind: "monitor" },
-        outcome: "failed",
-        summary: "#7: checks failed",
+    const { thread } = yield* orchestrator.getThreadRecords(childThreadId, []);
+    const watch = thread.pullRequests?.[0]?.watch;
+    assert.isDefined(watch);
+    if (watch === undefined) return MessageId.make("no-watch");
+    // The way of the watch itself, not a message of a test.
+    const messageId = MessageId.make(
+      `${pullRequestWakeMessagePrefix({ host: "github.com", repository: "acme/app", number: 7 })}1`,
+    );
+    yield* orchestrator.dispatch({
+      type: "thread.pull-request-watch.sync",
+      commandId: CommandId.make(`watch-sync:${childThreadId}`),
+      threadId: childThreadId,
+      host: "github.com",
+      repository: "acme/app",
+      number: 7,
+      startedAt: watch.startedAt,
+      watch: { ...watch, headSha: "abc1234" },
+      wake: {
+        messageId,
+        text: "Checks failed on pull request #7",
+        notification: {
+          source: { kind: "monitor" },
+          outcome: "failed",
+          summary: "#7: checks failed",
+        },
       },
     });
+    return messageId;
   });
 
 const nestedDelegatedCompletion = (childThreadId: ThreadId, name: string) =>
