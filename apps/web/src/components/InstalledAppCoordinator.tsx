@@ -3,10 +3,9 @@ import { useEffect } from "react";
 
 import { useClientSettings, useClientSettingsHydrated } from "../hooks/useSettings";
 import { clearPushRegistrationFailure, startPushRegistration } from "../forkWebPushRegistration";
-import {
-  listenForInstalledAppNotificationClicks,
-  syncInstalledAppServiceWorker,
-} from "../installedApp";
+import { syncInstalledAppServiceWorker } from "../installedApp";
+import { listenForInstalledAppNotificationClicks } from "../installedAppClicks";
+import { openGuideOf } from "./pullRequest/guide/forkGuideAddress";
 import { useConnectedEnvironmentIds } from "../state/environments";
 import { useAtomCommand } from "../state/use-atom-command";
 import { webPushPublicKey, webPushSubscribe } from "../state/webPush";
@@ -74,10 +73,14 @@ export function InstalledAppCoordinator() {
   ]);
 
   // A push notification has no click action in the page, so its click opens its path.
-  useEffect(
-    () => listenForInstalledAppNotificationClicks((url) => void navigate({ href: url })),
-    [navigate],
-  );
+  useEffect(() => {
+    // A click without an open window starts the app at the address of a guide.
+    openGuideOf(window.location.href);
+    return listenForInstalledAppNotificationClicks((url) => {
+      openGuideOf(url);
+      void navigate({ href: url });
+    });
+  }, [navigate]);
 
   return null;
 }

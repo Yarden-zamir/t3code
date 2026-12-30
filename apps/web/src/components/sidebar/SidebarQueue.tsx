@@ -560,6 +560,7 @@ function Pages(props: QueueProps & { readonly snapshot: UpNextSnapshot }) {
     sidebarPager.attachPages(track.current, {
       index,
       count: pages.length,
+      hasTabs: tabs.enabled,
       order,
       onSelect: (at) => {
         const tab = pages[at];
@@ -576,7 +577,13 @@ function Pages(props: QueueProps & { readonly snapshot: UpNextSnapshot }) {
     return () => {
       stopListening?.();
       stopFlushing();
-      sidebarPager.attachPages(null, { index: 0, count: 0, order: "", onSelect: () => {} });
+      sidebarPager.attachPages(null, {
+        index: 0,
+        count: 0,
+        hasTabs: false,
+        order: "",
+        onSelect: () => {},
+      });
     };
   }, []);
   return (

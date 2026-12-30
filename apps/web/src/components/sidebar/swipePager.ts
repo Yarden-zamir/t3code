@@ -22,16 +22,20 @@ const SELECT_AFTER_MS = 260;
 /** Momentum can last a second. The redraw does not wait longer than this. */
 const SELECT_LATEST_MS = 480;
 const GESTURE_GAP_MS = 70;
+/** A swipe that went back is over after this pause, when nothing says that a new one began. */
+const SPENT_GAP_MS = 400;
 
 interface Pages {
   readonly index: number;
   readonly count: number;
+  /** False for the one page of a sidebar without tabs. */
+  readonly hasTabs: boolean;
   /** Changes when the pages change their order, which must not look like a swipe. */
   readonly order: string;
   readonly onSelect: (index: number) => void;
 }
 
-const NO_PAGES: Pages = { index: 0, count: 0, order: "", onSelect: () => {} };
+const NO_PAGES: Pages = { index: 0, count: 0, hasTabs: false, order: "", onSelect: () => {} };
 const reducesMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function createSwipePager() {
@@ -193,8 +197,15 @@ export function createSwipePager() {
     else go(to, { tell: true });
   };
 
+  /** The last moment of a swipe that went back or forward. */
+  let spentAt = -Infinity;
   const onWheel = (event: WheelEvent) => {
     const now = event.timeStamp;
+    const isSideways = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+    if (isSideways && now - spentAt < SPENT_GAP_MS) {
+      spentAt = now;
+      return event.preventDefault();
+    }
     const size = Math.abs(event.deltaX);
     const direction = Math.sign(event.deltaX);
     const gap = now - last;
@@ -298,9 +309,16 @@ export function createSwipePager() {
 
   return {
     listen,
-    /** Whether a sideways swipe over these elements turns the pages, so it must not go back too. */
+    /**
+     * Whether a sideways swipe over these elements belongs to the tabs, also to a single one. Then
+     * it must not go back, wherever the swipe began.
+     */
     takesSwipe: (path: readonly EventTarget[]) =>
-      pages.count > 1 && path.some((element) => areas.has(element)),
+      pages.hasTabs && path.some((element) => areas.has(element)),
+    /** This swipe went back or forward, so the rest of it changes no tab. */
+    spendSwipe: () => void (spentAt = performance.now()),
+    /** The fingers begin a new swipe. */
+    startSwipe: () => void (spentAt = -Infinity),
     /** Slides to the page and opens its tab. */
     go: (to: number) => go(to, { tell: true }),
     /** Opens the tab of the page that shows, when the slide is not over yet. */
