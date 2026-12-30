@@ -89,7 +89,9 @@ export const resolveOpenWorkspace = Effect.fn("cli.app.resolveOpenWorkspace")(fu
     "";
   const records = list.split("\0\0").map((record) => record.split("\0"));
   const registered = records.flatMap(([first = "", ...attributes]): Checkout[] => {
-    if (!first.startsWith("worktree ") || attributes.includes("bare")) return [];
+    // Also a moved worktree whose old folder exists again.
+    const isGone = attributes.some((attribute) => attribute.startsWith("prunable"));
+    if (!first.startsWith("worktree ") || attributes.includes("bare") || isGone) return [];
     const branch = attributes.find((attribute) => attribute.startsWith(`branch ${HEADS}`));
     return [
       {
@@ -138,17 +140,21 @@ export const resolveOpenWorkspace = Effect.fn("cli.app.resolveOpenWorkspace")(fu
   const root = primary ?? current;
   let bytes = 0;
   const known = {
-    openedPath: directory,
+    openedPaths: [
+      ...new Set([directory, topLevel, current?.worktreePath].filter((folder) => folder != null)),
+    ],
     checkouts: checkouts.flatMap(({ worktreePath }) => {
       bytes += encoder.encode(JSON.stringify(worktreePath)).byteLength + 1;
       return bytes <= MAX_CHECKOUTS_BYTES ? [worktreePath] : [];
     }),
   };
   // A folder beside the worktrees, without a main checkout: only a project that is there helps.
-  if (root === undefined || current === undefined) return { ...asFolder, repository: known };
-  return {
+  const beside: OpenWorkspace = { ...asFolder, repository: known };
+  if (root === undefined || current === undefined) return beside;
+  const inCheckout: OpenWorkspace = {
     workspaceRoot: root.worktreePath,
     ...(root.worktreePath === current.worktreePath ? {} : { checkout: current }),
     repository: { ...known, openedCheckout: current },
-  } satisfies OpenWorkspace;
+  };
+  return inCheckout;
 });

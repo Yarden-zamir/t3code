@@ -113,6 +113,18 @@ it.layer(layer)("resolveOpenWorkspace", (it) => {
       expect(yield* opens(folder, "clone/src")).toBe("clone/src");
       expect(yield* opens(folder, "topic")).toBe("clone < topic (topic)");
       expect(yield* opens(folder, "plain")).toBe("plain");
+      // Git lists a worktree under the path that it got, here through a link.
+      NodeFS.symlinkSync(folder, NodePath.join(folder, "alias"));
+      const linked = NodePath.join(folder, "alias/linked");
+      git("-C", clone, "worktree", "add", "-q", "-b", "linked", linked);
+      const { repository } = yield* resolveOpenWorkspace(NodePath.join(folder, "linked"));
+      expect(repository?.openedPaths).toContain(NodePath.join(folder, "linked"));
+      expect(repository?.openedCheckout?.branch).toBe("linked");
+      // A worktree that moved away by hand, with a new folder at its old place.
+      NodeFS.renameSync(NodePath.join(folder, "topic"), NodePath.join(folder, "moved"));
+      NodeFS.mkdirSync(NodePath.join(folder, "topic"));
+      const { repository: rest } = yield* resolveOpenWorkspace(NodePath.join(folder, "linked"));
+      expect(rest?.checkouts).not.toContain(NodePath.join(folder, "topic"));
       expect(yield* opens(folder, "missing")).toBe("missing");
     }).pipe(Effect.scoped),
   );

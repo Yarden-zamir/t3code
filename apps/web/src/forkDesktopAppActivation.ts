@@ -5,7 +5,9 @@ import type {
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { AnyRouter } from "@tanstack/react-router";
 
-import { useComposerDraftStore } from "./composerDraftStore";
+import { hasPendingKeys } from "./components/chat/pendingKeys";
+import { countPreparingComposerImages } from "./components/chat/preparingComposerImages";
+import { composerDraftHasUserContent, useComposerDraftStore } from "./composerDraftStore";
 import { resolveThreadRouteTarget } from "./threadRoutes";
 
 /**
@@ -18,9 +20,9 @@ export function findActivationProject<Project>(
   findProject: (workspaceRoot: string) => Project | null,
 ): { readonly project: Project | null; readonly checkout: DesktopAppActivationCheckout | null } {
   if (repository !== undefined) {
-    const { openedPath, openedCheckout, checkouts } = repository;
-    for (const root of [openedPath, openedCheckout?.worktreePath]) {
-      const project = root === undefined ? null : findProject(root);
+    const { openedPaths, openedCheckout, checkouts } = repository;
+    for (const root of openedPaths) {
+      const project = findProject(root);
       if (project !== null) return { project, checkout: null };
     }
     for (const root of [workspaceRoot, ...checkouts]) {
@@ -43,11 +45,18 @@ export function activationWorkspace(
 ) {
   if (checkout !== null) return { ...checkout, envMode: "worktree" } as const;
   const open = resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
-  const draft =
-    open?.kind === "draft" ? useComposerDraftStore.getState().getDraftSession(open.draftId) : null;
-  const isSameProject =
-    draft?.projectId === project.projectId && draft.environmentId === project.environmentId;
-  return isSameProject && draft.worktreePath != null
+  if (open?.kind !== "draft") return undefined;
+  const { draftId } = open;
+  const { getComposerDraft, getDraftSession } = useComposerDraftStore.getState();
+  const draft = getDraftSession(draftId);
+  // The new thread handler reuses a draft on these conditions, and makes a new one otherwise.
+  const isReused =
+    draft?.projectId === project.projectId &&
+    draft.environmentId === project.environmentId &&
+    !hasPendingKeys(draftId) &&
+    countPreparingComposerImages(draftId) === 0 &&
+    !composerDraftHasUserContent(getComposerDraft(draftId));
+  return isReused && draft.worktreePath != null
     ? ({ worktreePath: null, branch: null, envMode: "local" } as const)
     : undefined;
 }

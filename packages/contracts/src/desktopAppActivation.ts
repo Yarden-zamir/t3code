@@ -18,7 +18,8 @@ export type DesktopAppActivationCheckout = typeof DesktopAppActivationCheckout.T
 // Fork: the Git repository of the opened path, so that the app can use a project that it already
 // has at any checkout of it. `workspaceRoot` and `checkout` are what to open without one.
 export const DesktopAppActivationRepository = Schema.Struct({
-  openedPath: TrimmedNonEmptyString,
+  // The path itself, and the root of its checkout. A link can give that one two names.
+  openedPaths: Schema.Array(TrimmedNonEmptyString),
   // Absent for a folder beside the checkouts.
   openedCheckout: Schema.optionalKey(DesktopAppActivationCheckout),
   checkouts: Schema.Array(TrimmedNonEmptyString),

@@ -11,7 +11,7 @@ const request = {
   workspaceRoot: "/repo/main",
   checkout: feature,
   repository: {
-    openedPath: "/repo/feature/src",
+    openedPaths: ["/repo/feature/src", "/repo/feature"],
     openedCheckout: feature,
     checkouts: ["/repo/old", "/repo/main", "/repo/feature"],
   },
