@@ -35,11 +35,12 @@ describe("createThreadNotificationList", () => {
     let id = 0;
     const toasts = new Map<string, { readonly title: string; readonly gone: () => void }>();
     const ended: string[] = [];
-    const view = { isMuted: false, seen: new Set<string>() };
+    const view = { isMuted: false, mutedPrefix: "", seen: new Set<string>() };
     const list = createThreadNotificationList<string, typeof view>({
       newId: () => `${(id += 1)}`,
       look: () => view,
-      isMuted: (_title, { isMuted }) => isMuted,
+      isMuted: (title, { isMuted, mutedPrefix }) =>
+        isMuted || (mutedPrefix !== "" && title.startsWith(mutedPrefix)),
       isNews: (title, { seen }) => !seen.has(title),
       show: (notification, toast) => {
         const toastId = `toast ${(id += 1)}`;
@@ -128,5 +129,25 @@ describe("createThreadNotificationList", () => {
     closeToast("b");
     await Promise.resolve();
     expect(shown()).toEqual(["a", "c", "d"]);
+  });
+
+  it("gives the newest one a place, and shows the oldest one again later", async () => {
+    const { add, ended, shown, closeToast } = setup();
+    for (const thread of ["a", "b", "c", "d"]) add(thread, thread);
+    expect(shown()).toEqual(["b", "c", "d"]);
+    expect(ended).toEqual([]);
+    closeToast("d");
+    await Promise.resolve();
+    expect(shown()).toEqual(["b", "c", "a"]);
+  });
+
+  it("fills the places after a move between two tabs that both mute", () => {
+    const { add, list, view, shown } = setup();
+    view.mutedPrefix = "b";
+    for (const title of ["b1", "b2", "b3", "a1", "a2", "a3"]) add(title, title);
+    expect(shown()).toEqual(["a1", "a2", "a3"]);
+    view.mutedPrefix = "a";
+    list.sync();
+    expect(shown()).toEqual(["b1", "b2", "b3"]);
   });
 });

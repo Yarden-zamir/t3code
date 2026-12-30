@@ -28,13 +28,13 @@ export interface ThreadNotification<Content> {
   readonly id: string;
   readonly threadKey: string;
   readonly content: Content;
-  /** Null while it waits: the open tab mutes it, or enough other toasts show. */
+  /** Null while it waits: the open tab mutes it, or enough newer toasts show. */
   toast: ShownToast | null;
   isEnded: boolean;
 }
 
-/** The toast manager hides more toasts than this, but their time still runs. */
-const MAX_SHOWN_AFTER_WAIT = 3;
+/** The toast manager covers the toasts after this many, but their time still runs. */
+const MAX_SHOWN = 3;
 
 /**
  * Fork: the in-app thread notifications of this window, shown or waiting. `View` is what the host
@@ -80,28 +80,34 @@ export function createThreadNotificationList<Content, View>(host: {
     end(notification);
     if (notification.toast !== null) host.hide(notification.toast.id);
   };
+  /** The notification stays, and waits for the next chance. */
+  const takeToast = (notification: ThreadNotification<Content>) => {
+    const { toast } = notification;
+    notification.toast = null;
+    if (toast !== null) host.hide(toast.id);
+  };
   /** Shows, hides or updates each toast for the open tab. */
   function sync(): void {
     if (all.size === 0) return;
     const view = host.look();
-    const last = new Map<string, ThreadNotification<Content>>();
+    const last = new Map([...all].map((item) => [item.threadKey, item]));
+    const waiting: ThreadNotification<Content>[] = [];
     let shown = 0;
     for (const notification of all) {
-      last.set(notification.threadKey, notification);
-      if (notification.toast !== null) shown += 1;
-    }
-    for (const notification of all) {
-      const { content, toast } = notification;
+      const { content, toast, threadKey } = notification;
       if (host.isMuted(content, view)) {
+        takeToast(notification);
         // Of a thread that waits, only the last news counts.
-        if (last.get(notification.threadKey) !== notification) end(notification);
-        notification.toast = null;
-        if (toast === null) continue;
-        shown -= 1;
-        host.hide(toast.id);
-      } else if (toast !== null) host.update(notification, toast, view);
-      else if (!host.isNews(content, view)) end(notification);
-      else if (shown < MAX_SHOWN_AFTER_WAIT) {
+        if (last.get(threadKey) !== notification) end(notification);
+      } else if (toast === null) waiting.push(notification);
+      else {
+        shown += 1;
+        host.update(notification, toast, view);
+      }
+    }
+    for (const notification of waiting) {
+      if (!host.isNews(notification.content, view)) end(notification);
+      else if (shown < MAX_SHOWN) {
         shown += 1;
         show(notification, view);
       }
@@ -121,7 +127,11 @@ export function createThreadNotificationList<Content, View>(host: {
         isEnded: false,
       };
       all.add(notification);
-      if (!host.isMuted(content, view)) show(notification, view);
+      if (host.isMuted(content, view)) return notification.id;
+      const shown = [...all].filter((other) => other.toast !== null);
+      // The oldest one gives its place up, and shows again when a toast goes.
+      if (shown.length >= MAX_SHOWN) takeToast(shown[0]!);
+      show(notification, view);
       return notification.id;
     },
     /** A toast is gone. It ends its notification, unless a muting tab took it. */

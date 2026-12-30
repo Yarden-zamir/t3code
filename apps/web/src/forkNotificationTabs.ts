@@ -16,6 +16,7 @@ import {
   resolveListedAncestorThreadRef,
 } from "@t3tools/client-runtime/state/threads";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
 
 import { withLocalVisit } from "./components/sidebar/sidebarTabs.logic";
 import { useSidebarTabStore } from "./components/sidebar/sidebarTabStore";
@@ -49,14 +50,19 @@ export function readNotificationTabs() {
   const settings = readSharedPrimarySetting("sidebarTabs");
   const compiled = compileSidebarTabs(settings);
   const context = sidebarTabRuleContext(appAtomRegistry.get(environmentProjects.projectsAtom), 0);
-  const { tabId: storedTabId, held, selectedForThreadKey } = useSidebarTabStore.getState();
+  const { tabId: storedTabId, held } = useSidebarTabStore.getState();
   const openTab = settings.tabs.find((tab) => tab.id === storedTabId);
   const tabId = openTab?.id ?? DEFAULT_SIDEBAR_TAB_ID;
   const known = new Map<string, OtherTab | null>();
 
   const findOtherTab = (ref: ScopedThreadRef): OtherTab | null => {
-    const key = scopedThreadKey(resolveListedAncestorThreadRef(ref, shells));
-    const shell = byKey.get(key);
+    let key = scopedThreadKey(ref);
+    let shell = byKey.get(key);
+    // Only a helper thread or a side chat needs the search for the thread that lists it.
+    if (shell && (!isListedThreadLineage(shell.lineage) || shell.delegatedFrom != null)) {
+      key = scopedThreadKey(resolveListedAncestorThreadRef(ref, shells));
+      shell = byKey.get(key);
+    }
     if (shell === undefined) return null;
     if (held?.phase === "held" && held.tabId === tabId && held.threadKey === key) return null;
     const thread = withLocalVisit(shell, visits[key]);
@@ -80,8 +86,8 @@ export function readNotificationTabs() {
       known.set(key, tab);
       return tab;
     },
-    /** Opening a thread shows its tab a moment before the visit counts. */
-    isOpening: (ref: ScopedThreadRef): boolean => scopedThreadKey(ref) === selectedForThreadKey,
+    /** The sidebar shows the tab of an opened thread a moment before the visit counts. */
+    isOpen: (ref: ScopedThreadRef): boolean => scopedThreadKey(ref) === held?.threadKey,
     /** When the user last visited the thread, or undefined when it is gone or archived. */
     visitOf(ref: ScopedThreadRef): string | null | undefined {
       const key = scopedThreadKey(ref);

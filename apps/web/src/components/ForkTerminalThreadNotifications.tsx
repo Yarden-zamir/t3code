@@ -150,7 +150,7 @@ function notifyTerminalThread(input: {
   const { title, toastType, icon } = OUTCOME_PRESENTATION[input.outcome];
   const openThread = () =>
     void router.navigate({ to: "/$environmentId/$threadId", params: { environmentId, threadId } });
-  if (hasNotificationSound(mode)) {
+  if (hasNotificationSound(mode) && !isMutedByOpenTab({ environmentId, threadId })) {
     void playNotificationSound(
       input.outcome === "input" ? "input" : "completion",
       () =>

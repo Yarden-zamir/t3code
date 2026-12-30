@@ -440,7 +440,7 @@ export function startThreadNotifications(
               : status === "request"
                 ? m(msg("Guest request"))
                 : m(msg("Input needed"));
-    if (hasNotificationSound(mode)) {
+    if (hasNotificationSound(mode) && !isMutedByOpenTab({ environmentId, threadId: thread.id })) {
       void playNotificationSound(
         kind,
         () =>
