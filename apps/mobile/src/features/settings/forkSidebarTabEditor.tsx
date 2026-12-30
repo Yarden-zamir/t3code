@@ -27,7 +27,7 @@ import {
   type ThreadRule,
   type ThreadRuleField,
 } from "@t3tools/contracts/sidebarTabs";
-import { useMessages } from "gt-react-native";
+import { T, useMessages } from "gt-react-native";
 import { useMemo, useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -49,6 +49,7 @@ import {
   editSidebarTabs,
   openSidebarTabEditor,
   sidebarTabsAtom,
+  sidebarTabsUnsharedAtom,
 } from "../../state/forkSidebarTabs";
 import { TAB_ICON_IDS, SidebarTabIcon } from "../home/forkTabIcons";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -73,6 +74,7 @@ export function SettingsSidebarTabRouteScreen() {
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
         keyboardShouldPersistTaps="handled"
       >
+        <UnsharedNote />
         {settings === null || (!isDefault && tab === undefined) ? (
           <AppText className="px-2 text-base text-foreground-muted">
             This tab no longer exists, or no connected environment has sidebar tabs on.
@@ -84,6 +86,16 @@ export function SettingsSidebarTabRouteScreen() {
         )}
       </ScrollView>
     </SettingsScreen>
+  );
+}
+
+/** The tabs always go to all machines, so the note stands above every tab. */
+function UnsharedNote() {
+  if (!useAtomValue(sidebarTabsUnsharedAtom)) return null;
+  return (
+    <AppText className="px-2 text-sm text-foreground-muted" accessibilityRole="alert">
+      <T>Not shared with your other machines yet. T3 Code tries again by itself.</T>
+    </AppText>
   );
 }
 

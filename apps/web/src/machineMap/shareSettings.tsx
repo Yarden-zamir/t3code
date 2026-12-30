@@ -3,10 +3,12 @@
  * A change saved for all environments becomes the shared value of the map, so offline and new
  * machines get it too. A row shows a marker when the map syncs its value.
  */
+import { savedSettingsToShare } from "@t3tools/client-runtime/fork/sharedClientSettings";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { KEYBINDINGS_SETTING_KEY } from "@t3tools/contracts/machineMap";
 import type { ServerSettings } from "@t3tools/contracts/settings";
-import { RefreshCwIcon } from "lucide-react";
+import { part, plural, T, useGT } from "gt-react";
+import { CloudOffIcon, RefreshCwIcon } from "lucide-react";
 
 import type { planScopedSettingsPatch } from "../components/settings/scopedSettings";
 import {
@@ -15,63 +17,24 @@ import {
 } from "../components/settings/SettingsScopeContext";
 import { toastManager } from "../components/ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
+import { cn } from "../lib/utils";
 import { usePrimaryEnvironmentId } from "../state/environments";
-import { shareMachineMapSettings, useMachineMapState } from "../state/machineMap";
-import { useAtomCommand } from "../state/use-atom-command";
+import { useMachineMapState } from "../state/machineMap";
+import { shareSavedSettings } from "./shareSavedSettings";
 
-type Share = {
-  environmentId: EnvironmentId;
-  server: Set<string>;
-  clientSettings: Record<string, unknown>;
-};
-
-/**
- * A slider or a number field saves at each step. The share waits until the edits stop, so the map
- * gets one revision with the last value, not one for each step.
- */
-const SHARE_DELAY_MS = 1_000;
-let pending: Share | null = null;
-let timer: ReturnType<typeof setTimeout> | undefined;
-
-type SendShare = (request: {
-  environmentId: EnvironmentId;
-  input: { server: string[]; client: Record<string, unknown> };
-}) => unknown;
-
-function queueShare(
-  send: SendShare,
-  environmentId: EnvironmentId,
-  server: readonly string[],
-  client: Record<string, unknown>,
-) {
-  if (server.length === 0 && Object.keys(client).length === 0) return;
-  if (pending !== null && pending.environmentId !== environmentId) flush();
-  pending ??= { environmentId, server: new Set(), clientSettings: {} };
-  for (const key of server) pending.server.add(key);
-  Object.assign(pending.clientSettings, client);
-  clearTimeout(timer);
-  timer = setTimeout(flush, SHARE_DELAY_MS);
-
-  function flush() {
-    const next = pending;
-    pending = null;
-    if (next === null) return;
-    // A machine off the map or offline answers `shared: false`: the save already applied.
-    void send({
-      environmentId: next.environmentId,
-      input: { server: [...next.server], client: next.clientSettings },
-    });
-  }
-}
+/** The settings that each environment answered to a save. */
+type SavedSettings = ReadonlyMap<EnvironmentId, ServerSettings>;
+/** MM-411: runs after a scoped save, with its first plan and the environments that saved it. */
+export type OnScopedSettingsSaved = (
+  plan: ReturnType<typeof planScopedSettingsPatch>,
+  saved: readonly { readonly environmentId: EnvironmentId }[],
+  settings: SavedSettings,
+) => void;
 
 /** MM-411: call after a save for all environments, with the environments that saved it. */
 export function useShareToMachineMap() {
   const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const share = useAtomCommand(shareMachineMapSettings, { reportFailure: false });
-  return (
-    plan: ReturnType<typeof planScopedSettingsPatch>,
-    saved: readonly { readonly environmentId: EnvironmentId }[],
-  ) => {
+  const onSaved: OnScopedSettingsSaved = (plan, saved, settings) => {
     // One environment shares. Another one can hold a different full value for a partial patch.
     const environmentId =
       saved.find((target) => target.environmentId === primaryEnvironmentId)?.environmentId ??
@@ -79,23 +42,29 @@ export function useShareToMachineMap() {
       primaryEnvironmentId;
     if (environmentId === null) return;
     const write = plan.serverWrites.find((target) => target.environmentId === environmentId);
-    queueShare(
-      share,
+    void shareSavedSettings(
       environmentId,
-      Object.keys(write?.patch ?? {}),
-      plan.hasClientWrite ? plan.clientPatch : {},
+      savedSettingsToShare(
+        settings.get(environmentId),
+        Object.keys(write?.patch ?? {}),
+        plan.hasClientWrite ? plan.clientPatch : {},
+      ),
     );
   };
+  return onSaved;
 }
 
 /**
  * MM-411 for a value that a feature saves outside T3 Settings, such as the sidebar groups: call
- * after the save on `environmentId` succeeds, so the saved value becomes the shared value.
+ * after the save on `environmentId` succeeds with its answer, so the saved value becomes the shared
+ * value.
  */
-export function useShareServerSettingsToMachineMap() {
-  const share = useAtomCommand(shareMachineMapSettings, { reportFailure: false });
-  return (environmentId: EnvironmentId, keys: readonly (keyof ServerSettings)[]) =>
-    queueShare(share, environmentId, keys, {});
+export function shareServerSettings(
+  environmentId: EnvironmentId,
+  keys: readonly (keyof ServerSettings)[],
+  saved: ServerSettings,
+): void {
+  void shareSavedSettings(environmentId, savedSettingsToShare(saved, keys));
 }
 
 /**
@@ -106,7 +75,6 @@ export function useShareKeybindingsToMachineMap() {
   const { scope, environment, targets } = useSettingsScope();
   const environmentId = scope.kind === "all" ? (environment?.environmentId ?? null) : null;
   const { state } = useMachineMapState(environmentId);
-  const share = useAtomCommand(shareMachineMapSettings, { reportFailure: false });
   return () => {
     if (environmentId === null || state === null || !state.joined) return;
     const syncOn = targets.find((target) => target.environmentId === environmentId)?.settings
@@ -120,34 +88,86 @@ export function useShareKeybindingsToMachineMap() {
       });
       return;
     }
-    queueShare(share, environmentId, [KEYBINDINGS_SETTING_KEY], {});
+    // The rules are a file of the server, so the server reads them.
+    void shareSavedSettings(environmentId, { server: [KEYBINDINGS_SETTING_KEY], client: {} });
   };
 }
 
 /** MM-412: a small marker beside a settings row whose value the machine map syncs. */
 export function MachineMapSyncedMarker({ keys }: { keys: readonly (keyof ServerSettings)[] }) {
+  const gt = useGT();
   const context = useOptionalSettingsScope();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const environmentId =
     context?.scope.kind === "environment" ? context.scope.environmentId : primaryEnvironmentId;
   const { state } = useMachineMapState(keys.length === 0 ? null : environmentId);
-  const synced = state === null || !state.joined ? {} : state.settings.server;
-  if (!keys.some((key) => Object.hasOwn(synced, key))) return null;
+  if (state === null || !state.joined) return null;
+  const waits = keys.some((key) => state.unshared?.server.includes(key));
+  if (!waits && !keys.some((key) => Object.hasOwn(state.settings.server, key))) return null;
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <span
             tabIndex={0}
-            aria-label="Synced through kitshn"
-            className="inline-flex text-muted-foreground"
+            aria-label={waits ? gt`Not shared yet` : "Synced through kitshn"}
+            className={cn(
+              "inline-flex",
+              waits ? "text-warning-foreground" : "text-muted-foreground",
+            )}
           />
         }
       >
-        <RefreshCwIcon className="size-3" />
+        {waits ? <CloudOffIcon className="size-3" /> : <RefreshCwIcon className="size-3" />}
       </TooltipTrigger>
       <TooltipPopup side="top">
-        Synced through kitshn. A change for all environments updates the shared value.
+        {waits ? (
+          <T>Not shared with your other machines yet. T3 Code tries again by itself.</T>
+        ) : (
+          "Synced through kitshn. A change for all environments updates the shared value."
+        )}
+      </TooltipPopup>
+    </Tooltip>
+  );
+}
+
+/**
+ * Beside the environment choice of Settings: the settings saved for all environments that kitshn
+ * did not take yet. It stays until the server shared them, so no try needs its own notice.
+ */
+export function UnsharedSettingsNote() {
+  const context = useOptionalSettingsScope();
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const { state } = useMachineMapState(
+    context?.scope.kind === "environment" ? context.scope.environmentId : primaryEnvironmentId,
+  );
+  const gt = useGT();
+  const unshared = state?.joined === true ? state.unshared : undefined;
+  if (unshared === undefined) return null;
+  // oxlint-disable-next-line t3code/no-rpc-permission-bypass -- the client settings scope, not an RPC client.
+  const count = unshared.server.length + unshared.client.length;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span
+            tabIndex={0}
+            role="status"
+            className="inline-flex items-center gap-1 text-xs text-warning-foreground"
+          />
+        }
+      >
+        <CloudOffIcon aria-hidden className="size-3 shrink-0" />
+        {gt`${plural(
+          { count },
+          {
+            one: part`${{ count }} setting not shared yet`,
+            other: part`${{ count }} settings not shared yet`,
+          },
+        )}`}
+      </TooltipTrigger>
+      <TooltipPopup side="bottom">
+        {gt`Your other machines do not have these changes, because kitshn did not take them. T3 Code tries again by itself. A value that another machine shares first replaces yours.`}
       </TooltipPopup>
     </Tooltip>
   );

@@ -30,6 +30,13 @@ export const MachineMapClientState = Schema.Struct({
     /** Why kitshn refused the app card of this machine, or null. */
     cardError: Schema.NullOr(Schema.String),
   }),
+  /**
+   * The keys saved for all environments that kitshn did not take yet, after a try failed. This
+   * server tries again by itself. Absent when nothing waits.
+   */
+  unshared: Schema.optionalKey(
+    Schema.Struct({ server: Schema.Array(Schema.String), client: Schema.Array(Schema.String) }),
+  ),
 });
 export type MachineMapClientState = typeof MachineMapClientState.Type;
 
@@ -46,15 +53,23 @@ export type MachineMapReadableEnvironment = typeof MachineMapReadableEnvironment
 
 /**
  * MM-411 on kitshn: "All environments" settings become the shared part of `t3.settings`.
- * `server` names server settings keys; the server reads their saved values.
+ * `server` names server settings keys.
  */
 export const MachineMapShareSettingsInput = Schema.Struct({
   server: Schema.Array(Schema.String),
+  /**
+   * The values that the save for all environments stored. A later save can be for one environment
+   * only, so the server reads the saved value itself only for a key without one.
+   */
+  serverValues: Schema.optionalKey(SettingValues),
   client: SettingValues,
 });
 export type MachineMapShareSettingsInput = typeof MachineMapShareSettingsInput.Type;
 
-/** False when this server is not a kitshn provider: the change stays a bulk edit. */
+/**
+ * True when the server keeps the change until kitshn has it. False when this server is not a
+ * kitshn provider: the change stays a bulk edit.
+ */
 export const MachineMapShareSettingsResult = Schema.Struct({ shared: Schema.Boolean });
 export type MachineMapShareSettingsResult = typeof MachineMapShareSettingsResult.Type;
 

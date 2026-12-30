@@ -24,7 +24,7 @@ import { fixedKitshnGrants } from "./KitshnGrants.testkit.ts";
 import * as KitshnProvider from "./KitshnProvider.ts";
 import * as KitshnSettingsSync from "./KitshnSettingsSync.ts";
 
-const { effectiveSettings, sharedPartAfterShare } = KitshnSettingsSync;
+const { effectiveSettings, valuesToShare } = KitshnSettingsSync;
 
 describe("effectiveSettings", () => {
   it("applies the machine part over the shared part, and ignores what only the shared part holds", () => {
@@ -47,18 +47,30 @@ describe("effectiveSettings", () => {
   });
 });
 
-describe("sharedPartAfterShare", () => {
+describe("valuesToShare", () => {
   it("shares the saved values of the named keys, and never a machine-local setting", () => {
     expect(
-      sharedPartAfterShare(
-        { server: { kept: 1 }, client: {} },
+      valuesToShare(
         { theme: "dark", providerInstances: { secret: true } },
         {
           server: ["theme", "providerInstances", "notSaved"],
           client: { font: "mono", browserProfiles: [] },
         },
       ),
-    ).toEqual({ server: { kept: 1, theme: "dark" }, client: { font: "mono" } });
+    ).toEqual({ server: { theme: "dark" }, client: { font: "mono" } });
+  });
+
+  it("takes the values of the save over later ones, unless a value does not apply", () => {
+    expect(
+      valuesToShare(
+        { branchNamePrefix: "later", terminalThreads: true },
+        {
+          server: ["branchNamePrefix", "terminalThreads"],
+          serverValues: { branchNamePrefix: "shared", terminalThreads: "broken", notNamed: 1 },
+          client: {},
+        },
+      ).server,
+    ).toEqual({ branchNamePrefix: "shared", terminalThreads: true });
   });
 });
 
@@ -493,7 +505,7 @@ describe("run", () => {
       const oldNames = { ...SHARED, keybindings: rules("sidebar.nextGroup") };
       yield* machine.live([both({}, { ...oldNames, setMcpServerEager: { id: "a", eager: true } })]);
       const record = yield* fs.readFileString(machine.recordPath);
-      expect(record).not.toContain("setMcpServerEager");
+      expect(JSON.stringify(JSON.parse(record).server)).not.toContain("setMcpServerEager");
       expect(yield* machine.commands()).toEqual(["sidebar.nextTab"]);
       // As an older version recorded it.
       yield* fs.writeFileString(
@@ -522,13 +534,63 @@ describe("run", () => {
     }).pipe(Effect.provide(machineLayer())),
   );
 
+  it.effect(
+    "a record that cannot be read resets no local setting, and reads at a later tick",
+    () => {
+      const warnings: Array<string> = [];
+      const logger = Logger.make(({ logLevel, message }) => {
+        if (logLevel === "Warn") warnings.push(String(message));
+      });
+      return Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const machine = yield* makeMachine();
+        yield* machine.live([both({}, SHARED)]);
+        yield* machine.editBoth;
+        const away = `${machine.recordPath}.away`;
+        yield* fs.rename(machine.recordPath, away);
+        // A folder in its place refuses the read.
+        yield* fs.makeDirectory(machine.recordPath);
+        const next = both({}, { ...SHARED, terminalThreads: true });
+        const heal = fs
+          .remove(machine.recordPath, { recursive: true })
+          .pipe(Effect.andThen(fs.rename(away, machine.recordPath)));
+        const held: Array<ReadonlyArray<string>> = [];
+        const note = Effect.gen(function* () {
+          held.push([
+            ...(yield* machine.commands()),
+            (yield* machine.settings.getSettings).branchNamePrefix,
+          ]);
+        });
+        yield* machine.live([next, next, note, heal, next]);
+        expect(held).toEqual([LOCAL]);
+        expect(yield* machine.holds).toEqual(LOCAL);
+        expect((yield* machine.settings.getSettings).terminalThreads).toBe(true);
+        expect(warnings.filter((text) => text.includes("could not apply"))).toHaveLength(1);
+      }).pipe(Effect.provide(Layer.merge(machineLayer(), Logger.layer([logger]))));
+    },
+  );
+
+  it.effect("a damaged record resets no local setting, and later changes of kitshn apply", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const machine = yield* makeMachine();
+      yield* machine.live([FIRST]);
+      yield* machine.editBoth;
+      yield* fs.writeFileString(machine.recordPath, "{ broken");
+      yield* machine.live([FIRST]);
+      expect(yield* machine.holds).toEqual(LOCAL);
+      yield* machine.live([both({}, KITSHN)]);
+      expect(yield* machine.holds).toEqual(FROM_KITSHN);
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
   it.effect("a record that could not be written is written at the next tick", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const machine = yield* makeMachine();
-      // A folder in its place refuses the write.
-      yield* fs.makeDirectory(`${machine.recordPath}/blocked`, { recursive: true });
       yield* machine.live([
+        // A folder in its place refuses the write.
+        fs.makeDirectory(`${machine.recordPath}/blocked`, { recursive: true }),
         FIRST,
         machine.editBoth,
         fs.remove(machine.recordPath, { recursive: true }),

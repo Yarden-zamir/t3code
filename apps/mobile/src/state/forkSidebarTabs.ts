@@ -3,6 +3,7 @@
  * machine map syncs them, like on web (useSidebarTabs.ts). The app shows them while a connected
  * server has `mobileSidebarTabs` on.
  */
+import { savedSettingsToShare } from "@t3tools/client-runtime/fork/sharedClientSettings";
 import {
   createSidebarTab,
   pruneSidebarTabAssignments,
@@ -19,13 +20,18 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { SidebarTabs } from "@t3tools/contracts/sidebarTabs";
 import type { NavigationProp } from "@react-navigation/native";
 import * as Equal from "effect/Equal";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
+
+import { getMessages, msg } from "gt-react-native";
 
 import * as Dialog from "../components/ui/Dialog";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { uuidv4 } from "../lib/uuid";
 import { appAtomRegistry } from "./atom-registry";
 import { environmentServerConfigsAtom, serverEnvironment } from "./server";
+import { machineMapState } from "./forkMachineMap";
 import { readEnvironmentScope } from "./session";
 
 let previousTabs: SidebarTabs | null = null;
@@ -46,6 +52,17 @@ export const sidebarTabsAtom = Atom.make((get): SidebarTabs | null => {
   previousTabs = next;
   return next;
 }).pipe(Atom.withLabel("mobile:fork-sidebar-tabs"));
+
+/** A server saved the tabs for all machines, but kitshn did not take them yet. */
+export const sidebarTabsUnsharedAtom = Atom.make((get): boolean =>
+  [...get(environmentServerConfigsAtom)].some(([environmentId, config]) => {
+    if (!config.settings.mobileSidebarTabs) return false;
+    const state = Option.getOrNull(
+      AsyncResult.value(get(machineMapState({ environmentId, input: {} }))),
+    );
+    return state?.unshared?.server.includes("sidebarTabs") === true;
+  }),
+).pipe(Atom.withLabel("mobile:fork-sidebar-tabs-unshared"));
 
 /** The tab that the tab editor shows, or `default` for the first tab. */
 export const editedSidebarTabIdAtom = Atom.make<string | null>(null).pipe(
@@ -99,13 +116,21 @@ export function editSidebarTabs(change: (current: SidebarTabs) => SidebarTabs): 
   ).then((writes) => {
     if (pendingTabs === next) pendingTabs = null;
     const shared = writes.find((write) => write.result._tag === "Success");
-    if (shared !== undefined) {
+    if (shared !== undefined && shared.result._tag === "Success") {
+      const input = savedSettingsToShare(shared.result.value, ["sidebarTabs"]);
       void runAtomCommand(
         appAtomRegistry,
         shareMachineMapSettings,
-        { environmentId: shared.environmentId, input: { server: ["sidebarTabs"], client: {} } },
+        { environmentId: shared.environmentId, input },
         { reportFailure: false },
-      );
+      ).then(async (result) => {
+        if (result._tag === "Success") return;
+        const m = await getMessages();
+        Dialog.alert(
+          m(msg("Not shared with your other machines")),
+          m(msg("The setting is saved, but the server did not answer. Save it again to share it.")),
+        );
+      });
     }
     const failed = writes.find(
       (write) => write.result._tag === "Failure" && !isAtomCommandInterrupted(write.result),
