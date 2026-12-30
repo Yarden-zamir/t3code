@@ -4,7 +4,7 @@ Up next turns the sidebar into one list of the threads that want you, from all y
 
 The threads that want you are on top. A thread stays there until you decide: reply to it, settle it, snooze it or archive it. Reading it changes nothing. A pinned thread comes up only when it has news.
 
-Threads that need an answer come first, then the ones that woke up, failed or finished. The longest wait is at the top. Everything else is in the groups at the bottom.
+Pinned threads come first. After them come the threads that need an answer, then the ones that woke up, failed or finished. The longest wait is at the top. Everything else is in the groups at the bottom.
 
 A thread with a message that you started and did not send is in the list too, until you send or discard it. The key passes it without sending.
 
@@ -17,7 +17,7 @@ Press the key for **Send and go to the next thread** (`mod+Enter`, or the one yo
 - **Later** goes on too. The arrow next to it has your snooze times. An approval has no arrow, because it cannot be snoozed.
 - **At the end of the list** the key stays. Press it again to start a new thread.
 
-Click any thread to go on from there. Drag threads to put them in another order. The order lasts until you reload.
+Click any thread to go on from there. Drag threads to put them in another order. Pinned threads stay on top. The order lasts until you reload.
 
 ## Pick the next thread from a notification
 
@@ -39,6 +39,6 @@ Right-click a group, such as **Snoozed** or **Settled**. You can snooze, wake, s
 
 ## Rules
 
-To change which threads want you, choose **Rules of Up next** in the menu of a tab, or open the settings.
+To change which threads want you, choose **Rules of Up next** in the menu of a tab, or open the settings. Turn off **Pinned threads first** in the settings to sort pinned threads like all others.
 
 If you prefer that opening a thread takes it off the list, turn off **Threads wait until you decide** in the settings. Read and unread then work as before.

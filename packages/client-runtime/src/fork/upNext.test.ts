@@ -76,6 +76,7 @@ const list = (threads: UpNextThread[], more: Partial<UpNextInput> = {}) =>
     helpers: new Map(),
     drafts: new Set(),
     ignoresRead: false,
+    pinnedFirst: true,
     rules: { rows: null, leaveOut: [] },
     context: buildThreadRuleContext([], NOW),
     tabs: "first",
@@ -236,8 +237,8 @@ describe("buildUpNext", () => {
       done("news", 30, { pinnedAt: at(900) }),
       seen(done("settled", 20, { settledOverride: "settled" })),
     ];
-    expect(ids(list(threads))).toEqual(["ask", "news"]);
-    expect(ids(list(threads, { ignoresRead: true }))).toEqual(["ask", "read", "news", "stopped"]);
+    expect(ids(list(threads))).toEqual(["news", "ask"]);
+    expect(ids(list(threads, { ignoresRead: true }))).toEqual(["news", "ask", "read", "stopped"]);
   });
 
   it("keeps out what a rule or a row that is off leaves out, also when reading does not count", () => {
@@ -249,7 +250,12 @@ describe("buildUpNext", () => {
     ];
     expect(ids(list(threads, { ignoresRead: true, rules: { rows, leaveOut: [] } }))).toEqual(["b"]);
     expect(
-      ids(list(threads, { ignoresRead: true, rules: { rows: null, leaveOut: title("b") } })),
+      ids(
+        list(threads, {
+          ignoresRead: true,
+          rules: { rows: null, leaveOut: title("b") },
+        }),
+      ),
     ).toEqual(["a"]);
   });
 
@@ -282,6 +288,24 @@ describe("buildUpNext", () => {
       rules: [title, { field: "mood", operator: "is", values: ["x"] }],
     };
     expect(ids(list([thread], { rules: { rows: [future], leaveOut: [] } }))).toEqual([]);
+  });
+
+  it("puts pinned threads before all others of their tab, unless that is off", () => {
+    const pinnedAt = at(900);
+    const threads = [
+      approval("ask", 5),
+      done("long", 90),
+      done("pinned", 2, { pinnedAt }),
+      done("pinned-longer", 3, { pinnedAt }),
+      done("pinned-far", 50, { pinnedAt }),
+      seen(done("pinned-quiet", 4, { pinnedAt })),
+    ];
+    const inOpenTab = (thread: UpNextThread) => thread.id !== "pinned-far";
+    const order = ["pinned-longer", "pinned", "ask", "long", "pinned-far"];
+    expect(ids(list(threads, { inOpenTab }))).toEqual(order);
+    expect(ids(list(threads, { inOpenTab, tabs: "all" }))[0]).toBe("pinned-far");
+    const unpinned = list(threads, { pinnedFirst: false });
+    expect(ids(unpinned).slice(0, 2)).toEqual(["ask", "long"]);
   });
 
   it("accepts a notification outside the rules once, without reviving parked threads", () => {
@@ -454,6 +478,70 @@ describe("followRound", () => {
     expect(followRound(quiet, now(["x", "y"], "y"))).toMatchObject({
       order: ["x", "y", "a", "b", "c"],
       cursor: "y",
+    });
+  });
+
+  describe("pins", () => {
+    const pin = (
+      from: typeof start,
+      waiting: string[],
+      openKey: string | null,
+      pinned: string[],
+      more: Partial<Parameters<typeof followRound>[1]> = {},
+    ) => followRound(from, { ...now(waiting, openKey), pinned: new Set(pinned), ...more });
+
+    it("stand above the others while they wait, whatever happened before", () => {
+      const all = ["a", "b", "c"];
+      const inB = pin(start, all, "b", ["b"]);
+      expect(inB).toMatchObject({ order: ["b", "a", "c"], cursor: "b" });
+      // A second pin joins the first one, and a drag cannot take one below the others.
+      const both = pin(inB, all, "b", ["b", "c"]);
+      expect(both.order).toEqual(["b", "c", "a"]);
+      expect(pin(moveInRound(both, "b", "c"), all, "b", ["b", "c"]).order).toEqual(["c", "b", "a"]);
+      expect(pin(moveInRound(both, "b", "a"), all, "b", ["b", "c"]).order).toEqual(["c", "b", "a"]);
+      // A pin without news stays where it is, and an unpinned thread too.
+      expect(pin(start, ["a", "b"], "a", ["c"]).order).toEqual(all);
+    });
+
+    it("keep the place of the user when no thread is open", () => {
+      expect(pin(inB, ["a", "b", "c"], null, ["b"])).toMatchObject({
+        order: ["b", "a", "c"],
+        cursor: "a",
+      });
+      const inA = followRound(start, now(["a", "b", "c"], "a"));
+      expect(pin(inA, ["a", "b", "c"], null, ["a"])).toMatchObject({
+        order: ["a", "b", "c"],
+        cursor: "a",
+      });
+    });
+
+    it("keep the place of the user in their own tab", () => {
+      const waiting = ["a", "far", "b", "c"];
+      const groupOf = (key: string) => (key === "far" ? "far" : "");
+      const round = { order: waiting, cursor: "b", rules: "" };
+      const closed = pin(round, waiting, null, ["b"], { groupOf });
+      expect(closed).toMatchObject({ order: ["b", "far", "a", "c"], cursor: "a" });
+    });
+
+    it("come first in their own tab, and after a pick", () => {
+      const waiting = ["a", "far-ask", "far-done", "b"];
+      const round = { order: waiting, cursor: "a", rules: "" };
+      const groupOf = (key: string) => (key.startsWith("far") ? "far" : "");
+      const tabs = pin(round, waiting, "a", ["far-done"], { groupOf });
+      expect(tabs.order).toEqual(["a", "far-done", "far-ask", "b"]);
+      expect(pin(tabs, waiting, "a", ["far-done"]).order).toEqual([
+        "far-done",
+        "a",
+        "far-ask",
+        "b",
+      ]);
+      const picks = new Set(["b"]);
+      expect(pin(round, waiting, "a", ["far-done"], { picks }).order).toEqual([
+        "far-done",
+        "a",
+        "b",
+        "far-ask",
+      ]);
     });
   });
 

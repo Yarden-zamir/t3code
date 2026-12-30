@@ -61,6 +61,7 @@ const FORK_PAGE_ROWS: Record<
   sidebarTabSingleThreadOpens: "sidebar-tab-single-thread",
   upNextEnabled: "up-next",
   upNextIgnoresRead: "up-next-read",
+  upNextPinnedFirst: "up-next-pinned",
   upNextTabs: "up-next-tabs",
   upNextThreadKeys: "up-next-thread-keys",
   keyboardFocusLevels: "keyboard-focus-levels",

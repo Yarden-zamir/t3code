@@ -107,12 +107,14 @@ function useTabs() {
   const enabled = useClientSettings((settings) => settings.sidebarTabsEnabled);
   const { value: settings } = useSharedPrimarySetting("sidebarTabs");
   const storedTabId = useSidebarTabStore((store) => store.tabId);
+  const held = useSidebarTabStore((store) => store.held);
   if (!enabled) return null;
   const tabId = settings.tabs.some((tab) => tab.id === storedTabId)
     ? storedTabId
     : DEFAULT_SIDEBAR_TAB_ID;
   return {
     tabId,
+    heldKey: held?.phase === "held" && held.tabId === tabId ? held.threadKey : null,
     compiled: compileSidebarTabs(settings),
     names: new Map([
       [DEFAULT_SIDEBAR_TAB_ID, sidebarDefaultTabName(settings)],
@@ -129,6 +131,7 @@ function ActiveUpNextController() {
   const { value: rules } = useSharedPrimarySetting("upNextRules");
   const tabsMode = useClientSettings((settings) => settings.upNextTabs);
   const ignoresRead = useClientSettings((settings) => settings.upNextIgnoresRead);
+  const pinnedFirst = useClientSettings((settings) => settings.upNextPinnedFirst);
   const machines = useEnvironmentIdentities();
   const connected = new Set(useConnectedEnvironmentIds());
   const isOnline = (thread: EnvironmentThreadShell) => connected.has(thread.environmentId);
@@ -161,6 +164,7 @@ function ActiveUpNextController() {
       : resolveSidebarThreadTabId(thread, tabs.compiled, context);
   const inOpenTab = (thread: EnvironmentThreadShell) =>
     tabs === null ||
+    tabs.heldKey === upNextThreadKey(thread) ||
     sidebarTabShowsThread({
       tabId: tabs.tabId,
       thread,
@@ -175,6 +179,7 @@ function ActiveUpNextController() {
       drafts,
       queued,
       ignoresRead,
+      pinnedFirst,
       rules,
       context,
       tabs: tabsMode,
@@ -251,7 +256,16 @@ function ActiveUpNextController() {
         isOnline(thread)
       );
     },
-    rules: JSON.stringify([rules, ignoresRead]),
+    pinned: new Set(
+      pinnedFirst
+        ? shells.flatMap((thread) => (thread.pinnedAt == null ? [] : upNextThreadKey(thread)))
+        : [],
+    ),
+    groupOf: (key: string) => {
+      const thread = threads.get(key);
+      return !thread || tabsMode === "all" || inOpenTab(thread) ? "" : tabIdOf(thread);
+    },
+    rules: JSON.stringify([rules, ignoresRead, pinnedFirst]),
     tabNames: tabs?.names ?? NO_NAMES,
     workingCount: listed.filter(
       (thread) => isOnline(thread) && threadRuleRowStatus(thread) === "working",

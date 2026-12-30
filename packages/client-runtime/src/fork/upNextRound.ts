@@ -27,6 +27,10 @@ export function followRound(
     readonly rules: string;
     /** What the user put first, in that order. It always stands right below the cursor. */
     readonly picks?: ReadonlySet<string>;
+    /** Threads whose pin puts them before the others of their group while they wait. */
+    readonly pinned?: ReadonlySet<string>;
+    /** Threads of one group show together: the ones of the open tab, or of another one. */
+    readonly groupOf?: (key: string) => string;
   },
 ): UpNextRound {
   const { openKey, rules } = now;
@@ -45,7 +49,10 @@ export function followRound(
     if (isPlaced.has(key)) return;
     order.splice(index === 0 ? 0 : order.indexOf(waiting[index - 1]!) + 1, 0, key);
   });
+  const { pinned, groupOf = () => "" } = now;
+  const isFirst = (key: string) => pinned?.has(key) === true && isWaiting.has(key);
   const withPicks = (cursor: string | null): UpNextRound => {
+    order = pinsFirst(order, isFirst, groupOf);
     const at = cursor === null ? 0 : order.indexOf(cursor) + 1;
     return { order: [...order.slice(0, at), ...picks, ...order.slice(at)], cursor, rules };
   };
@@ -58,7 +65,32 @@ export function followRound(
   }
   // A thread that was settled leaves the cursor above its place, so the next one stays below it.
   const above = before.slice(0, before.indexOf(round.cursor ?? "") + 1);
-  return withPicks(above.findLast((key) => order.includes(key)) ?? null);
+  const cursor = above.findLast((key) => order.includes(key)) ?? null;
+  if (cursor === null || !isFirst(cursor)) return withPicks(cursor);
+  // A pin that takes the closed thread to the top must not take the place of the user along.
+  const passed = order
+    .slice(0, order.indexOf(cursor))
+    .findLast((key) => !isFirst(key) && groupOf(key) === groupOf(cursor));
+  return withPicks(passed ?? cursor);
+}
+
+/** Within each group, the pinned threads before the others. Both keep their own order. */
+function pinsFirst(
+  order: ReadonlyArray<string>,
+  isFirst: (key: string) => boolean,
+  groupOf: (key: string) => string,
+): string[] {
+  if (!order.some(isFirst)) return [...order];
+  const groups = new Map<string, { readonly first: string[]; readonly rest: string[] }>();
+  for (const key of order) {
+    const group = groups.get(groupOf(key)) ?? { first: [], rest: [] };
+    groups.set(groupOf(key), group);
+    (isFirst(key) ? group.first : group.rest).push(key);
+  }
+  const inTurn = new Map(
+    [...groups].map(([id, { first, rest }]) => [id, [...first, ...rest].values()]),
+  );
+  return order.map((key) => inTurn.get(groupOf(key))!.next().value!);
 }
 
 /**

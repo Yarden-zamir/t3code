@@ -169,6 +169,8 @@ export interface UpNextInput<T extends UpNextThread = UpNextThread> {
   readonly queued?: ReadonlySet<string>;
   /** Reading a thread does not end its wait. See `outlastsVisits`. */
   readonly ignoresRead: boolean;
+  /** Pinned threads come before all others of their tab. */
+  readonly pinnedFirst: boolean;
   readonly rules: UpNextRules;
   readonly context: ThreadRuleContext;
   readonly tabs: UpNextTabs;
@@ -239,9 +241,11 @@ export function buildUpNext<T extends UpNextThread>(
     };
     found.push({ index, entry });
   }
+  const isFirst = ({ thread }: UpNextEntry) => input.pinnedFirst && thread.pinnedAt != null;
   found.sort(
     (a, b) =>
       Number(a.entry.elsewhere) - Number(b.entry.elsewhere) ||
+      Number(isFirst(b.entry)) - Number(isFirst(a.entry)) ||
       a.index - b.index ||
       a.entry.since - b.entry.since ||
       (a.entry.key < b.entry.key ? -1 : a.entry.key > b.entry.key ? 1 : 0),

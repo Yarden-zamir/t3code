@@ -226,6 +226,7 @@ const SHARED_ONLY_SETTINGS: Readonly<Record<SettingScope, ReadonlyArray<string>>
     "sidebarTabsEnabled",
     "upNextEnabled",
     "upNextIgnoresRead",
+    "upNextPinnedFirst",
     "upNextTabs",
     "upNextThreadKeys",
     "sidebarThreadSortOrder",

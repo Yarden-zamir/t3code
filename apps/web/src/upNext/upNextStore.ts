@@ -62,6 +62,10 @@ export interface UpNextSnapshot {
   /** Whether the open tab shows the thread. Always true without tabs, or with all as one list. */
   readonly isInOpenTab: (key: string) => boolean;
   readonly canQueue: (key: string) => boolean;
+  /** All pinned threads, when a pin puts a thread first. */
+  readonly pinned: ReadonlySet<string>;
+  /** The tab whose page shows the thread. One value for all that the open tab shows. */
+  readonly groupOf: (key: string) => string;
   /** The rules as text: other rules make another order. */
   readonly rules: string;
   readonly tabNames: ReadonlyMap<string, string>;
@@ -177,9 +181,10 @@ export function moveInUpNext(key: string, over: string): void {
     moved.map((entry) => entry.key),
     key,
   );
-  const marked = moved.map((entry) => ({ ...entry, queued: queued.has(entry.key) }));
-  const entries = belowCursor(round, marked, snapshot.isInOpenTab);
-  setState({ round, queued, snapshot: { ...snapshot, entries } });
+  const entries = moved.map((entry) => ({ ...entry, queued: queued.has(entry.key) }));
+  setState({ round, queued });
+  // Picks and pins keep their places above what the user moved.
+  publishUpNext({ ...snapshot, entries });
 }
 
 function openUpNextEntry(key: string): void {

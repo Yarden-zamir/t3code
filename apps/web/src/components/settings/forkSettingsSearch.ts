@@ -165,6 +165,12 @@ export const ORGANIZATION_ITEMS = [
     searchTerms: [msg("up next queue read unread seen done disable settle inbox zero")],
   },
   {
+    id: "up-next-pinned",
+    title: msg("Pinned threads first"),
+    to: "/settings/general",
+    searchTerms: [msg("up next queue pin order top priority")],
+  },
+  {
     id: "up-next-tabs",
     title: msg("Tabs in Up next"),
     to: "/settings/general",
