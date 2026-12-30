@@ -53,7 +53,7 @@ import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as AgentPullRequestEnds from "./AgentPullRequestEnds.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
-import { endWatchOf, ownsWatchOf } from "../fork/subagentPullRequestWatch.ts";
+import * as PrWatch from "../fork/subagentPullRequestWatch.ts";
 import { logWakeFailure } from "../fork/wakeHeldErrors.ts";
 import { isTerminalRunStatus } from "./ThreadManagementService.ts";
 import {
@@ -62,7 +62,6 @@ import {
   PULL_REQUEST_WATCH_NO_CHECKS_MS,
   pullRequestWatchEndMessage,
   pullRequestWatchMessage,
-  pullRequestWakeMessagePrefix,
 } from "./pullRequestWatch.ts";
 import * as ServerSettings from "../serverSettings.ts";
 
@@ -328,7 +327,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
   pullRequests: PullRequestWatchSource["Service"],
 ) {
   const engine = yield* Orchestrator.OrchestratorV2;
-  const projections = yield* ProjectionStore.ProjectionStoreV2;
+  const projections = yield* PrWatch.watchProjections;
   const settings = yield* ServerSettings.ServerSettingsService;
   const random = yield* SecureRandom.SecureRandom;
   const bootedAt = yield* Clock.currentTimeMillis;
@@ -387,10 +386,6 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
   const passes = Semaphore.makeUnsafe(1);
   const lastReads = new Map<string, LastRead>();
   const { byThread: agentEnds } = yield* AgentPullRequestEnds.AgentPullRequestEnds;
-  const agentEndsOf = (target: WatchTarget) =>
-    endWatchOf(target.thread, agentEnds).filter((end) =>
-      AgentPullRequestEnds.endsPullRequest(end, target.link.number),
-    );
   const threadTails = new Map<
     string,
     {
@@ -431,14 +426,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
       ...(endedWatch === undefined ? {} : { endedWatch }),
       ...(wake === undefined
         ? {}
-        : {
-            wake: {
-              ...wake,
-              messageId: MessageId.make(
-                `${pullRequestWakeMessagePrefix(normalizeThreadPullRequestKey(identityOf(target.link)))}${uuid}`,
-              ),
-            },
-          }),
+        : { wake: { ...wake, messageId: PrWatch.wakeMessageId(target.link, uuid) } }),
     });
   });
 
@@ -659,7 +647,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
     detail: Pick<PullRequestDetail, "state" | "baseBranch" | "mergeCommitSha" | "mergedBy">,
   ) => {
     const reason = detail.state === "merged" ? "merged" : "closed";
-    const agentCommands = agentEndsOf(target);
+    const agentCommands = projections.endsOf(target, agentEnds, detail);
     // The agent needs no wake for a merge or close it made itself. Anything ending later, as a
     // `--auto` merge does, is news.
     const endedByAgent = agentCommands.some(({ succeeded }) => succeeded);
@@ -1135,8 +1123,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
 
   const pullRequestOf = (group: WatchGroup) => threadPullRequestKeyOf(group.targets[0]!.link);
 
-  // Fork: the fingerprint reads run in parallel, so they share one project listing per pass.
-  // The sweep already shares one listing across its pass and feeds.
+  // Fork: the parallel fingerprint reads share one project listing per pass, as the sweep does.
   const readOnChange = (pullRequest: string) =>
     pullRequests
       .withSharedProjectReads(pass({ pullRequest }))
@@ -1150,7 +1137,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
     projections.getThreadsWithPullRequests(undefined, { watchCandidatesOnly: true }).pipe(
       Effect.flatMap((threads) =>
         Effect.forEach(
-          threads.filter(ownsWatchOf(threadId)).flatMap((thread) =>
+          threads.filter(projections.ownedBy(threadId)).flatMap((thread) =>
             visibleThreadPullRequests(thread.pullRequests ?? [])
               .filter((link) => link.watch !== undefined)
               .map((link) => [thread.projectId, threadPullRequestKeyOf(link)] as const),
@@ -1212,7 +1199,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
             ? commandIndicatesFailure(item)
             : item.type === "dynamic_tool" &&
               compactDynamicToolOutput(item.output, item.toolName)?.isError === true);
-        commands.set(item.id, { named: closes, succeeded });
+        commands.set(item.id, { named: closes, succeeded, byTool: item.type === "dynamic_tool" });
         if (isOrchestrationV2WorkActive(item.status)) return Effect.void;
         finished.add(item.id);
         const done = Effect.sync(() => {
@@ -1263,6 +1250,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
     // clears a watch's checks answer, and its queued wakes wait for the read that sets it again.
     yield* forkParked(
       Stream.runForEach(engine.streamReactorEvents("lifecycle"), (event) => {
+        if (PrWatch.leadLeft(event)) return readThreadWatches(event.threadId);
         if (event.type !== "thread.pull-request-synced") return Effect.void;
         const unread = visibleThreadPullRequests(event.payload.pullRequests ?? []).flatMap((link) =>
           link.watch === undefined ||

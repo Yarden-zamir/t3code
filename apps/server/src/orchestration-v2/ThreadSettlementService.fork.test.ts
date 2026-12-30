@@ -143,6 +143,7 @@ it.effect("keeps a merged thread unsettled while its background command runs", (
         Layer.mock(ProjectionStore.ProjectionStoreV2)({
           getSettlementCandidates: () =>
             Queue.offer(candidateReads, undefined).pipe(Effect.as([waiting, idle])),
+          getThreadsWithPullRequests: () => Effect.succeed([]),
         }),
         Layer.mock(Orchestrator.OrchestratorV2)({
           streamReactorEvents: () => Stream.never as Stream.Stream<OrchestrationV2DomainEvent>,

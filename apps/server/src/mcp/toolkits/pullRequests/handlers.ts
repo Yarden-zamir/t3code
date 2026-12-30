@@ -46,6 +46,7 @@ import * as PullRequestSyncReactor from "../../../orchestration-v2/PullRequestSy
 import { PULL_REQUEST_ENDED_CLOSING } from "../../../orchestration-v2/pullRequestWatch.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
 import * as PullRequestWatchService from "../../../pullRequest/PullRequestWatchService.ts";
+import { makeEndSubagentWatches } from "../../../fork/endSubagentWatches.ts";
 import {
   namesPullRequest,
   resolveBranchTarget,
@@ -508,6 +509,7 @@ const make = Effect.gen(function* () {
   const watches = yield* PullRequestWatchService.PullRequestWatchService;
   const pullRequests = yield* PullRequestService.PullRequestService;
   const pullRequestSync = yield* PullRequestSyncReactor.PullRequestSyncReactor;
+  const endSubagentWatches = yield* makeEndSubagentWatches;
   const git = yield* GitManager.GitManager;
   const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
   const fileSystem = yield* FileSystem.FileSystem;
@@ -1835,6 +1837,7 @@ const make = Effect.gen(function* () {
             ...stack,
           })
           .pipe(Effect.mapError(forgeFailure));
+        yield* endSubagentWatches(thread.id, target, layers, summary?.state);
         // Save the choice even when the host queued the merge or its read-back fails.
         // A local error after acceptance must never invite another merge.
         const { settleThread } = input;

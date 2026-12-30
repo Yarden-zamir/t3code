@@ -8,6 +8,8 @@ import { parentEndsOf } from "../fork/subagentPullRequestWatch.ts";
 export interface AgentPullRequestEnd {
   readonly named: ReadonlySet<number> | "any";
   readonly succeeded: boolean;
+  /** Fork: `pull_request_merge` ran, which ends the watches of subagents itself. */
+  readonly byTool?: boolean;
 }
 
 /**

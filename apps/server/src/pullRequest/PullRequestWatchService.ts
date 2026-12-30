@@ -175,10 +175,9 @@ const make = Effect.gen(function* () {
     if (watching) {
       if (thread.delegatedFrom != null)
         return yield* new PullRequestWatchRefusedError({ watcherId: null });
-      const candidates = yield* projections
-        .getThreadsWithPullRequests(undefined, { watchCandidatesOnly: true })
-        .pipe(Effect.mapError((cause) => new PullRequestWatchFailedError({ cause })));
-      const watcher = familyWatcherOf(thread, target, before, candidates);
+      const watcher = yield* familyWatcherOf(projections, thread, target, before).pipe(
+        Effect.mapError((cause) => new PullRequestWatchFailedError({ cause })),
+      );
       if (watcher?.isSubagentOfCaller)
         return yield* new PullRequestWatchRefusedError({ watcherId: watcher.threadId });
       if (watcher) return yield* new PullRequestWatchFromSubagentError();
