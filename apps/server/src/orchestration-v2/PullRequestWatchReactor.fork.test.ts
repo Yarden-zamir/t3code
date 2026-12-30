@@ -124,7 +124,7 @@ const createSubagent = (parentThreadId: ThreadId, name: string) =>
     return id;
   });
 
-const watch = (threadId: ThreadId) =>
+const watch = (threadId: ThreadId, linkUrl = url) =>
   Effect.flatMap(Orchestrator.OrchestratorV2, (orchestrator) =>
     orchestrator.dispatch({
       type: "thread.pull-request.watch",
@@ -132,7 +132,7 @@ const watch = (threadId: ThreadId) =>
       threadId,
       ...key,
       watching: true,
-      link: { url, source: "agent" },
+      link: { url: linkUrl, source: "agent" },
     }),
   );
 
@@ -281,33 +281,35 @@ it.effect("a lead takes over at once from a watch that nobody hears any more", (
   }).pipe(Effect.provide(layerTest)),
 );
 
-it.effect(
-  "after a takeover only the newer watch stays, also when the settled lead comes back",
-  () =>
-    Effect.gen(function* () {
-      const orchestrator = yield* Orchestrator.OrchestratorV2;
-      const lead = yield* createLead;
-      const child = yield* createSubagent(lead, "child");
-      const nested = yield* createSubagent(child, "nested");
-      yield* watch(nested);
-      yield* TestClock.adjust("1 second");
-      yield* putAway("thread.settle", child);
-      yield* watch(lead);
-      yield* orchestrator.dispatch({
-        type: "thread.unsettle",
-        reason: "user",
-        commandId: CommandId.make("unsettle:child"),
-        threadId: child,
-      });
-      const host = { detail: {} };
-      const reactor = yield* boot(host);
-      yield* reactor.sweep;
-      assert.deepEqual(yield* stateOf(nested), { watching: false, wakes: 0 });
-      host.detail = failing;
-      yield* reactor.sweep;
-      assert.deepEqual(yield* stateOf(nested), { watching: false, wakes: 0 });
-      assert.deepEqual(yield* stateOf(lead), { watching: true, wakes: 1 });
-    }).pipe(Effect.provide(layerTest)),
+it.effect.each([
+  ["the same address", url],
+  ["the address from after a rename", "https://github.com/acme/renamed/pull/7"],
+] as const)("after a takeover with %s only the newer watch stays", ([, newUrl]) =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const lead = yield* createLead;
+    const child = yield* createSubagent(lead, "child");
+    const nested = yield* createSubagent(child, "nested");
+    yield* watch(nested);
+    yield* TestClock.adjust("1 second");
+    yield* putAway("thread.settle", child);
+    yield* watch(lead, newUrl);
+    // The settled lead comes back before the sweep.
+    yield* orchestrator.dispatch({
+      type: "thread.unsettle",
+      reason: "user",
+      commandId: CommandId.make("unsettle:child"),
+      threadId: child,
+    });
+    const host = { detail: {} };
+    const reactor = yield* boot(host);
+    yield* reactor.sweep;
+    assert.deepEqual(yield* stateOf(nested), { watching: false, wakes: 0 });
+    host.detail = failing;
+    yield* reactor.sweep;
+    assert.deepEqual(yield* stateOf(nested), { watching: false, wakes: 0 });
+    assert.deepEqual(yield* stateOf(lead), { watching: true, wakes: 1 });
+  }).pipe(Effect.provide(layerTest)),
 );
 
 it.effect("a watch that starts after a settle check stops the settling of its lead", () =>

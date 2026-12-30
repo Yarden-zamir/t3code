@@ -30,7 +30,6 @@ import { pullRequestWakeMessagePrefix } from "../orchestration-v2/pullRequestWat
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import {
   normalizeThreadPullRequestKey,
-  threadPullRequestKeyOf,
   threadPullRequestKeysEqual,
   threadPullRequestsOf,
 } from "../sourceControl/threadPullRequests.ts";
@@ -207,29 +206,31 @@ export const watchProjections = Effect.map(ProjectionStore.ProjectionStoreV2, (p
     ...args: Parameters<Projections["getThreadsWithPullRequests"]>
   ) {
     const once = readOnce(projections);
-    const newest = new Map<string, { readonly threadId: ThreadId; readonly startedAt: string }>();
+    const heard = new Map<ThreadId, Array<ProjectionStore.ProjectionThreadPullRequests>>();
     const threads = yield* Effect.forEach(
       yield* projections.getThreadsWithPullRequests(...args),
       (thread) =>
         Effect.gen(function* () {
           const outermost = (yield* leadsOf(once, thread)).at(-1)?.id ?? thread.id;
-          const keyOf = (link: ThreadPullRequestLink) =>
-            `${outermost} ${threadPullRequestKeyOf(namesOf(link).at(-1)!)}`;
           const unheard = yield* isUnheard(once, thread);
-          for (const link of unheard ? [] : threadPullRequestsOf(thread)) {
-            if (link.watch === undefined || link.source === "stack-dismissed") continue;
-            const { startedAt } = link.watch;
-            const other = newest.get(keyOf(link));
-            if (other === undefined || Date.parse(startedAt) > Date.parse(other.startedAt))
-              newest.set(keyOf(link), { threadId: thread.id, startedAt });
-          }
-          return { thread, keyOf };
+          if (!unheard) heard.set(outermost, [...(heard.get(outermost) ?? []), thread]);
+          return { thread, unheard, outermost };
         }),
     );
-    return threads.flatMap(({ thread, keyOf }) => {
+    return threads.flatMap(({ thread, unheard, outermost }) => {
       const links = threadPullRequestsOf(thread);
+      const isTakenOver = (link: ThreadPullRequestLink, startedAt: string) =>
+        (heard.get(outermost) ?? []).some(
+          (other) =>
+            other.id !== thread.id &&
+            watchesOf(other, namesOf(link)).some(
+              ({ watch }) =>
+                // Two that started at the same time still leave exactly one.
+                `${watch?.startedAt} ${other.id}` > `${startedAt} ${thread.id}`,
+            ),
+        );
       const ending = links.filter(
-        (link) => link.watch !== undefined && newest.get(keyOf(link))?.threadId !== thread.id,
+        (link) => link.watch !== undefined && (unheard || isTakenOver(link, link.watch.startedAt)),
       );
       if (ending.length === 0) return [thread];
       return [
