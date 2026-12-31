@@ -15,6 +15,7 @@ import { IssueEditScreen } from "../features/issues/IssueEditScreen.tsx";
 import { IssueFilterSearchScreen } from "../features/issues/IssueFilterSearchScreen.tsx";
 import { IssueAssigneesScreen, IssueLabelsScreen } from "../features/issues/IssuePickerScreens.tsx";
 import { IssueScreen } from "../features/issues/IssueScreen.tsx";
+import { ForkNewTerminalScreen } from "../features/newChat/ForkNewTerminal.tsx";
 import { NewChatBranchScreen } from "../features/newChat/NewChatBranchScreen.tsx";
 import { NewChatEnvironmentScreen } from "../features/newChat/NewChatEnvironmentScreen.tsx";
 import { NewChatProjectScreen } from "../features/newChat/NewChatProjectScreen.tsx";
@@ -36,7 +37,7 @@ import { PullRequestScreen } from "../features/pull-requests/PullRequestScreen.t
 import { ReviewCommentScreen } from "../features/review/ReviewCommentScreen.tsx";
 import { ThreadReviewScreen } from "../features/review/ThreadReviewScreen.tsx";
 import { TerminalOutputScreen } from "../features/terminal/TerminalOutputScreen.tsx";
-import { ThreadTerminalScreen } from "../features/terminal/ThreadTerminalScreen.tsx";
+import { ForkTerminalScreen } from "../features/terminal/ForkTerminalScreen.tsx";
 import { GitBranchesScreen } from "../features/thread/git/GitBranchesScreen.tsx";
 import { GitCommitScreen } from "../features/thread/git/GitCommitScreen.tsx";
 import { GitConfirmScreen } from "../features/thread/git/GitConfirmScreen.tsx";
@@ -50,7 +51,7 @@ import { NativeChildWorkSheet } from "../features/thread/NativeChildWorkSheet.ts
 import { ThreadGuestShareScreen } from "../features/thread/ThreadGuestShareScreen.tsx";
 import { ThreadHandoffSheet } from "../features/thread/ThreadHandoffSheet.tsx";
 import { ThreadPullRequestsScreen } from "../features/thread/ThreadPullRequestsScreen.tsx";
-import { ThreadScreen } from "../features/thread/ThreadScreen.tsx";
+import { ForkThreadScreen } from "../features/thread/ForkThreadScreen.tsx";
 import { ThreadWorkspaceSheet } from "../features/thread/ThreadWorkspaceSheet.tsx";
 import { WorkflowsScreen } from "../features/workflows/WorkflowsScreen.tsx";
 import { WorkflowRunScreen } from "../features/workflows/WorkflowRunScreen.tsx";
@@ -98,6 +99,11 @@ export function detailScreens(m: MessageResolver) {
         options={{ title: m(msg("Environment")) }}
       />
       <DetailStack.Screen
+        name="ForkNewTerminal"
+        component={ForkNewTerminalScreen}
+        options={{ title: m(msg("New terminal")) }}
+      />
+      <DetailStack.Screen
         name="Wrapped"
         component={WrappedScreen}
         getId={() => "wrapped"}
@@ -106,7 +112,7 @@ export function detailScreens(m: MessageResolver) {
       {addProjectScreens(m)}
       <DetailStack.Screen
         name="Thread"
-        component={ThreadScreen}
+        component={ForkThreadScreen}
         getId={({ params }) => `${params.environmentId}:${params.threadId}`}
         options={({ route }) => ({ title: route.params.title })}
       />
@@ -182,7 +188,7 @@ export function detailScreens(m: MessageResolver) {
       />
       <DetailStack.Screen
         name="ThreadTerminal"
-        component={ThreadTerminalScreen}
+        component={ForkTerminalScreen}
         options={{ title: m(msg("Terminal")) }}
       />
       <DetailStack.Screen

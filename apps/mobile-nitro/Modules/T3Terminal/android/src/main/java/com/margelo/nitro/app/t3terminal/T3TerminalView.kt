@@ -23,6 +23,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
@@ -106,6 +107,7 @@ class T3TerminalView(context: Context) : LinearLayout(context) {
   private var measuredRows = 0
   private var clearingInput = false
   private var imeBottomInsetPx = 0
+  private val forkRoom = ForkTerminalRoom(this, terminalCanvas)
 
   private var backgroundColorValue = Color.parseColor("#24292E")
   private var foregroundColorValue = Color.parseColor("#D1D5DA")
@@ -344,9 +346,11 @@ class T3TerminalView(context: Context) : LinearLayout(context) {
     } else {
       rawBottom
     }
-    if (bottom != imeBottomInsetPx) {
+    val edges = forkRoom.uncoveredEdges(insets)
+    post { forkRoom.report(onAccessoryAction) }
+    if (bottom != imeBottomInsetPx || edges != Insets.of(paddingLeft, paddingTop, paddingRight, 0)) {
       imeBottomInsetPx = bottom
-      setPadding(paddingLeft, paddingTop, paddingRight, imeBottomInsetPx)
+      setPadding(edges.left, edges.top, edges.right, imeBottomInsetPx)
       post { emitResize() }
     }
   }
@@ -371,6 +375,8 @@ class T3TerminalView(context: Context) : LinearLayout(context) {
   override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
     super.onSizeChanged(width, height, oldWidth, oldHeight)
     if (width != oldWidth || height != oldHeight) post { emitResize() }
+    // Fork: a rotation brings the insets before the new size, which they are measured against.
+    post { ViewCompat.requestApplyInsets(this) }
   }
 
   override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -600,6 +606,7 @@ class T3TerminalView(context: Context) : LinearLayout(context) {
   }
 
   private fun emitResize() {
+    forkRoom.report(onAccessoryAction)
     if (width <= 0 || height <= 0 || terminalCanvas.width <= 0 || terminalCanvas.height <= 0) return
     val nextCols = (terminalCanvas.usableWidth() / terminalCanvas.cellWidthPx)
       .toInt()

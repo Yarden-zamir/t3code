@@ -210,6 +210,7 @@ export function useNewChatContext(draft: NewChatDraft) {
     defaultBranch,
     canWorktree,
     workspaceMode,
+    wantsWorktree: (draft.workspaceMode ?? defaultWorkspaceMode) === "worktree",
     baseBranch,
     startFromOrigin,
     repositoryChoices: repositories.choices,

@@ -7,7 +7,9 @@ import type { ServerSettingsPage, SettingsRoutes } from "../routes.ts";
  * Where a link opens. apps/mobile's paths (Stack.tsx), mapped onto Nitro's tabs: threads and
  * workflow runs in Chats, pull requests and issues in PRs, settings pages in Settings.
  */
-export type AppLink =
+/** Fork: a link from another app (`fromOutside`) only navigates, so it starts no terminal. */
+export type AppLink = LinkTarget & { readonly fromOutside?: boolean };
+type LinkTarget =
   | { readonly kind: "chats" }
   | { readonly kind: "usage" }
   | { readonly kind: "wrapped" }

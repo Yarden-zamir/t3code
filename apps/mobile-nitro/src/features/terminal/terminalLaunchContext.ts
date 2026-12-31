@@ -1,6 +1,8 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useState } from "react";
 
+import { useLaunchFolder } from "./forkNavigateOnly.ts";
+
 interface TerminalLocationLike {
   readonly cwd: string;
   readonly worktreePath: string | null;
@@ -94,7 +96,8 @@ export function useInitialTerminalLaunchLocation(input: {
   readonly hasLoadedSessions: boolean;
   readonly location: Parameters<typeof resolveTerminalOpenLocation>[0] | null;
 }) {
-  let candidate: TerminalLocationLike | null = null;
+  const launchFolder = useLaunchFolder();
+  let candidate: ReturnType<typeof launchFolder> | null = null;
   if (input.location !== null && input.isAuthenticated && (input.canRead || input.canOperate)) {
     if (input.pendingLaunch !== null) {
       candidate = {
@@ -103,7 +106,7 @@ export function useInitialTerminalLaunchLocation(input: {
       };
     } else if (!input.canRead || input.hasLoadedSessions) {
       // Metadata must establish whether this target has a location before we retain a fallback.
-      candidate = resolveTerminalOpenLocation(input.location);
+      candidate = launchFolder(resolveTerminalOpenLocation(input.location));
     }
   }
   const [entry, setEntry] = useState(() => ({ key: input.targetKey, location: candidate }));

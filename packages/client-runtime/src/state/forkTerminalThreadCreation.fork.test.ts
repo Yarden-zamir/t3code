@@ -5,7 +5,9 @@ import {
 } from "@t3tools/contracts/forkTerminalThreads";
 import { describe, expect, it } from "vite-plus/test";
 
+import type { VcsRef } from "./vcs.ts";
 import {
+  existingTerminalWorktrees,
   resolveTerminalShell,
   terminalThreadCreateInput,
   terminalThreadWorkspace,
@@ -71,5 +73,28 @@ describe("terminalThreadWorkspace", () => {
         startFromOrigin: true,
       }),
     ).toEqual({ kind: "folder", worktreePath: "/worktrees/feature", branch: "feature" });
+  });
+});
+
+describe("existingTerminalWorktrees", () => {
+  const ref = (name: string, fields: Partial<VcsRef> = {}): VcsRef => ({
+    name,
+    current: false,
+    isDefault: false,
+    worktreePath: null,
+    ...fields,
+  });
+
+  it("lists each folder of a local branch once, without the project root", () => {
+    const refs = [
+      ref("main", { isDefault: true, current: true, worktreePath: "/private/repo" }),
+      ref("feature", { worktreePath: "/worktrees/feature" }),
+      ref("alias", { worktreePath: "/worktrees/feature" }),
+      ref("origin/feature", { isRemote: true, worktreePath: "/worktrees/remote" }),
+      ref("plain"),
+    ];
+    expect(existingTerminalWorktrees(refs, "/repo")).toEqual([
+      { worktreePath: "/worktrees/feature", branch: "feature" },
+    ]);
   });
 });

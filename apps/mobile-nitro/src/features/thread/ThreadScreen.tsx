@@ -183,6 +183,9 @@ import { useThreadGitMenu } from "./git/useThreadGitMenu.ts";
 import { useThreadTitleMenu } from "./useThreadTitleMenu.ts";
 import { LinkedThreadScreen } from "./LinkedThreadScreen.tsx";
 import { threadLinkStep } from "./messageLinks.ts";
+import { requestedMessageMissing } from "../../navigation/forkThreadLink.ts";
+import { ForkThreadScreen } from "./ForkThreadScreen.tsx";
+import { useThreadCaughtUp } from "./forkThreadLinks.tsx";
 import { ProviderSubagentBar } from "./ProviderSubagentBar.tsx";
 import { PendingApprovalCard } from "./RequestCards.tsx";
 import {
@@ -1108,7 +1111,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
                       );
                     }
                     return (
-                      <ThreadScreen
+                      <ForkThreadScreen
                         key={`${previewTarget.environmentId}:${previewTarget.threadId}`}
                         inspectorPreview={{
                           environmentId: previewTarget.environmentId,
@@ -1660,6 +1663,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     pendingThreadMessageJump(threadKey),
   );
   const [jumpAnchor, setJumpAnchor] = useState<JumpAnchor | null>(null);
+  const caughtUp = useThreadCaughtUp(threadRef);
   const revealedMessageId = jumpId ?? jumpAnchor?.sourceId ?? null;
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(new Set());
   const [expandedRows, setExpandedRows] = useState<ReadonlySet<string>>(new Set());
@@ -1973,7 +1977,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
         finishThreadMessageJump(threadKey);
       } else if (step._tag === "unfold") {
         foldExpansion.toggle(step.fold.runId, step.fold.deferredWorkItemIds);
-      } else if (step._tag === "load" && (projection === null || historyLoading)) {
+      } else if (step._tag === "load" && (projection === null || historyLoading || !caughtUp)) {
         // The rows that arrive run this again.
       } else if (
         step._tag === "load" &&
@@ -1985,7 +1989,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
           input: { threadId, throughEntryId: jumpId },
         });
       } else {
-        finishThreadMessageJump(threadKey);
+        requestedMessageMissing(threadKey);
       }
     } else if (jumpAnchor !== null && lastUserMessage?.key !== jumpAnchor.lastUserMessageKey) {
       // A sent message takes the view back from the jump.
@@ -2106,6 +2110,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     };
   }, [
     activeWorkStartedAt,
+    caughtUp,
     embedWidth,
     environmentId,
     expandedGroups,

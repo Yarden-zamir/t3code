@@ -1,5 +1,14 @@
 {
   "e5aebd2ab70f5a8c": "Åtkomstspärrens inloggningssida svarade i stället för maskinen. Kontrollera dess åtkomsttoken.",
+  "127301783eae8321": "Ny terminal",
+  "3cd959bcfe084cd5": "Meddelandet hittades inte",
+  "53cb6de5fbed59eb": "Det kan ha tagits bort eller så hör det inte till den här tråden.",
+  "8420061c2271c29f": [
+    "Den här appen är inte ansluten till datorn ",
+    ["machine"],
+    ". Lägg till den som en miljö för att öppna tråden."
+  ],
+  "22a15da06363ff3a": "Tråden visas när datorn är tillbaka.",
   "74ff1f3d3b850693": "Delad bild",
   "edbadcca4a0c9770": "Skärmbild",
   "de885e414b408c4a": "Text på skärmen",
@@ -63,8 +72,25 @@
   "743da2c020078364": "Appen kan ännu inte använda en kitshn-inbjudan på iPhone och iPad.",
   "c1d263153f2c04f0": "Parkopplingen misslyckades och den sparade tjänsttoken kunde inte tas bort.",
   "3015e702db8a4b61": "Visningen fungerar inte genom maskinens åtkomstspärr. Öppna den på maskinen eller i skrivbordsappen.",
+  "9fd9a9432ac5d331": "Ett program körs i terminalen och skulle avslutas av arkiveringen. Stoppa programmet först.",
+  "fca78995540d3669": "Ett program körs i terminalen. Det avslutas när du tar bort tråden.",
+  "892d439719d62c41": "Program körs i några av de här terminalerna. De avslutas när du tar bort trådarna.",
+  "0b80186ae5f107e2": "Program körs i terminaler i det här projektet. De avslutas när du tar bort det.",
   "e8bf5760d77ec0f4": "Tråden ändrades under tiden, så inget ångrades.",
   "1540ffbf659dfe1f": "Inga matchande trådar.",
+  "2532f5e1a40acfed": "Standard",
+  "abffcec7c5ed728b": ["Hittades inte: ", ["reason"]],
+  "cc5fbf67beca3837": "Skriver bara, inga resultat",
+  "8cadd3bfda4a70ff": "Skal",
+  "cf84d1f86ca8e70a": "Det gick inte att skapa worktree.",
+  "a8b9e351458cb7a8": "Det gick inte att skapa terminaltråden.",
+  "4acc85b059c03fbb": "Välj ett projekt för att starta en terminal.",
+  "11e479a580dfacaf": "Terminaltrådar är avstängda på den här datorn.",
+  "c31d50e6fbc4feec": "Läser in skal från den här datorn…",
+  "ce739aa1f0638a86": "Det går inte att skapa en ny worktree här. Välj en annan mapp.",
+  "be8ac91b994bc5a5": "Mapp",
+  "44ef16f15cee8fc2": "Projektmapp",
+  "f13bdf5a69d1823d": "Öppnar terminalen…",
   "a1522e0f9c5d5f6f": "Kontona ändrades inte",
   "da178586128ef414": [
     "Extra användning är på för ",
@@ -88,7 +114,14 @@
   "6fc9884db98c17aa": "Test skickat",
   "3c3f9ad3e9ebd711": [
     "Skickade en testavisering från ",
-    ["count", "plural", { "one": [["count"], " miljö"], "other": [["count"], " miljöer"] }],
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " miljö"],
+        "other": [["count"], " miljöer"]
+      }
+    ],
     "."
   ],
   "182b3c77dc557d2a": [
@@ -99,8 +132,19 @@
   "192bb51838a88629": "Ingen ansluten miljö. Anslut en miljö och försök igen.",
   "d8f6982757eed755": "Varje ansluten miljö aviserar den här telefonen när en tråd behöver dig, blir klar eller misslyckas.",
   "a37f38535c1cb889": "Skicka en testavisering",
+  "9874ba802924976e": "Terminaltrådar",
+  "ade5cae49c2a5bef": "En ny tråd erbjuder Terminal: en tråd vars skärm är ett levande skal.",
+  "3bf7282a002cdf23": "Trådadressering",
+  "4c9b7bcda090eb3c": "Webbadresser till trådar visas som trådlänkar i chatten, och varje meddelande har en knapp som kopierar en länk till det.",
   "957cb1814ba23d25": "Sidochattar i sidochattar",
   "0f6349be2793c152": "Starta en sidochatt inifrån en annan sidochatt, på valfritt djup. Var och en öppnas från sidochattraden i den chatt den kom från.",
+  "8b2635a79fc3e586": "Det gick inte att starta skalet",
+  "2d437fb911579366": "Kopiera trådlänk",
+  "3e90d7f526f1e998": "Terminaltrådar är avstängda på den här datorn. Du kan läsa utdata men inte skriva.",
+  "6a6938d7a9b03bc6": "Skalet startade inte. Terminalen visar varför.",
+  "0896c35d915e0bdd": "Skalet avslutades.",
+  "f38d1b22de04ae81": "Starta ett nytt skal",
+  "dd5281883ae7a7ff": "Kopiera meddelandelänk",
   "2a3d7130f490a515": "Klar",
   "b5d85352084c87bc": "Senare",
   "13ff692dbfe87d65": "Tryck igen för en ny tråd",

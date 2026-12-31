@@ -45,6 +45,15 @@ program and subcommand of the command (`git push`, `npm run dev`), or after the 
 - While the worktree is set up, Cancel stops it, and Work locally runs the shell in the
   project folder instead.
 
+In T3 Nitro (Android), start a new thread, then tap Terminal next to the workspace and branch
+controls. Choose the machine, the project, the shell and the folder: the project folder, an
+existing worktree, or a new worktree. No project counts: its shell runs in the scratch folder. Tap
+Open terminal. The thread starts at once and opens on the terminal. A new worktree shows its setup
+first, with Cancel, and a setup script that is not async must end first. Your prompt stays for the
+next new thread. The terminal menu changes the font size, opens more terminals of the thread and
+copies a link to the thread. Drag to scroll the history. When the shell exits, Start a new shell
+is under the output.
+
 The screen is the header of a normal thread above the terminal. `mod+j` opens the drawer
 for more terminals of the thread. The Move to a terminal thread button of the drawer, in a
 chat thread or a terminal thread, makes its terminal a new terminal thread. The shell goes on
@@ -118,7 +127,8 @@ Start a new shell first. The new shell starts below the output of the one that e
 output. While a program runs, Archive refuses: stop the program first. Delete ends the program, and its
 confirm says so. Removing the project ends the programs of its terminal threads, and its confirm
 says so too. Settling the thread keeps its shell open. A server restart ends the programs in the
-terminal, and the output stays.
+terminal, and the output stays. In T3 Nitro, a thread that you open from a link in another app then
+waits for Start a new shell, and shows the earlier output once that shell runs.
 
 ## Settings
 

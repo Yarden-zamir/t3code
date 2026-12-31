@@ -33,6 +33,8 @@ import { appAtomRegistry } from "../state/registry.ts";
 import { environmentProjects, environmentThreadShells } from "../state/threads.ts";
 import { setComposeTabHidden } from "../ui/uikit.ts";
 import { type AppLink, parseAppLink } from "./appLinks.ts";
+import { noteShownScreen } from "./forkAttempt.ts";
+import { openForkThreadLink } from "./forkThreadLink.ts";
 import { notificationLinkFromBody, threadDeepLinkOnScreen } from "./notificationLinks.ts";
 import { isPresentedRoute } from "./routePresentations.ts";
 import {
@@ -508,7 +510,8 @@ export function openAppLink(link: AppLink): void {
     case "thread-git-commit":
     case "thread-git-branches":
     case "thread-mcp-app": {
-      const thread = threadParams(link.environmentId, link.threadId);
+      const { fromOutside } = link;
+      const thread = { ...threadParams(link.environmentId, link.threadId), fromOutside };
       const ref = { environmentId: thread.environmentId, threadId: thread.threadId };
       if (link.kind === "thread" && link.promptSearch) {
         takeThreadPromptLink(ref, link.promptSearch);
@@ -527,7 +530,7 @@ export function openAppLink(link: AppLink): void {
           case "thread-terminal":
             return {
               name: "ThreadTerminal" as const,
-              params: link.terminalId ? { ...ref, terminalId: link.terminalId } : ref,
+              params: { ...ref, terminalId: link.terminalId, fromOutside },
             };
           case "thread-files":
             return { name: "ThreadFiles" as const, params: ref };
@@ -713,6 +716,7 @@ export function recordRootNavigationState(): void {
 
   // Record each tab's root detail route (route index 1) for expanded split sidebar highlighting.
   const tabs = tabsState();
+  noteShownScreen(tabs);
   if (tabs !== undefined) {
     const prevMap = appAtomRegistry.get(selectedSplitDetailsAtom);
     let changed = false;
@@ -747,8 +751,9 @@ export function installAppLinks(): void {
   installed = true;
   const platform = t3Platform();
   platform.setOpenURLListener((url) => {
+    if (openForkThreadLink(url)) return;
     const link = parseAppLink(url);
-    if (link !== null) openAppLink(link);
+    if (link !== null) openAppLink({ ...link, fromOutside: true });
   });
   platform.setNotificationResponseListener((body) => {
     const link = notificationLinkFromBody(body);

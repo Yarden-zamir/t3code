@@ -36,7 +36,6 @@ import {
   workspaceRelativeFilePath,
 } from "@t3tools/shared/path";
 import {
-  hostedThreadLink,
   parseThreadLinkHref,
   type ThreadLink,
   threadLinkCandidates,
@@ -132,6 +131,8 @@ import {
   useThreadInspectorPreviewOpener,
 } from "./threadInspectorContext.ts";
 import { hasThreadLinks, useThreadLinkChips } from "./threadLinkChips.ts";
+import { useForkThreadAddresses } from "./forkThreadLinks.tsx";
+import * as ForkLink from "../../navigation/forkThreadLink.ts";
 import { cachedImageDimensions, displaySize, rememberImageDimensions } from "./ViewedImages.tsx";
 
 type Navigation = StackNavigationProp<DetailRoutes>;
@@ -303,8 +304,9 @@ function linkedThreadRef(link: ThreadLink, messageEnvironmentId: EnvironmentId):
  * apps/mobile's useOpenThreadLink: the thread a link names opens in place where this app is
  * connected to its environment, else read-only through the linking thread's environment.
  */
-export function openThreadLink(navigation: Navigation, via: ScopedThreadRef, link: ThreadLink) {
+export function openThreadLink(navigation: Navigation, via: ScopedThreadRef, link: ForkLink.Link) {
   const ref = linkedThreadRef(link, via.environmentId);
+  ForkLink.requestLinkedMessage(ref, link.href);
   const state = navigation.getState();
   const step = threadLinkStep(state.routes, state.index, ref);
   if (step === "stay") return;
@@ -370,6 +372,7 @@ export function openThreadLink(navigation: Navigation, via: ScopedThreadRef, lin
       }
       // An environment that does not answer still opens the thread, which says it is offline.
       navigation.push("Thread", { ...target, title: found?.title ?? "", subtitle: "" });
+      ForkLink.openedUnlistedThread(target, link.href);
     });
   };
   if (resolveLinkedThreadOpen({ ...reach, linked: true }) === "direct") {
@@ -396,8 +399,7 @@ export function openThreadLink(navigation: Navigation, via: ScopedThreadRef, lin
     } else if (how === "direct") {
       openDirect();
     } else {
-      // apps/mobile's thread screen says this for an environment this app has not added.
-      void showAlert(m(msg("Environment not added")), m(msg("Add it to open this thread.")));
+      ForkLink.showUnknownMachine(ref.environmentId);
     }
   };
   if (!offersLinkedEnvironments(presentations.get(via.environmentId)?.serverConfig)) {
@@ -445,7 +447,7 @@ function openMessageLink(
   );
   switch (target.kind) {
     case "thread":
-      openThreadLink(navigation, threadRef, target.link);
+      openThreadLink(navigation, threadRef, { ...target.link, href });
       return;
     case "workflowRun":
       navigation.push("WorkflowRun", { ...target.run, title: m(msg("Workflow")) });
@@ -691,7 +693,8 @@ function runLinkMenuAction(
       return;
     case "copy-thread-link":
       if (target.kind === "thread") {
-        copyText(hostedThreadLink(linkedThreadRef(target.link, threadRef.environmentId)));
+        // Fork: the link as written; Android opens a hosted link in the browser, not in this app.
+        copyText(target === written ? url : trimmed);
       }
       return;
     case "copy-full-path":
@@ -946,7 +949,8 @@ function MessageMarkdownWithWorkspaceRoot(
  * a thread or may name a skill or model mounts the component that subscribes to their titles, so
  * every other row costs no subscription.
  */
-export const MessageMarkdown = memo(function MessageMarkdown(props: MessageMarkdownProps) {
+export const MessageMarkdown = memo(function MessageMarkdown(given: MessageMarkdownProps) {
+  const props = useForkThreadAddresses(given);
   if (hasThreadLinks(props.text) || hasMentionCandidates(props.text)) {
     return <LiveLinkMarkdown {...props} />;
   }

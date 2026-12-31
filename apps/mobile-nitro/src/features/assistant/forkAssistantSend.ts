@@ -19,6 +19,7 @@ import {
   openAppLink,
   openNewChatWithDraft,
 } from "../../navigation/rootNavigation.ts";
+import { openForkThread } from "../../navigation/forkThreadLink.ts";
 import { randomUUID, t3Platform } from "../../platform/native.ts";
 import { discardAttachmentFiles } from "../../state/attachmentCache.ts";
 import {
@@ -225,7 +226,7 @@ async function sendToThread(
   staged.release();
   return {
     failure: null,
-    openThread: () => openAppLink({ kind: "thread", environmentId, threadId }),
+    openThread: () => openForkThread({ environmentId, threadId }),
   };
 }
 
@@ -279,7 +280,8 @@ async function sendToNewThread(
   staged.release();
   return {
     failure: null,
-    // A thread that waits for its machine is only a row in the list.
+    // A thread that waits for its machine is only a row in the list. One that starts now may not
+    // exist on the server yet, and `openForkThread` would call it deleted.
     openThread: result.queued
       ? () => openAppLink({ kind: "chats" })
       : () => openAppLink({ kind: "thread", environmentId, threadId }),
@@ -309,7 +311,7 @@ export async function continueInApp(
     return failureText(error);
   }
   if (draft === null) {
-    openAppLink({ kind: "thread", environmentId, threadId: ref.threadId });
+    openForkThread(ref);
   } else {
     // A chat that is being sent now clears its draft first.
     const open = appAtomRegistry.get(newChatDraftAtom);
