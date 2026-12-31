@@ -13,7 +13,6 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { isTerminalThread } from "@t3tools/contracts/forkTerminalThreads";
 import type { VcsListRefsResult } from "@t3tools/contracts/git";
 import type { AssistantPanelState } from "app-t3assistant";
-import { T3UIKit } from "app-t3uikit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
@@ -25,12 +24,11 @@ import {
   openAppLink,
   openNewChatWithDraft,
 } from "../../navigation/rootNavigation.ts";
-import { randomUUID, t3Platform } from "../../platform/native.ts";
+import { randomUUID } from "../../platform/native.ts";
 import { discardAttachmentFiles } from "../../state/attachmentCache.ts";
 import {
   type DraftAttachment,
   pickerOptions,
-  removeDraftAttachment,
   restoreDraftAttachments,
   takeDraftAttachments,
   uploadAttachmentsForSend,
@@ -39,9 +37,11 @@ import {
   flushComposerDrafts,
   keepUnsentMessage,
   readComposerDraft,
+  restoreComposerDraft,
   saveComposerDrafts,
   setNewChatTarget,
 } from "../../state/composerDrafts.ts";
+import { environmentPresentations } from "../../state/environments.ts";
 import { makeCaptureId } from "../../state/forkCaptures.ts";
 import { type SendProblem, sendProblem } from "../../state/forkOnward.ts";
 import {
@@ -64,9 +64,10 @@ import {
 } from "../../state/threads.ts";
 import { vcsEnvironment } from "../../state/vcs.ts";
 import { alert } from "../../ui/uikit.ts";
-import { mergeSharedText } from "../sharing/incomingShareModel.ts";
 import { guardReturnedDraft, tellProblem } from "../upNext/forkUpNextSend.ts";
+import { globalVoiceSession } from "../voice/voiceSession.ts";
 import { assistantPanelAtom, t3Assistant } from "./forkAssistant.ts";
+import { type ComposerPort, placeAfterFailure, returnToComposer } from "./forkAssistantReturn.ts";
 
 export type AssistantTarget =
   | { readonly type: "project"; readonly project: EnvironmentProject }
@@ -153,9 +154,70 @@ const isOpen = ({ id }: AssistantPanelState) => {
 /** A thread that takes a chat message. The input of a terminal thread is its shell. */
 export const takesMessages = (thread: EnvironmentThreadShell) => !isTerminalThread(thread);
 
+const isThere = (target: AssistantTarget) => {
+  if (target.type === "thread") {
+    const { environmentId, id: threadId } = target.thread;
+    const ref = { environmentId, threadId };
+    const thread = appAtomRegistry.get(environmentThreadShells.threadShellAtom(ref));
+    return thread !== null && takesMessages(thread);
+  }
+  const { environmentId, id: projectId } = target.project;
+  const atom = environmentProjects.projectAtom({ environmentId, projectId });
+  return appAtomRegistry.get(atom) !== null;
+};
+
+const isMachineRemoved = (environmentId: EnvironmentId) =>
+  appAtomRegistry.get(environmentPresentations.presentationAtom(environmentId)) === null;
+
 interface Staged {
   readonly text: string;
   readonly files: ReadonlyArray<DraftAttachment>;
+  readonly composer: ComposerPort<DraftAttachment>;
+}
+
+/** Loaded with the message, so that nothing waits between the last check and the change. */
+async function loadComposer(): Promise<ComposerPort<DraftAttachment>> {
+  // After a cold start this reads the saved drafts, and would replace what is put there before.
+  const [{ queueComposerDraft }] = await Promise.all([
+    import("../thread/Composer.tsx"),
+    restoreUnsentNewChats(),
+  ]);
+  return {
+    cancelPendingSend: (key) => globalVoiceSession.cancelPendingSend(key),
+    restore: ({ environmentId }, key, text, files) =>
+      Atom.batch(() => {
+        restoreComposerDraft(key, text, []);
+        restoreDraftAttachments(key, environmentId, files);
+      }),
+    show: (ref, key) => queueComposerDraft(ref, readComposerDraft(key).text, "append"),
+  };
+}
+
+/** Writes an image to files at once, because the panel can close while the rest waits. */
+async function stageImage(kind: "screenshot" | "sharedImage"): Promise<DraftAttachment> {
+  const { maxImageEdge, maxImageBytes, imageMimeTypes } = pickerOptions(1);
+  const image = await t3Assistant()
+    .stageImage(kind, maxImageEdge, maxImageBytes, imageMimeTypes)
+    .catch(() => {
+      throw new Error(m(msg("The image could not be attached.")));
+    });
+  const name = kind === "screenshot" ? "screenshot" : "shared-image";
+  const ending = image.path.split(".").at(-1);
+  return { ...image, id: makeCaptureId(), kind: "image", name: `${name}.${ending}` };
+}
+
+async function stageScreenText(text: string): Promise<DraftAttachment> {
+  return {
+    id: makeCaptureId(),
+    kind: "file",
+    path: await t3Assistant().stageText(text),
+    name: "screen-text.txt",
+    mimeType: "text/plain;charset=utf-8",
+    sizeBytes: new TextEncoder().encode(text).byteLength,
+    width: 0,
+    height: 0,
+    thumbnailPath: "",
+  };
 }
 
 /**
@@ -176,54 +238,21 @@ async function stageMessage(
         text: panel.screenText,
       })
     : null;
-  const urls: string[] = [];
-  let files: ReadonlyArray<DraftAttachment> = [];
-  try {
-    // First, because the panel can close while the rest waits.
-    if (message.sharedImage) urls.push(await t3Assistant().saveImage("sharedImage"));
-    if (message.screenshot) urls.push(await t3Assistant().saveImage("screenshot"));
-    if (urls.length > 0) {
-      const options = pickerOptions(urls.length);
-      const images = await new T3UIKit().importAttachmentFiles(urls, options);
-      files = images.attachments.map((image) => ({ ...image, kind: "image", id: makeCaptureId() }));
-      const isWhole = images.attachments.every(
-        ({ kind, sizeBytes }) => kind === "image" && sizeBytes <= options.maxImageBytes,
-      );
-      if (!isWhole || files.length < urls.length) {
-        throw new Error(m(msg("The image could not be attached.")));
-      }
-    }
-    if (screenText !== null && takesFiles) {
-      const id = makeCaptureId();
-      const path = `composer-attachments/${id}-screen-text.txt`;
-      await t3Platform().writeCacheFile(path, screenText);
-      files = [
-        ...files,
-        {
-          id,
-          kind: "file",
-          path,
-          name: "screen-text.txt",
-          mimeType: "text/plain;charset=utf-8",
-          sizeBytes: new TextEncoder().encode(screenText).byteLength,
-          width: 0,
-          height: 0,
-          thumbnailPath: "",
-        },
-      ];
-    }
-  } catch (error) {
+  const [composer, ...written] = await Promise.allSettled([
+    loadComposer(),
+    ...(message.sharedImage ? [stageImage("sharedImage")] : []),
+    ...(message.screenshot ? [stageImage("screenshot")] : []),
+    ...(screenText !== null && takesFiles ? [stageScreenText(screenText)] : []),
+  ]);
+  const files = written.flatMap((file) => (file.status === "fulfilled" ? [file.value] : []));
+  const problem = [composer, ...written].find((each) => each.status === "rejected");
+  if (problem !== undefined || composer.status === "rejected") {
     discardAttachmentFiles(files);
-    throw error;
-  } finally {
-    for (const url of urls) {
-      void t3Platform()
-        .removeFileAtUri(url)
-        .catch(() => undefined);
-    }
+    throw problem?.reason;
   }
   return {
     files,
+    composer: composer.value,
     text: assistantMessageText({
       typed: message.typed,
       sharedText: message.sharedText ? panel.sharedText : null,
@@ -232,36 +261,17 @@ async function stageMessage(
   };
 }
 
-type PutText = (ref: ScopedThreadRef, text: string) => void;
+const putInComposer = (ref: ScopedThreadRef, { composer, ...message }: Staged) =>
+  returnToComposer(composer, ref, message, makeCaptureId);
 
-/** Loaded before the last check of the panel, so that nothing waits between that and the change. */
-async function loadPutText(): Promise<PutText> {
-  // After a cold start this reads the saved drafts, and would replace what is put there before.
-  const [{ queueComposerDraft }] = await Promise.all([
-    import("../thread/Composer.tsx"),
-    restoreUnsentNewChats(),
-  ]);
-  return queueComposerDraft;
-}
-
-/** Puts the message, unsent, into a composer. Its files get new marks, so none uploads by itself. */
-function putInComposer(ref: ScopedThreadRef, staged: Staged, putText: PutText) {
-  const key = scopedThreadKey(ref);
-  const before = readComposerDraft(key).text;
-  const files = staged.files.map((file) => ({ ...file, id: makeCaptureId() }));
-  putText(ref, mergeSharedText(before, staged.text));
-  restoreDraftAttachments(key, ref.environmentId, files);
-  return {
-    files,
-    undo: () => {
-      putText(ref, before);
-      for (const { id } of files) removeDraftAttachment(key, ref.environmentId, id);
-    },
-  };
-}
-
+const GONE = msg("This place is gone. Choose another one.");
 const NOT_SAVED = msg("The message could not be saved. Storage may be full.");
-const failed = (reason: string) => ({ type: "failed", reason }) as const;
+
+/** The panel keeps the text, or gets it back when it opens within the minute. */
+function failed(reason: string, staged?: Staged): AssistantOutcome {
+  if (staged !== undefined) discardAttachmentFiles(staged.files);
+  return { type: "failed", reason };
+}
 
 export async function sendAssistantMessage(
   target: AssistantTarget,
@@ -269,8 +279,8 @@ export async function sendAssistantMessage(
 ): Promise<AssistantOutcome> {
   try {
     return target.type === "thread"
-      ? await sendToThread(target.thread, message)
-      : await sendToNewThread(target.project, message);
+      ? await sendToThread(target, message)
+      : await sendToNewThread(target, message);
   } catch (error) {
     return failed(error instanceof Error ? error.message : String(error));
   }
@@ -281,22 +291,16 @@ export async function sendAssistantMessage(
  * server answers. Whatever does not arrive stays there, and nothing tries again by itself.
  */
 async function sendToThread(
-  { environmentId, id: threadId }: EnvironmentThreadShell,
+  target: AssistantTarget & { readonly type: "thread" },
   message: AssistantMessage,
 ): Promise<AssistantOutcome> {
+  const { environmentId, id: threadId, title } = target.thread;
   const ref = { environmentId, threadId };
   const key = scopedThreadKey(ref);
-  const [staged, putText] = await Promise.all([
-    stageMessage(environmentId, message),
-    loadPutText(),
-  ]);
+  const staged = await stageMessage(environmentId, message);
   const { text, files } = staged;
   // It can be deleted while the panel is open.
-  const thread = appAtomRegistry.get(environmentThreadShells.threadShellAtom(ref));
-  if (thread === null || !takesMessages(thread)) {
-    discardAttachmentFiles(files);
-    return failed(m(msg("This place is gone. Choose another one.")));
-  }
+  if (!isThere(target)) return failed(m(GONE), staged);
   let problem: SendProblem | null = "refused";
   if (readEnvironmentReady(environmentId)) {
     // The draft names the files, and lets go of them in the same turn, so no composer shows them.
@@ -309,8 +313,7 @@ async function sendToThread(
     };
     if (!(await saveComposerDrafts())) {
       release();
-      discardAttachmentFiles(files);
-      return failed(m(NOT_SAVED));
+      return failed(m(NOT_SAVED), staged);
     }
     problem = await deliver(ref, staged).catch(() => "unconfirmed" as const);
     release();
@@ -321,14 +324,15 @@ async function sendToThread(
       return { type: "sent", openThread: () => openForkThread(ref) };
     }
   }
-  const put = putInComposer(ref, staged, putText);
-  if (!(await saveComposerDrafts())) {
-    put.undo();
-    return failed(m(NOT_SAVED));
+  const state = { isMachineRemoved: isMachineRemoved(environmentId), isNewThread: false };
+  if (placeAfterFailure({ ...state, isPanelOpen: isOpen(message.panel) }) === "panel") {
+    return failed(m(GONE), staged);
   }
+  putInComposer(ref, staged);
+  // When the disk is full, the composer holds the message all the same, and the app says so.
+  await saveComposerDrafts();
   guardReturnedDraft(key);
-  if (!isOpen(message.panel))
-    whenNavigationReady(() => void tellProblem(ref, thread.title, problem));
+  if (!isOpen(message.panel)) whenNavigationReady(() => void tellProblem(ref, title, problem));
   return { type: "kept", problem, openThread: () => openForkThread(ref) };
 }
 
@@ -370,20 +374,13 @@ function newDraft(project: EnvironmentProject, baseBranch: string | null) {
 
 /** Starts it through the app's outbox, which also waits for a machine that is offline. */
 async function sendToNewThread(
-  { environmentId, id: projectId }: EnvironmentProject,
+  target: AssistantTarget & { readonly type: "project" },
   message: AssistantMessage,
 ): Promise<AssistantOutcome> {
-  const [staged, putText] = await Promise.all([
-    stageMessage(environmentId, message),
-    loadPutText(),
-  ]);
-  const project = appAtomRegistry.get(
-    environmentProjects.projectAtom({ environmentId, projectId }),
-  );
-  if (project === null) {
-    discardAttachmentFiles(staged.files);
-    return failed(m(msg("This place is gone. Choose another one.")));
-  }
+  const { project } = target;
+  const { environmentId } = project;
+  const staged = await stageMessage(environmentId, message);
+  if (!isThere(target)) return failed(m(GONE), staged);
   const scratch = isScratch(project);
   // Offline the branches stay unread, and the server picks the base, as in the app's own new chat.
   const online = readEnvironmentReady(environmentId);
@@ -402,7 +399,8 @@ async function sendToNewThread(
         isGitRepo: scratch ? false : (refs?.isRepo ?? null),
         tracksGitRepositories: (project.trackedFolders?.length ?? 0) > 0,
       });
-  if (result.failure === null) {
+  const { failure } = result;
+  if (failure === null) {
     return {
       type: "sent",
       // A thread that waits for its machine is only a row in the list. One that starts now may not
@@ -412,16 +410,16 @@ async function sendToNewThread(
         : () => openAppLink({ kind: "thread", environmentId, threadId }),
     };
   }
-  if (isOpen(message.panel)) {
-    discardAttachmentFiles(staged.files);
-    return failed(result.failure);
-  }
+  const place = placeAfterFailure({
+    isMachineRemoved: result.discardDraft === true || isMachineRemoved(environmentId),
+    isNewThread: true,
+    isPanelOpen: isOpen(message.panel),
+  });
+  if (place === "panel") return failed(failure, staged);
   // Nobody can try again in a closed panel, so it waits with the app's own unsent chats.
-  const put = putInComposer(draft, staged, putText);
-  setNewChatTarget(draft, { attachments: put.files });
-  void saveComposerDrafts();
-  const reason = result.failure;
-  whenNavigationReady(() => alert(m(msg("Message not sent")), reason));
+  setNewChatTarget(draft, { attachments: putInComposer(draft, staged) });
+  await saveComposerDrafts();
+  whenNavigationReady(() => alert(m(msg("Message not sent")), failure));
   return { type: "kept", problem: "refused", openThread: () => openAppLink({ kind: "chats" }) };
 }
 
@@ -439,23 +437,24 @@ export async function continueInApp(
       ? { environmentId: target.thread.environmentId, threadId: target.thread.id }
       : { environmentId: target.project.environmentId, threadId: draft!.threadId };
   let staged: Staged;
-  let putText: PutText;
   try {
-    [staged, putText] = await Promise.all([
-      stageMessage(ref.environmentId, message),
-      loadPutText(),
-    ]);
+    staged = await stageMessage(ref.environmentId, message);
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
   // A chat that is being sent now clears its draft first.
   const sending = appAtomRegistry.get(newChatDraftAtom);
   if (draft !== null && sending !== null) await newChatSent(sending.threadId);
-  if (!isOpen(message.panel) || !t3Assistant().openMainWindow()) {
+  const problem = !isThere(target)
+    ? m(GONE)
+    : !isOpen(message.panel) || !t3Assistant().openMainWindow()
+      ? m(msg("The panel closed before the app could open."))
+      : null;
+  if (problem !== null) {
     discardAttachmentFiles(staged.files);
-    return m(msg("The panel closed before the app could open."));
+    return problem;
   }
-  putInComposer(ref, staged, putText);
+  putInComposer(ref, staged);
   void saveComposerDrafts();
   if (draft === null) openForkThread(ref);
   else {

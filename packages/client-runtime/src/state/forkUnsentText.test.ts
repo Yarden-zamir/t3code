@@ -51,3 +51,33 @@ it("belongs to one send", () => {
   unsent.putBack(failed);
   expect(unsent.read()).toBe("newer");
 });
+
+it("counts the minute from the closing, also when the send fails later", () => {
+  const unsent = createUnsentText();
+  const sendAndClose = () => {
+    unsent.open(false);
+    unsent.write("send me");
+    const claimed = unsent.claim();
+    unsent.close();
+    return claimed;
+  };
+  const failed = sendAndClose();
+  vi.advanceTimersByTime(9_000);
+  unsent.putBack(failed);
+  vi.advanceTimersByTime(50_000);
+  unsent.open(false);
+  expect(unsent.read()).toBe("send me");
+
+  const late = sendAndClose();
+  vi.advanceTimersByTime(9_000);
+  unsent.putBack(late);
+  vi.advanceTimersByTime(51_000);
+  unsent.open(false);
+  expect(unsent.read()).toBe("");
+
+  const tooLate = sendAndClose();
+  vi.advanceTimersByTime(60_000);
+  unsent.putBack(tooLate);
+  unsent.open(false);
+  expect(unsent.read()).toBe("");
+});

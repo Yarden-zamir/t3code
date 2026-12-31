@@ -23,3 +23,8 @@ android {
     }
   }
 }
+
+// `./gradlew :app:testReleaseUnitTest` runs src/test, the fork's checks of its own native code.
+dependencies {
+  testImplementation "junit:junit:4.13.2"
+}

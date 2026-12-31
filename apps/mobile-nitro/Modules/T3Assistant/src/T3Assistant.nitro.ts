@@ -20,6 +20,16 @@ export interface AssistantPanelState {
   readonly sharedImageFailed: boolean;
 }
 
+/** Paths are relative, as T3Platform takes them. */
+export interface StagedImage {
+  readonly path: string;
+  readonly mimeType: string;
+  readonly sizeBytes: number;
+  readonly width: number;
+  readonly height: number;
+  readonly thumbnailPath: string;
+}
+
 /** Fork: the Android assistant button and its see-through panel over the app in front. */
 @Android({ language: "kotlin", implementation: { className: "HybridT3Assistant" } })
 export declare class T3Assistant extends HybridObject {
@@ -48,8 +58,22 @@ export declare class T3Assistant extends HybridObject {
   /** Set while the owner speaks, because the panel closes with the screen. */
   keepScreenOn(on: boolean): void;
 
-  /** Writes the `screenshot` or `sharedImage` to a file, for `T3Platform.removeFileAtUri` to delete. */
-  saveImage(kind: string): Promise<string>;
+  /**
+   * Writes the `screenshot` or `sharedImage`, fitted to the limits, and its thumbnail to files of
+   * the composer. It takes the image at once, so the panel can close meanwhile.
+   */
+  stageImage(
+    kind: string,
+    maxEdge: number,
+    maxBytes: number,
+    types: string[],
+  ): Promise<StagedImage>;
+
+  /** Writes the text of the screen to a file of the composer, and answers its path. */
+  stageText(text: string): Promise<string>;
+
+  /** Deletes the files of a killed app that no saved draft and no waiting message names. */
+  removeLeftFiles(): Promise<void>;
 
   /** Whether this Android can open the panel: 10 or later. */
   isSupported(): boolean;

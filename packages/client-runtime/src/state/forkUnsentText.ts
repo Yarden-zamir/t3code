@@ -8,9 +8,8 @@ const LIFETIME_MS = 60_000;
  */
 export function createUnsentText() {
   let current = "";
-  /** Grows with each opening, so a late answer cannot touch the text of another one. */
-  let opening = 0;
-  let isOpen = false;
+  /** The last panel. A claim keeps its own, so a late answer cannot touch the text of another one. */
+  let panel: { closedAt: number | null } = { closedAt: 0 };
   let kept: { readonly text: string; readonly until: number } | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -18,45 +17,46 @@ export function createUnsentText() {
     clearTimeout(timer);
     kept = null;
   };
-  const keep = (text: string) => {
-    if (text.trim() === "") return;
+  /** The minute counts from the closing of its panel, however late the text comes. */
+  const keep = (text: string, closedAt: number) => {
+    const until = closedAt + LIFETIME_MS;
+    if (text.trim() === "" || Date.now() >= until) return;
     drop();
-    kept = { text, until: Date.now() + LIFETIME_MS };
-    timer = setTimeout(drop, LIFETIME_MS);
+    kept = { text, until };
+    timer = setTimeout(drop, until - Date.now());
+  };
+  const close = () => {
+    panel.closedAt ??= Date.now();
+    keep(current, panel.closedAt);
+    current = "";
   };
 
   return {
     open: (isShare: boolean) => {
-      keep(current);
-      current = "";
+      close();
       if (!isShare && kept !== null) {
         // The timer waits while Android holds the app.
         if (Date.now() < kept.until) current = kept.text;
         drop();
       }
-      isOpen = true;
-      opening += 1;
+      panel = { closedAt: null };
     },
-    close: () => {
-      isOpen = false;
-      keep(current);
-      current = "";
-    },
+    close,
     read: () => current,
     write: (text: string) => {
-      if (isOpen) current = text;
+      if (panel.closedAt === null) current = text;
     },
     /** Takes the text for one send, so nothing else can send it again. */
     claim: () => {
-      const claimed = { text: current, opening };
+      const claimed = { text: current, panel };
       current = "";
       return claimed;
     },
     /** The send failed. Text that was written since stays. */
-    putBack: (claimed: { readonly text: string; readonly opening: number }) => {
-      if (isOpen && claimed.opening === opening) {
+    putBack: (claimed: { readonly text: string; readonly panel: { closedAt: number | null } }) => {
+      if (claimed.panel.closedAt === null) {
         if (current === "") current = claimed.text;
-      } else if (current === "" && kept === null) keep(claimed.text);
+      } else if (current === "" && kept === null) keep(claimed.text, claimed.panel.closedAt);
     },
   };
 }

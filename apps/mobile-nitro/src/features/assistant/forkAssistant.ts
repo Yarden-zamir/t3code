@@ -86,7 +86,11 @@ export function installForkAssistant(): void {
     // A panel that already shows this view ignores the call.
     void controller.then((view) => native.showPanel(view));
   });
-  void whenLaunchSettled().then(watchNewThreads);
+  void whenLaunchSettled().then(() => {
+    // A file too many can wait for the next start.
+    void native.removeLeftFiles().catch(() => undefined);
+    return watchNewThreads();
+  });
 }
 
 let isWatching = false;

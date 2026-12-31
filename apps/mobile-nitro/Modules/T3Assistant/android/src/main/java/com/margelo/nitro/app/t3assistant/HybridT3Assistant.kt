@@ -144,15 +144,38 @@ class HybridT3Assistant : HybridT3AssistantSpec(), AutoCloseable {
     else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
   }
 
-  override fun saveImage(kind: String): Promise<String> {
+  override fun stageImage(
+    kind: String,
+    maxEdge: Double,
+    maxBytes: Double,
+    types: Array<String>,
+  ): Promise<StagedImage> {
     // Taken now, because the panel can close while the image is written.
-    val screenshot = AssistantContent.screenshot
-    val shared = AssistantContent.sharedImage
-    val target = context
+    val image =
+      CaptureImage(
+        bitmap = AssistantContent.screenshot.takeIf { kind == "screenshot" },
+        bytes = AssistantContent.sharedImage.takeIf { kind != "screenshot" },
+        type = AssistantContent.sharedImageType,
+      )
+    val files = captureFiles()
     return Promise.async {
-      withContext(Dispatchers.IO) { AssistantContent.saveImage(target, kind, screenshot, shared) }
+      withContext(Dispatchers.IO) { image.write(files, maxEdge.toInt(), maxBytes.toInt(), types) }
     }
   }
+
+  override fun stageText(text: String): Promise<String> {
+    val files = captureFiles()
+    return Promise.async {
+      withContext(Dispatchers.IO) { files.path(files.create("-screen-text.txt").apply { writeText(text) }) }
+    }
+  }
+
+  override fun removeLeftFiles(): Promise<Unit> {
+    val files = captureFiles()
+    return Promise.async { withContext(Dispatchers.IO) { files.removeLeft() } }
+  }
+
+  private fun captureFiles() = CaptureFiles(context.cacheDir, context.filesDir)
 
   override fun isSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
 

@@ -62,20 +62,19 @@ class AssistantSession(context: Context) : VoiceInteractionSession(context) {
 
   override fun onHandleAssist(state: AssistState) {
     if (context.isPhoneLocked() || current?.get() !== this) return
-    // Without a structure nobody can tell what the window shows, so the screen stays unchecked.
-    val structure = state.assistStructure ?: return
-    val packageName = structure.activityComponent?.packageName.orEmpty()
-    val isPrivate = isPrivate(structure)
-    val takesText = !isPrivate && AssistantSettings.captures(context, "screenText")
-    AssistantContent.addWindow(
-      AssistantWindow(
-        isFocused = state.isFocused,
-        isPrivate = isPrivate,
-        appName = appName(packageName),
-        appPackage = packageName,
-        text = if (takesText) screenText(structure) else "",
-      ),
-      windowCount = state.count,
+    val structure = state.assistStructure
+    val packageName = runCatching { structure?.activityComponent?.packageName }.getOrNull().orEmpty()
+    AssistantContent.addPage(
+      index = state.index,
+      count = state.count,
+      isFocused = state.isFocused,
+      packageName = packageName,
+      name = appName(packageName),
+      roots = { structure?.let(::rootsOf) },
+      text = {
+        if (structure != null && AssistantSettings.captures(context, "screenText")) screenText(structure)
+        else ""
+      },
     )
   }
 
@@ -91,28 +90,19 @@ class AssistantSession(context: Context) : VoiceInteractionSession(context) {
       }
       .getOrDefault("")
 
+  private fun rootsOf(structure: AssistStructure) =
+    List(structure.windowNodeCount) { structure.getWindowNodeAt(it)?.rootViewNode?.let(::Node) }
+
   private fun screenText(structure: AssistStructure): String {
     val lines = LinkedHashSet<String>()
-    visit(structure) { node ->
+    fun read(node: AssistStructure.ViewNode) {
+      if (node.visibility != View.VISIBLE) return
       node.text?.toString()?.trim()?.takeIf(String::isNotEmpty)?.let(lines::add)
       node.contentDescription?.toString()?.trim()?.takeIf(String::isNotEmpty)?.let(lines::add)
-      false
+      for (index in 0 until node.childCount) read(node.getChildAt(index))
     }
+    for (index in 0 until structure.windowNodeCount) read(structure.getWindowNodeAt(index).rootViewNode)
     return lines.joinToString("\n")
-  }
-
-  /** A window with a password field on it, or one that Android marks because it forbids screenshots. */
-  private fun isPrivate(structure: AssistStructure) =
-    visit(structure) { it.isAssistBlocked || isPassword(it) }
-
-  /** Goes through the visible views until [found] says yes. */
-  private fun visit(structure: AssistStructure, found: (AssistStructure.ViewNode) -> Boolean): Boolean {
-    fun search(node: AssistStructure.ViewNode): Boolean {
-      if (node.isAssistBlocked) return found(node)
-      if (node.visibility != View.VISIBLE) return false
-      return found(node) || (0 until node.childCount).any { search(node.getChildAt(it)) }
-    }
-    return (0 until structure.windowNodeCount).any { search(structure.getWindowNodeAt(it).rootViewNode) }
   }
 
   private fun isPassword(node: AssistStructure.ViewNode): Boolean {
@@ -132,6 +122,28 @@ class AssistantSession(context: Context) : VoiceInteractionSession(context) {
     // Compose and web pages report a password only as its dots.
     val text = node.text?.trim()
     return !text.isNullOrEmpty() && text.all { it in "•●∙" }
+  }
+
+  private inner class Node(private val node: AssistStructure.ViewNode) : ScreenNode {
+    override val isBlocked
+      get() = node.isAssistBlocked
+
+    override val isVisible
+      get() = node.visibility == View.VISIBLE
+
+    override val isPassword
+      get() = isPassword(node)
+
+    override val hasText
+      get() = !node.text.isNullOrBlank()
+
+    override val isWebPage
+      get() = node.className.orEmpty().let { "WebView" in it || "chromium" in it }
+
+    override val childCount
+      get() = node.childCount
+
+    override fun child(index: Int) = node.getChildAt(index)?.let(::Node)
   }
 
   companion object {

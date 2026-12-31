@@ -8,23 +8,12 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.io.InputStream
-import java.util.UUID
 import kotlin.concurrent.thread
-
-/** What Android told about one window on the screen. */
-internal class AssistantWindow(
-  val isFocused: Boolean,
-  val isPrivate: Boolean,
-  val appName: String,
-  val appPackage: String,
-  val text: String,
-)
 
 /**
  * What the panel offers to send. It stays in memory and is dropped when the panel closes. An image
- * reaches a file only in [saveImage], when the owner sends it. Never log any of it.
+ * reaches a file only in [CaptureImage], when the owner sends it. Never log any of it.
  */
 internal object AssistantContent {
   private val main = Handler(Looper.getMainLooper())
@@ -50,12 +39,10 @@ internal object AssistantContent {
     private set
   var sharedImage: ByteArray? = null
     private set
-  private var sharedImageExtension = ""
-  // Nothing of the screen is offered before each window on it was checked: one with a password field,
-  // or one that forbids screenshots, hides all of it. Android sends the parts in any order.
-  private var windowsChecked = 0
-  private var isChecked = false
-  private var isPrivate = false
+  var sharedImageType = ""
+    private set
+  // Android sends the pages and the screenshot in any order. Both wait here for the check.
+  private var check = ScreenCheck()
   private var uncheckedText = ""
   private var uncheckedScreenshot: Bitmap? = null
 
@@ -80,23 +67,30 @@ internal object AssistantContent {
     sharedImageFailed = false
     screenshot = null
     sharedImage = null
-    windowsChecked = 0
-    isChecked = false
-    isPrivate = false
+    check = ScreenCheck()
     uncheckedText = ""
     uncheckedScreenshot = null
   }
 
-  fun addWindow(window: AssistantWindow, windowCount: Int) {
+  /** One page of the screen. [text] is read only when the page is clean. */
+  fun addPage(
+    index: Int,
+    count: Int,
+    isFocused: Boolean,
+    packageName: String,
+    name: String,
+    roots: () -> List<ScreenNode?>?,
+    text: () -> String,
+  ) {
     if (!isPending || isShare) return
-    if (window.isPrivate) isPrivate = true
-    if (window.isFocused || appPackage.isEmpty()) {
-      appName = window.appName
-      appPackage = window.appPackage
+    if (isFocused || appPackage.isEmpty()) {
+      appName = name
+      appPackage = packageName
     }
-    uncheckedText = listOf(uncheckedText, window.text).filter(String::isNotBlank).joinToString("\n\n")
-    windowsChecked += 1
-    if (windowsChecked >= windowCount) isChecked = true
+    if (check.add(index, count, roots)) {
+      val pageText = runCatching(text).getOrDefault("")
+      uncheckedText = listOf(uncheckedText, pageText).filter(String::isNotBlank).joinToString("\n\n")
+    }
     offerScreen()
   }
 
@@ -107,14 +101,13 @@ internal object AssistantContent {
   }
 
   private fun offerScreen() {
-    if (isPrivate) {
+    if (check.isRejected) {
       uncheckedText = ""
       uncheckedScreenshot = null
-      return
     }
-    if (!isChecked) return
-    screenText = uncheckedText.take(MAX_TEXT)
-    screenshot = uncheckedScreenshot
+    // Also takes back what was offered before a page too many came.
+    screenText = if (check.isClean) uncheckedText.take(MAX_TEXT) else ""
+    screenshot = if (check.isClean) uncheckedScreenshot else null
     AssistantPanel.publish()
   }
 
@@ -157,7 +150,7 @@ internal object AssistantContent {
       main.post {
         if (id != share || !isPending) return@post
         sharedImage = bytes
-        sharedImageExtension = type.substringAfter('/').filter(Char::isLetterOrDigit).take(8)
+        sharedImageType = type
         sharedImageFailed = bytes == null
         AssistantPanel.publish()
       }
@@ -175,24 +168,7 @@ internal object AssistantContent {
     }
   }
 
-  /** Writes an image that the owner sends where T3Platform.removeFileAtUri can delete it again. */
-  fun saveImage(context: Context, kind: String, screenshot: Bitmap?, shared: ByteArray?): String {
-    val folder = File(context.cacheDir, "t3code/incoming-share/assistant-${UUID.randomUUID()}")
-    val file =
-      if (kind == "screenshot") File(folder, "screenshot.jpg")
-      else File(folder, "shared-image.${sharedImageExtension.ifEmpty { "jpg" }}")
-    folder.mkdirs()
-    file.outputStream().use { output ->
-      if (kind == "screenshot") {
-        checkNotNull(screenshot) { "There is no screenshot." }
-          .compress(Bitmap.CompressFormat.JPEG, SCREENSHOT_QUALITY, output)
-      } else output.write(checkNotNull(shared) { "There is no shared image." })
-    }
-    return Uri.fromFile(file).toString()
-  }
-
   private const val MAX_TEXT = 20_000
   private const val MAX_IMAGE_BYTES = 30 * 1024 * 1024
-  private const val SCREENSHOT_QUALITY = 85
   private const val UNOPENED_LIMIT_MS = 10_000L
 }
