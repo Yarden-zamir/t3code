@@ -17,6 +17,7 @@ import {
   type MobileMonoFontId,
   type ResolvedAppearance,
 } from "../state/preferences.logic.ts";
+import { withThemeFont } from "./forkThemeFont.ts";
 
 export interface UiFontAssets {
   readonly regular: FontAsset | undefined;
@@ -62,7 +63,7 @@ export const NATIVE_MONO_FONT_NAMES: Readonly<Record<MobileMonoFontId, string>> 
 
 const registeredAssets = new Set<string>();
 
-function registerAssetOnce(asset: FontAsset | undefined): void {
+export function registerAssetOnce(asset: FontAsset | undefined): void {
   if (asset === undefined || registeredAssets.has(asset)) return;
   registeredAssets.add(asset);
   try {
@@ -91,6 +92,8 @@ export interface AppearanceTypography {
   readonly monoFont: FontAsset | undefined;
   readonly nativeUiFonts: NativeFontNames;
   readonly nativeMonoFont: string;
+  /** Fork: the font that the theme in use asks for, also while the user picked another one. */
+  readonly themeFont?: string;
   /** Compact cache key for native style JSON memos. */
   readonly key: string;
 }
@@ -106,7 +109,7 @@ export const appearanceTypographyAtom = Atom.make((get): AppearanceTypography =>
   const monoFontId = preferences.monoFontId;
   ensureFontsRegistered(fontId);
   const key = `${appearance.baseFontSize}:${appearance.codeFontSize}:${appearance.terminalFontSize}:${appearance.isCodeFontSizeCustom ? 1 : 0}${appearance.isTerminalFontSizeCustom ? 1 : 0}:${appearance.codeWordBreak ? 1 : 0}:${fontId}:${monoFontId}`;
-  return {
+  return withThemeFont(get, {
     appearance,
     fontId,
     monoFontId,
@@ -115,7 +118,7 @@ export const appearanceTypographyAtom = Atom.make((get): AppearanceTypography =>
     nativeUiFonts: NATIVE_UI_FONT_NAMES[fontId],
     nativeMonoFont: NATIVE_MONO_FONT_NAMES[monoFontId],
     key,
-  };
+  });
 }).pipe(
   Atom.withEquality(
     (left: AppearanceTypography, right: AppearanceTypography) => left.key === right.key,

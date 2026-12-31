@@ -9,6 +9,7 @@ import {
   MOBILE_THEME_IDS as SHARED_MOBILE_THEME_IDS,
   RESERVED_THEME_IDS,
   THEME_COLOR_ROLES,
+  type MobileThemeId as SharedMobileThemeId,
   type ThemeAppearance,
   type ThemeColorRole,
   type ThemeColors,
@@ -18,12 +19,6 @@ import {
   STANDARD_THEME_PREVIEW_COLORS,
   type ThemePreviewColors,
 } from "@t3tools/shared/themePreview";
-
-import {
-  isPublishedMobileThemeId,
-  publishedMobileThemePalette,
-  type PublishedMobileThemeId,
-} from "@t3tools/shared/forkPublishedThemeRegistry";
 
 export const PROJECT_ICON_COLORS: Record<ProjectIconColor, string> = {
   gray: "#6b7280",
@@ -48,22 +43,20 @@ export const PROJECT_ICON_COLORS: Record<ProjectIconColor, string> = {
 
 export const DEFAULT_MOBILE_THEME_ID = MOBILE_DEFAULT_THEME_ID;
 export const MOBILE_THEME_IDS = [...SHARED_MOBILE_THEME_IDS, "material-you"] as const;
-/** Fork: the built-in ids; `MobileThemeId` also names the themes that servers publish. */
-type BuiltInMobileThemeId = (typeof MOBILE_THEME_IDS)[number];
 /** A theme the user added. The prefix keeps it apart from "t3-code" and "material-you". */
 export type CustomMobileThemeId = `custom:${string}`;
-export type MobileThemeId = BuiltInMobileThemeId | CustomMobileThemeId | PublishedMobileThemeId;
+export type MobileThemeId = SharedMobileThemeId | "material-you" | CustomMobileThemeId;
 export type MobileThemeAppearance = ThemeAppearance;
 export type MobileThemeMode = MobileThemeAppearance | "system";
 export type MobileThemeIds = Readonly<Record<MobileThemeAppearance, MobileThemeId>>;
 
 export const MOBILE_THEME_OPTIONS: ReadonlyArray<{
-  readonly id: BuiltInMobileThemeId;
+  readonly id: MobileThemeId;
   readonly label: string;
 }> = [
   { id: DEFAULT_MOBILE_THEME_ID, label: "T3 Code" },
   { id: "material-you", label: "Material You" },
-  ...BUILT_IN_THEMES.map((theme) => ({ id: theme.id as BuiltInMobileThemeId, label: theme.label })),
+  ...BUILT_IN_THEMES.map((theme) => ({ id: theme.id as MobileThemeId, label: theme.label })),
 ];
 
 export type MobileThemeVariable = keyof ReturnType<typeof createMobileThemeVariables>;
@@ -81,11 +74,7 @@ function isCustomMobileThemeId(value: unknown): value is CustomMobileThemeId {
 }
 
 export function isMobileThemeId(value: unknown): value is MobileThemeId {
-  return (
-    isCustomMobileThemeId(value) ||
-    isPublishedMobileThemeId(value) ||
-    (MOBILE_THEME_IDS as readonly unknown[]).includes(value)
-  );
+  return isCustomMobileThemeId(value) || (MOBILE_THEME_IDS as readonly unknown[]).includes(value);
 }
 
 export function findCustomMobileTheme(
@@ -792,13 +781,6 @@ export function getMobileThemeColors(
   appearance: MobileThemeAppearance,
   customThemes: CustomThemes = NO_CUSTOM_THEMES,
 ): ThemeColors {
-  // Fork: a published theme that is not available keeps the stock palette.
-  if (isPublishedMobileThemeId(themeId)) {
-    return (
-      publishedMobileThemePalette(themeId, appearance) ??
-      getMobileThemeColors(DEFAULT_MOBILE_THEME_ID, appearance)
-    );
-  }
   if (isCustomMobileThemeId(themeId)) {
     const custom = customThemeColors(themeId, appearance, customThemes);
     return custom ?? getMobileThemeColors(DEFAULT_MOBILE_THEME_ID, appearance);

@@ -5,6 +5,7 @@ import {
   readMobileThemeImport,
   withMobileTheme,
 } from "@t3tools/client-runtime/theme-editor";
+import { isPublishedTheme } from "@t3tools/client-runtime/fork/publishedThemes";
 import { customThemesPatch } from "@t3tools/shared/mobileTheme";
 import type { ThemeDefinition } from "@t3tools/shared/themePalettes";
 import { msg } from "gt-i18n";
@@ -97,7 +98,7 @@ export function CustomThemeMenu(props: { readonly theme: ThemeDefinition }) {
 }
 
 async function addTheme(source: string, fileName: string | null) {
-  const installed = readPreferences().customThemes;
+  const installed = readPreferences().customThemes.filter((theme) => !isPublishedTheme(theme));
   const { theme, replaces } = readMobileThemeImport(source, installed, mNow);
   if (!replaces) {
     await saveAddedTheme(theme);
