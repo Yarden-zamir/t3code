@@ -1,6 +1,8 @@
 {
   "e5aebd2ab70f5a8c": "The login page of the access gate answered instead of the machine. Check its access token.",
   "127301783eae8321": "New terminal",
+  "2a66bceaf17de9e7": "Edit tab",
+  "d69a57a70661adbb": "Pinned messages",
   "3cd959bcfe084cd5": "Message not found",
   "53cb6de5fbed59eb": "It may be deleted, or it is not part of this thread.",
   "8420061c2271c29f": [
@@ -9,6 +11,12 @@
     ". Add it as an environment to open this thread."
   ],
   "22a15da06363ff3a": "This thread shows when the machine is back.",
+  "e60ee19673ab8f43": "No answer from the server",
+  "c24bd4e2bbed58a9": "Your last changes may not be saved. Check them here.",
+  "dd9c60f8097df2e1": "Tabs not saved",
+  "ccd1d06b9fb4e020": "Try reconnecting and saving again.",
+  "769aea0ec228db10": "This phone may not change the settings of this machine.",
+  "95f7f7220c4535bc": "The machine that keeps the tabs is not connected.",
   "0ba8cf328c6de18b": "Cloudflare Access service token",
   "f271b3e7d0024f38": "For servers behind Cloudflare Access. The app sends this service token only to this server.",
   "1a548c149b925284": "Client Secret",
@@ -32,6 +40,49 @@
   "743da2c020078364": "This app cannot use a kitshn invite on iPhone and iPad yet.",
   "c1d263153f2c04f0": "The pairing failed, and the saved service token could not be removed.",
   "3015e702db8a4b61": "This viewer does not work through the access gate of the machine. Open it on the machine or in the desktop app.",
+  "3bcdffb5029d083c": "This tab no longer exists, or its machine has the tabs for the phone off.",
+  "56e8dea13a388997": "Tab name",
+  "6f03f3567779d68d": "No icon",
+  "2f522132c173bdab": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["This tab has ", ["count"], " rule."],
+        "other": ["This tab has ", ["count"], " rules."]
+      }
+    ],
+    " Change them on web or desktop."
+  ],
+  "3b3c4b853547cddb": "Show the name on the tab",
+  "e8638183adc14108": "The machine that keeps the tabs is not connected, or this phone may not change it.",
+  "9b3c2f790bfd229a": "Delete tab",
+  "12c44353593670a9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " thread waits"],
+        "other": [["count"], " threads wait"]
+      }
+    ]
+  ],
+  "ba010dff1a8de032": ["Tab ", ["name"], ", open"],
+  "7b31525c3c21c435": ["Tab ", ["name"]],
+  "5297e98478a7b900": "Edit tabs",
+  "d0a6ea0437d3d98e": "The filters of the list can hide its threads.",
+  "69d42b1bc9c74e63": "All your threads are in other tabs.",
+  "94d8e77e25b3044a": "No thread matches its rules now. Change the rules on web or desktop.",
+  "7ff7c9739255981b": "Hold a thread in another tab and pick Assign to tab.",
+  "65a11a5040aee09c": "No threads in this tab",
+  "347111e459e3e621": "Create",
+  "80b86bab41ad1983": ["Delete the tab ", ["name"], "?"],
+  "b291b1b45b41af00": "Its threads stay. They go to the tab of their rules, or to the first tab.",
+  "d253fb0cb9593b85": "Edit tab…",
+  "9851a27471470db9": "New tab…",
+  "2ea09f2d1cf5f195": "Assign to tab",
+  "b882e07dcad9f6ee": ["Now in the tab ", ["name"]],
+  "ada9d3e382e48f3c": "Show",
   "9fd9a9432ac5d331": "A program runs in its terminal, and archive would end it. Stop the program first.",
   "fca78995540d3669": "A program runs in its terminal. Delete ends it.",
   "892d439719d62c41": "Programs run in some of these terminals. Delete ends them.",
@@ -51,6 +102,12 @@
   "be8ac91b994bc5a5": "Folder",
   "44ef16f15cee8fc2": "Project folder",
   "f13bdf5a69d1823d": "Opening the terminal…",
+  "4ad66d9a29fc3461": "Pins not saved",
+  "accb81a9503e701c": "This machine has the most pins that it keeps. Unpin a message first.",
+  "c13eacff748c818e": "Unpin message",
+  "e7f022b49476cf3f": "Pin message",
+  "4790d2a27be60239": "No pinned messages. Pin one with the pin button of a message.",
+  "239e02315a53e240": "Message",
   "a1522e0f9c5d5f6f": "The accounts did not change",
   "da178586128ef414": [
     "Extra usage is on for ",
@@ -111,13 +168,18 @@
   "446f0b7103a6939d": "This is the last thread",
   "c2f5a1ceedd7afea": ["Caught up · ", ["workingCount"], " working"],
   "1f90c1f2a2c1f766": "Caught up",
+  "0f87f90c16f1cdde": ["Tap again for the tab ", ["name"]],
   "3c8a8a84a8f2bb80": ["Send, then go to: ", ["title"]],
   "46ffeaaa9ab5eb68": ["Next: ", ["title"]],
+  "d71e7bb0b23668f4": "This tab first",
+  "fef83bf513a31eb3": "One tab at a time",
+  "04b3cd83fdd9552c": "All together",
   "453a001b3505691b": "Up next",
   "8866944da22ccad7": "One list of the threads that want you, from all your machines. A line above the composer goes to the next one. Change its rules on web or desktop.",
   "fc53aec5724731a8": "Threads wait until you decide",
   "8f6f9a1b0e32b526": "A thread stays in the list until you reply, settle, snooze or archive it.",
   "6a49ce3a48d282d8": "Pinned threads first",
+  "b719b9ffc1bf00c8": "Next thread from",
   "0668127573310264": "Waiting",
   "f308027f3cb66bcf": "Nothing new",
   "f8a4d11b3da31905": "Not in the list",
