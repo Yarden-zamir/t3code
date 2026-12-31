@@ -22,8 +22,7 @@ export function ForkThreadScreen(props?: {
   const { environmentId, threadId } = preview ?? route;
   const threadRef = { environmentId, threadId };
   const terminal = useIsTerminalThread(threadRef);
-  // A terminal thread records its own visits, see useForkTerminalThreadView.
-  useForkThreadVisits(terminal ? null : threadRef);
+  useForkThreadVisits(threadRef);
   const [terminalId, setTerminalId] = useState<string>();
   if (!terminal) return <ThreadScreen {...(preview ? { inspectorPreview: preview } : {})} />;
   if (preview === undefined) return <ForkTerminalScreen />;

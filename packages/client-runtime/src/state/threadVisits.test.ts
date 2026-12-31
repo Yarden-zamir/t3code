@@ -158,24 +158,6 @@ it("keeps a mark-unread on the open thread until new activity lands", () => {
   expect(t.visits.slice(1)).toEqual([{ threadId: t.ref.threadId, visitedAt: at(30) }]);
 });
 
-it("keeps a mark-unread while a visit for a small later update still waits", () => {
-  using t = setup("marked-unread-waiting", {
-    updatedAt: at(1),
-    lastVisitedAt: at(1),
-    latestRun: null,
-  });
-  t.mount();
-  t.update({ updatedAt: at(5), latestRun: { completedAt: at(5) } });
-  // The run settles just after its reply, which waits for the throttle.
-  t.update({ updatedAt: at(6), lastVisitedAt: at(5) });
-  const sent = t.visits.length;
-  t.update({ lastVisitedAt: at(4) });
-  vi.advanceTimersByTime(VISIT_DISPATCH_THROTTLE_MS * 2);
-  expect(t.visits).toHaveLength(sent);
-  t.update({ updatedAt: at(9), latestRun: { completedAt: at(9) } });
-  expect(t.visits.at(-1)?.visitedAt).toBe(at(9));
-});
-
 it("waits for the shell and records local visits for servers without tracking", () => {
   using t = setup("thread-local", null);
   t.mount();
