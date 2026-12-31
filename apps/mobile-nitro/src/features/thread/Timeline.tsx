@@ -117,6 +117,7 @@ import {
 } from "./AssistantCitationSheet.tsx";
 import { renderArtifactTemplate } from "./ArtifactTemplateCard.tsx";
 import { ForkButton } from "./ForkButton.tsx";
+import { ForkPinButton } from "../pins/ForkMessagePin.tsx";
 import { GuestBubbleTint, GuestMessageName } from "./guestMessageStyle.tsx";
 import { MessageMarkdown, useThreadLinkPress } from "./MessageMarkdown.tsx";
 import { useLinkedThreadReach } from "./ThreadAgentsScreen.tsx";
@@ -832,6 +833,7 @@ const AutomationMessage = memo(function AutomationMessage(props: {
               {formatMessageTime(message.createdAt)}
             </Text>
             {copied.trim().length > 0 ? <CopyButton text={copied} /> : null}
+            <ForkPinButton threadRef={threadRef} messageId={message.id} text={copied} />
           </View>
         ) : null}
       </View>
@@ -1016,6 +1018,7 @@ const UserMessage = memo(function UserMessage(props: {
             {formatMessageTime(message.createdAt)}
           </Text>
           {copied.trim().length > 0 ? <CopyButton text={copied} /> : null}
+          <ForkPinButton threadRef={threadRef} messageId={message.id} text={copied} />
         </View>
       </View>
     </View>
@@ -1086,6 +1089,7 @@ const AssistantMessage = memo(function AssistantMessage(props: {
       {props.showMeta ? (
         <View layout={ASSISTANT_META_LAYOUT}>
           <CopyButton text={text} size={30} />
+          <ForkPinButton threadRef={threadRef} messageId={message.id} text={text} />
           {canQuote && hasText ? (
             <Pressable
               onPress={() =>

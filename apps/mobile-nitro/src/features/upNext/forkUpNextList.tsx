@@ -1,4 +1,4 @@
-/** Fork: Up next as the Chats list. The hooks in `HomeScreen.tsx` and its rows call only this. */
+/** Fork: Up next as the Chats list. `forkChatsList.tsx` puts it into `HomeScreen.tsx`. */
 import {
   buildUpNextListLayout,
   buildUpNextListRows,

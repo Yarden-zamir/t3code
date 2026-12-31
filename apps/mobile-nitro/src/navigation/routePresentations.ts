@@ -78,6 +78,7 @@ const presentations: Partial<Record<keyof TabStackRoutes | keyof SettingsRoutes,
   TextGeneratorForm: fitted(1),
   AddProvider: fitted(1),
   Legal: modal,
+  ForkSidebarTab: fitted(0.75, 1),
 };
 
 const PUSHED: Options = {};

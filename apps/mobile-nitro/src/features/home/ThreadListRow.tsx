@@ -98,8 +98,8 @@ import {
   type ThreadHostPressureNote,
   useThreadHostPressureNote,
 } from "../thread/ThreadHostPressureIcon.tsx";
-import { handleThreadSkillEntry, threadSkillEntries } from "../thread/forkPinnedSkills.tsx";
 import { UpNextPinnedLine } from "../upNext/forkUpNextList.tsx";
+import { forkThreadEntries, handleForkThreadEntry } from "./forkTabActions.ts";
 import * as Actions from "./threadListActions.ts";
 import {
   addThreadToNewGroup,
@@ -1347,7 +1347,7 @@ function ThreadListRowView(props: ThreadRowData) {
     id: string,
     displayedPresets: RowSnoozePresets,
   ): void | Promise<boolean> => {
-    if (handleThreadSkillEntry(thread, id)) return;
+    if (handleForkThreadEntry(thread, id)) return;
     switch (id) {
       case "select":
         context.onStartMultiSelect(thread);
@@ -1541,7 +1541,7 @@ function ThreadListRowView(props: ThreadRowData) {
     });
     if (triageOnly) return filterMenu(menu, (id) => TRIAGE_ACTION_IDS.has(id));
     const at = menu.findIndex((entry) => entry.id === "select");
-    return [...menu.slice(0, at), ...threadSkillEntries(thread), ...menu.slice(at)];
+    return [...menu.slice(0, at), ...forkThreadEntries(thread), ...menu.slice(at)];
   };
 
   const customButtons = hasDefaultThreadSwipes(context.threadSwipes)

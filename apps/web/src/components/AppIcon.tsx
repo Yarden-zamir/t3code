@@ -3,6 +3,7 @@
  * carry an icon pack (`icons` in its JSON, slot to SVG), and `AppIcon` then draws the theme's SVG
  * in place of the stock icon. Theme SVGs are sanitized before they render.
  */
+import type { SidebarTabIconId } from "@t3tools/client-runtime/fork/sidebarTabIcons";
 import DOMPurify from "dompurify";
 import {
   ArchiveIcon,
@@ -107,8 +108,8 @@ const TAB_ICONS = {
   server: ServerIcon,
   database: DatabaseIcon,
   shield: ShieldIcon,
-} as const satisfies Record<string, LucideIcon | typeof DotIcon>;
-export type TabIconId = keyof typeof TAB_ICONS;
+} as const satisfies Record<SidebarTabIconId, LucideIcon | typeof DotIcon>;
+export type TabIconId = SidebarTabIconId;
 
 const isTabIconId = (value: string): value is TabIconId => Object.hasOwn(TAB_ICONS, value);
 

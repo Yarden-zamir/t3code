@@ -221,7 +221,14 @@ function Line(props: { readonly snapshot: UpNextSnapshot; readonly threadRef: Sc
         : workingCount > 0
           ? m(msg`Caught up · ${{ workingCount }} working`)
           : m(msg("Caught up"));
-  const label = next === null ? endLabel : next.thread.title;
+  // "One tab at a time" asks before it leaves the open tab.
+  const leavesTo = stop?.kind === "tab" ? snapshot.tabNames.get(stop.tabId) : undefined;
+  const label =
+    next === null
+      ? endLabel
+      : leavesTo === undefined
+        ? next.thread.title
+        : m(msg`Tap again for the tab ${{ name: leavesTo }}`);
   const statusIcon =
     next === null
       ? undefined
