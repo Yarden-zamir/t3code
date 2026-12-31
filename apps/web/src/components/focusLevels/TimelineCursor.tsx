@@ -15,6 +15,7 @@ import { useForkToggleMessagePin } from "../chat/ForkMessagePins";
 import { threadFindStoreOf } from "../chat/threadFindStore";
 import { toastManager } from "../ui/toast";
 import { focusLevelOf, isTimelineOfComposer } from "./focusLevels";
+import { scrollChatToEnd, setCursorOfChat } from "./reading/cursorOfChat";
 import {
   makeReadingController,
   type ReadingController,
@@ -50,7 +51,6 @@ export function TimelineCursor(props: {
     | ((citation: AssistantCitation, sourceAnchor: AssistantCitationSourceAnchor | null) => boolean)
     | undefined;
   readonly onNavigate?: () => void;
-  readonly onIsAtEndChange?: (isAtEnd: boolean) => void;
 }) {
   const m = useMessages();
   const copyMessageLink = useForkCopyMessageLink(props.threadRef);
@@ -92,6 +92,7 @@ export function TimelineCursor(props: {
         if (announcerRef.current) announcerRef.current.textContent = text;
       },
     });
+    setCursorOfChat(viewport, cursor);
     const isThisThread = () =>
       latest.current.threadRef?.threadId === threadId &&
       latest.current.threadRef?.environmentId === environmentId;
@@ -152,10 +153,7 @@ export function TimelineCursor(props: {
       "timeline.jumpToLatest": own(() => {
         if (!cursor.isActive()) return false;
         cursor.leaveChat();
-        // The chat follows new text again once it arrives at its end, so it has to leave it first.
-        latest.current.onIsAtEndChange?.(false);
-        latest.current.onIsAtEndChange?.(true);
-        void listRef.current?.scrollToEnd({ animated: true });
+        scrollChatToEnd(viewport);
         return true;
       }),
     });
@@ -171,6 +169,7 @@ export function TimelineCursor(props: {
     return () => {
       detachKeys();
       unregister();
+      setCursorOfChat(viewport, null);
       cursor.dispose();
       viewport.removeEventListener("focusin", onFocusIn);
       if (lastUsedTimeline === viewport) lastUsedTimeline = null;

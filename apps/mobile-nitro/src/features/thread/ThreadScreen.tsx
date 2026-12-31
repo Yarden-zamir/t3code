@@ -185,6 +185,7 @@ import { LinkedThreadScreen } from "./LinkedThreadScreen.tsx";
 import { threadLinkStep } from "./messageLinks.ts";
 import { requestedMessageMissing } from "../../navigation/forkThreadLink.ts";
 import { ForkThreadScreen } from "./ForkThreadScreen.tsx";
+import { ForkScrollToMessage, forkTimelineScroll } from "./forkScrollToMessage.tsx";
 import { useThreadCaughtUp } from "./forkThreadLinks.tsx";
 import { ProviderSubagentBar } from "./ProviderSubagentBar.tsx";
 import { PendingApprovalCard } from "./RequestCards.tsx";
@@ -2253,9 +2254,10 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
         contentPadding={{
           left: contentSidesLeft,
           right: contentSidesRight,
-          top: 8,
+          top: forkTimelineScroll.topRoom(jumpAnchor),
           bottom: 12,
         }}
+        onScroll={forkTimelineScroll.of(rows)}
         layout={{ flex: 1 }}
       />
     ),
@@ -2276,6 +2278,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
   return (
     <TimelineContext.Provider value={actions}>
       {timeline}
+      <ForkScrollToMessage threadRef={threadRef} rows={rows} />
       {loadError !== null && pendingEntry === null ? (
         <ThreadPlaceholder
           title={m(msg("Could not load conversation"))}

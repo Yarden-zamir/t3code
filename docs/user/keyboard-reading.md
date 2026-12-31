@@ -18,6 +18,8 @@ a space follows; in code it is a line, in a table a cell.
 | Enter, `alt+enter`          | Cite with a note, or at once                                                     |
 | Tab, `shift+tab`            | The next or previous link, button or field                                       |
 | `mod+down`                  | The latest message. The chat follows new text again                              |
+| `mod+up`, `mod+shift+up`    | The start of the last message from the agent, or of your last message            |
+| `u`                         | The first message from the agent that came since you last read the chat          |
 
 - Escape in the composer selects the last block of the last message. The next Escape selects that
   message, and the next one the whole chat, where Up and Down scroll. After a cite, Escape goes back
@@ -27,6 +29,8 @@ a space follows; in code it is a line, in a table a cell.
   is where the next key goes on.
 - The view follows the end that moves and stays above the composer. A piece that is taller than the
   view turns by pages before the cursor leaves it.
+- After a jump to a message, the next key goes on from its first block. The pill at the top of the chat
+  makes the same jumps.
 - While the find bar is open, Escape closes it first.
 - Only replies can be cited. A selection over several replies becomes one quote for each.
 

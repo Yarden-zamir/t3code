@@ -35,6 +35,7 @@ import {
   type TimelineViewport,
 } from "./timelineViewport";
 import { resolveTimelineIsAtEnd, type MessagesTimelineRow } from "./MessagesTimeline.logic";
+import { cursorOfChat, setScrollToEndOfChat } from "../focusLevels/reading/cursorOfChat";
 import { measuredEndOffset, settleListScroll } from "./useTimelinePositionRestore";
 import {
   releaseChatTimelineAnchor,
@@ -359,6 +360,9 @@ export function useTimelineFollow(input: TimelineFollowInput) {
     setTimelineAnchor(releaseChatTimelineAnchor);
   };
   const scrollToEnd = (animated: boolean = false) => {
+    // Fork: "Scroll to end" also leaves the message that the keyboard cursor is in.
+    const node = animated && readFollow().mode !== "following" && viewportRef.current?.scrollNode;
+    if (node) cursorOfChat(node)?.leaveChat();
     followEnd();
     // The anchored end space must be gone before the scroll measures, or the
     // list lands short of the real end.
@@ -459,6 +463,7 @@ export function useTimelineFollow(input: TimelineFollowInput) {
    */
   const attachTimelineViewport = (viewport: TimelineViewport) => {
     viewportRef.current = viewport;
+    setScrollToEndOfChat(viewport.scrollNode, () => scrollToEndStable(true));
     const unsubscribe = viewport.subscribe(handleNavigationStable);
     const controller = createPageScrollController({
       getContainer: () => viewport.scrollNode,

@@ -930,6 +930,24 @@ export function makeReadingController(host: ReadingHost) {
         return true;
       }, true),
     leave: () => command(widen),
+    /** A jump put this message at the top. Its first block is selected if the chat has the focus. */
+    startAt: (id: string) => {
+      cancel();
+      scrolling.settle();
+      const active = isActive();
+      const chat = readChat();
+      const block = active ? chat.read(id)?.blocks[0] : undefined;
+      if (block) {
+        numbered = null;
+        focusText();
+        show(chat, selectPiece(id, "block", block), "none");
+      } else if (active) showWholeChat();
+      else {
+        wholeChat = true;
+        numbered = null;
+        hide();
+      }
+    },
     /** From the composer: the quote that was just cited, else the end of the chat. */
     enter: (): boolean => {
       const { lastMessage } = readIds();

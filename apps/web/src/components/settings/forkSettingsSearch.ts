@@ -363,6 +363,12 @@ export const BEHAVIOR_ITEMS = [
     searchTerms: ["pin unpin pinned message bookmark save list sidebar thread details"],
   },
   {
+    id: "scroll-to-message",
+    title: "Scroll to message",
+    to: "/settings/general",
+    searchTerms: ["jump timeline chat start of reply last message first unread pill button"],
+  },
+  {
     id: "remember-back-forward-history",
     title: "Remember back and forward history",
     to: "/settings/general",

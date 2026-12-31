@@ -25,6 +25,7 @@ import {
 import { deriveActiveWorkStartedAt, derivePhase } from "~/session-logic";
 import type { ChatFileAttachment } from "~/types";
 
+import { useForkScrollToMessage } from "./ForkScrollToMessage";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { MessagesTimeline, type MessagesTimelineHistoryControls } from "./MessagesTimeline";
 import { ScrollToEndButton } from "./TimelineOverlays";
@@ -103,6 +104,15 @@ export function ReadOnlyThreadTimeline(props: {
     setTimelineAnchor: ignore,
   });
   const scrollToEnd = useStableCallback(() => follow.scrollToEnd(true));
+  const scrollToMessage = useForkScrollToMessage(
+    {
+      routeThreadKey: threadKey,
+      listRef,
+      historyControls: props.historyControls,
+      onViewportAttach: follow.attachTimelineViewport,
+    },
+    null,
+  );
   return (
     <>
       <div
@@ -145,11 +155,12 @@ export function ReadOnlyThreadTimeline(props: {
             emptyPlaceholderInset={0}
             liveFollowEnabled={follow.timelineLiveFollowEnabled}
             onIsAtEndChange={follow.onIsAtEndChangeStable}
-            onViewportAttach={follow.attachTimelineViewport}
+            {...scrollToMessage.props}
             onFooterGrow={follow.onTimelineFooterGrowStable}
             footer={props.renderFooter?.(items) ?? null}
           />
         </SideThreadsOpenContext>
+        {scrollToMessage.pill}
         {follow.showScrollToBottom ? (
           <ScrollToEndButton summary={null} bottom={4} onScrollToEnd={scrollToEnd} />
         ) : null}
