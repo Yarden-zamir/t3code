@@ -360,6 +360,24 @@ const numbers = () =>
     .flatMap(() => [...document.querySelectorAll("[aria-hidden] > .bg-primary")])
     .map((badge) => badge.textContent);
 
+/** From here on, frames run only when the test says so. */
+function holdFrames() {
+  let held: FrameRequestCallback[] = [];
+  const spy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((frame) => {
+    held.push(frame);
+    return -held.length;
+  });
+  onTestFinished(() => spy.mockRestore());
+  return (count: number) =>
+    act(() => {
+      for (let left = count; left > 0; left -= 1) {
+        const now = held;
+        held = [];
+        for (const frame of now) frame(0);
+      }
+    });
+}
+
 /** A key as the browser repeats it while it is held. */
 function repeatKey(key: string) {
   const event = new KeyboardEvent("keydown", {
@@ -439,41 +457,48 @@ it("leaves the keys of another window alone", async () => {
 it("comes back to a long quote whose ends are far apart, unless the user went elsewhere", async () => {
   const text = (index: number) => `Reply ${index}\n\n${"Long text. ".repeat(120)}`;
   await using chat = await openChat({
-    entries: Array.from({ length: 40 }, (_, index) =>
+    entries: Array.from({ length: 100 }, (_, index) =>
       message(`m${index}`, "assistant", text(index)),
     ),
   });
-  await chat.enter();
-  await chat.press("{Alt>}{ArrowUp}{ArrowUp}{ArrowUp}{ArrowUp}{ArrowUp}{ArrowUp}{/Alt}");
-  await vi.waitFor(() => expect(selected()).toBe("Reply 33"));
   const composer = chat.screen.getByRole("button", { name: "Composer" }).element();
-  for (let count = 0; count < 24; count += 1) {
-    await chat.press("{Shift>}{ArrowUp}{/Shift}");
-  }
-  await vi.waitFor(() => expect(selected()).toMatch(/^Reply 21 .* Reply 33$/));
-  await chat.press("{Enter}");
-  const cite = async () => {
+  const row = (id: string) => document.querySelector(`[data-timeline-row-id="${id}-row"]`);
+  /** Cites, and scrolls until the list gave the place of these rows to others. */
+  const citeAndLose = async (...ids: ReadonlyArray<string>) => {
+    await chat.press("{Enter}");
     await act(() => composer.focus());
-    getSelection()!.removeAllRanges();
-    // The list keeps some rows that it showed last, so others have to take their place.
-    const isMounted = (id: string) => document.querySelector(`[data-timeline-row-id="${id}-row"]`);
-    for (let index = 0; isMounted("m21") || isMounted("m33"); index += 1) {
-      if (index > 60) throw new Error("The ends stay mounted");
-      await act(() => listRef.current!.scrollToIndex({ index: index % 17, animated: false }));
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-    }
+    let index = 0;
+    await vi.waitFor(
+      () => {
+        void listRef.current!.scrollToIndex({ index: index++ % 60, animated: false });
+        expect(ids.filter(row)).toEqual([]);
+      },
+      { timeout: 5000, interval: 10 },
+    );
   };
-  await cite();
   await chat.enter();
-  await vi.waitFor(() => expect(selected()).toMatch(/^Reply 21 .* Reply 33$/), 3000);
-  await chat.press("{Enter}");
-  await cite();
+  await chat.press("{Escape}{Alt>}{ArrowUp}{/Alt}");
+  for (let count = 0; count < 33; count += 1) await chat.press("{Shift>}{ArrowUp}{/Shift}");
+  const quote = /^Reply 65 .* Reply 98 [^R]*$/;
+  await vi.waitFor(() => expect(selected()).toMatch(quote));
+  await citeAndLose("m65", "m98");
+  await chat.press("{Escape}");
+  await vi.waitFor(() => expect(selected()).toMatch(quote), 3000);
+
+  await chat.press("{Alt>}{ArrowUp}{/Alt}");
+  await vi.waitFor(() => expect(selected()).toMatch(/^Reply 64 [^R]*$/));
+  await citeAndLose("m64");
+  const runFrames = holdFrames();
   await chat.press("{Escape}");
   const scroller = document.querySelector("[data-timeline-scroller]");
   await vi.waitFor(() => expect(scroller).toHaveFocus());
   const elsewhere = chat.screen.getByRole("textbox", { name: "Elsewhere" }).element();
   elsewhere.focus();
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  await vi.waitFor(async () => {
+    await runFrames(1);
+    expect(row("m64")).not.toBeNull();
+  });
+  await runFrames(10);
   expect(elsewhere).toHaveFocus();
   expect(scroller).not.toHaveAttribute("data-reading-cursor");
   expect(selected()).toBe("");
@@ -483,7 +508,7 @@ it("gives the focus back after a cite only from the composer", async () => {
   await using chat = await openChat({
     entries: [message("a", "assistant", "First.\n\nLast.")],
     onCite: () => {
-      requestAnimationFrame(() => composer().focus());
+      composer().focus();
       return true;
     },
   });
@@ -495,17 +520,11 @@ it("gives the focus back after a cite only from the composer", async () => {
   await chat.press("{Alt>}{Enter}{/Alt}");
   await vi.waitFor(() => expect(scroller).toHaveFocus());
   expect(selected()).toBe("Last.");
-  const cite = new KeyboardEvent("keydown", {
-    key: "Enter",
-    altKey: true,
-    bubbles: true,
-    cancelable: true,
-  });
-  scroller!.dispatchEvent(cite);
-  expect(cite.defaultPrevented).toBe(true);
-  requestAnimationFrame(() => requestAnimationFrame(() => {}));
-  requestAnimationFrame(() => elsewhere.focus());
-  await new Promise((resolve) => setTimeout(resolve, 200));
+  const runFrames = holdFrames();
+  await chat.press("{Alt>}{Enter}{/Alt}");
+  await vi.waitFor(() => expect(composer()).toHaveFocus());
+  elsewhere.focus();
+  await runFrames(4);
   expect(elsewhere).toHaveFocus();
 });
 
