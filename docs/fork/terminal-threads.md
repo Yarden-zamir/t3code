@@ -127,7 +127,8 @@ Start a new shell first. The new shell starts below the output of the one that e
 output. While a program runs, Archive refuses: stop the program first. Delete ends the program, and its
 confirm says so. Removing the project ends the programs of its terminal threads, and its confirm
 says so too. Settling the thread keeps its shell open. A server restart ends the programs in the
-terminal, and the output stays.
+terminal, and the output stays. In T3 Nitro, a thread that you open from a link in another app then
+waits for Start a new shell, and shows the earlier output once that shell runs.
 
 ## Settings
 

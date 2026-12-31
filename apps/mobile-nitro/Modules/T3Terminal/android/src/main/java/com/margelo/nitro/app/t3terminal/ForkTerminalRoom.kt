@@ -12,15 +12,17 @@ private const val TIGHT_AT_ROWS = 4
 private const val ROOMY_ABOVE_ROWS = 14
 
 /** Fork: tells the screen when the keyboard leaves the terminal almost no rows. */
-internal class ForkTerminalRoom(private val view: View) {
+internal class ForkTerminalRoom(private val view: View, private val canvas: TerminalCanvasView) {
   private var tight = false
 
   /** Without the keyboard there is always room, so the header with its controls comes back. */
-  fun report(rows: Int, send: ((String) -> Unit)?) {
-    if (send == null) return
+  fun report(send: ((String) -> Unit)?) {
+    if (send == null || view.height <= 0) return
+    // Below the header, the canvas can have no height at all.
+    val rows = if (canvas.height <= 0) 0 else (canvas.usableHeight() / canvas.cellHeightPx).toInt()
     val keyboard =
       ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true
-    val next = keyboard && rows in 1..(if (tight) ROOMY_ABOVE_ROWS else TIGHT_AT_ROWS)
+    val next = keyboard && rows <= (if (tight) ROOMY_ABOVE_ROWS else TIGHT_AT_ROWS)
     if (next == tight) return
     tight = next
     send(if (next) "fork-tight" else "fork-roomy")

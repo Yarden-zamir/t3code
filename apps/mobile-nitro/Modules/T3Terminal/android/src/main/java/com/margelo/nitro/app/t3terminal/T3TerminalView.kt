@@ -107,7 +107,7 @@ class T3TerminalView(context: Context) : LinearLayout(context) {
   private var measuredRows = 0
   private var clearingInput = false
   private var imeBottomInsetPx = 0
-  private val forkRoom = ForkTerminalRoom(this)
+  private val forkRoom = ForkTerminalRoom(this, terminalCanvas)
 
   private var backgroundColorValue = Color.parseColor("#24292E")
   private var foregroundColorValue = Color.parseColor("#D1D5DA")
@@ -347,7 +347,7 @@ class T3TerminalView(context: Context) : LinearLayout(context) {
       rawBottom
     }
     val edges = forkRoom.uncoveredEdges(insets)
-    post { forkRoom.report(measuredRows, onAccessoryAction) }
+    post { forkRoom.report(onAccessoryAction) }
     if (bottom != imeBottomInsetPx || edges != Insets.of(paddingLeft, paddingTop, paddingRight, 0)) {
       imeBottomInsetPx = bottom
       setPadding(edges.left, edges.top, edges.right, imeBottomInsetPx)
@@ -606,6 +606,7 @@ class T3TerminalView(context: Context) : LinearLayout(context) {
   }
 
   private fun emitResize() {
+    forkRoom.report(onAccessoryAction)
     if (width <= 0 || height <= 0 || terminalCanvas.width <= 0 || terminalCanvas.height <= 0) return
     val nextCols = (terminalCanvas.usableWidth() / terminalCanvas.cellWidthPx)
       .toInt()
@@ -618,7 +619,6 @@ class T3TerminalView(context: Context) : LinearLayout(context) {
       measuredRows = nextRows
       onResize?.invoke(measuredCols, measuredRows)
     }
-    forkRoom.report(measuredRows, onAccessoryAction)
     applyGrid()
   }
 
