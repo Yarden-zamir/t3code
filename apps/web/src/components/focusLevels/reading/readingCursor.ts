@@ -4,6 +4,9 @@
  * the browser selection, and scrolls by the numbers from here.
  */
 
+/** Stands for one thing without text of its own: an image, a page or a formula. */
+export const OBJECT = "\uFFFC";
+
 export type ReadingSize = "message" | "block" | "sentence" | "word";
 
 const SIZES: ReadonlyArray<ReadingSize> = ["word", "sentence", "block", "message"];
@@ -108,7 +111,7 @@ function sentenceSpans(text: string, block: ReadingSpan): ReadingSpan[] {
 function wordSpans(text: string, block: ReadingSpan): ReadingSpan[] {
   const spans: ReadingSpan[] = [];
   for (const { index, segment, isWordLike } of words.segment(text.slice(block.start, block.end))) {
-    if (!isWordLike) continue;
+    if (!isWordLike && segment !== OBJECT) continue;
     spans.push({ start: block.start + index, end: block.start + index + segment.length });
   }
   return spans;
@@ -280,15 +283,17 @@ export function moveSelection(
     : next;
 }
 
-/** The previous or next message at the same size: its first piece. */
+/** The previous or next row that is a message, at the same size: its first piece. */
 export function moveMessage(
   chat: ReadingChat,
   selection: ReadingSelection,
   direction: ReadingDirection,
+  isMessage: (id: string) => boolean,
 ): ReadingStep<ReadingSelection> {
   for (let index = chat.ids.indexOf(selection.head.id) + direction; ; index += direction) {
     const id = chat.ids[index];
     if (id === undefined) return null;
+    if (!isMessage(id)) continue;
     const message = chat.read(id);
     if (!message) return { missing: id };
     const piece = findPiece(message, selection.size, 1, () => true);
@@ -620,7 +625,7 @@ export function onlyThing(chat: ReadingChat, selection: ReadingSelection): Readi
   const thing = only && message.things[only.index];
   if (!thing || others.length > 0 || thing.start < start || thing.end > end) return null;
   const rest = message.text.slice(start, thing.start) + message.text.slice(thing.end, end);
-  return /[\p{L}\p{N}]/u.test(rest) ? null : only;
+  return /[\p{L}\p{N}\uFFFC]/u.test(rest) ? null : only;
 }
 
 // ── Scrolling ──────────────────────────────────────────────────────────────

@@ -105,9 +105,9 @@ function stepRightPanelTab(direction: 1 | -1): boolean {
 /** What the keyboard cursor of a timeline wants before anything else gets the key. */
 interface TimelineKeys {
   /** Escape goes one size wider, also while the prompt of a mouse selection shows. */
-  readonly takesEscape: () => boolean;
-  /** Uses the thing with this number. */
-  readonly takesDigit: (digit: number) => boolean;
+  readonly takesEscape: (event: KeyboardEvent) => boolean;
+  /** Uses the thing with the number of this key, or holds back a repeated press. */
+  readonly takesKey: (event: KeyboardEvent) => boolean;
 }
 
 const timelineKeys = new Set<TimelineKeys>();
@@ -173,16 +173,15 @@ function run(command: ForkKeybindingCommand, event: KeyboardEvent): boolean {
 
 function onCapture(event: KeyboardEvent) {
   if (event.defaultPrevented) return;
-  const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
-  const digit = plain && /^[1-9]$/.test(event.key) ? Number(event.key) : null;
-  if (digit !== null && [...timelineKeys].some((keys) => keys.takesDigit(digit))) {
+  const isText = event.isComposing || event.keyCode === 229 || isCommandPaletteOpen();
+  if (!isText && [...timelineKeys].some((keys) => keys.takesKey(event))) {
     event.preventDefault();
     event.stopPropagation();
     return;
   }
   const command = resolve(event);
   if (command === null) return;
-  if (command === "focus.up" && ![...timelineKeys].some((keys) => keys.takesEscape())) return;
+  if (command === "focus.up" && ![...timelineKeys].some((keys) => keys.takesEscape(event))) return;
   if (!run(command, event)) return;
   event.preventDefault();
   event.stopPropagation();

@@ -11,8 +11,10 @@ import { act, render } from "../../../test/render";
 import { __setClientSettingsForTests } from "../../hooks/useSettings";
 import { MessagesTimeline } from "../chat/MessagesTimeline";
 import { setFocusLevelsEnabled } from "./focusLevels";
+import { CLOSED_THREAD_FIND, useThreadFindStore } from "../chat/threadFindStore";
+import { pieceAt } from "./reading/readingCursor";
 import { readMessage } from "./reading/readMessage";
-import { useFocusLevelShortcuts } from "./useFocusLevelShortcuts";
+import { attachFocusLevelKeys, useFocusLevelShortcuts } from "./useFocusLevelShortcuts";
 
 type TimelineProps = ComponentProps<typeof MessagesTimeline>;
 
@@ -84,6 +86,7 @@ function Chat({
       >
         <button type="button">Composer</button>
       </div>
+      <input aria-label="Elsewhere" />
     </div>
   );
 }
@@ -165,11 +168,17 @@ it("reads blocks and things out of every kind of markup", () => {
     ["text", "Second line"],
     ["cells", "A\tB"],
     ["lines", "a\nb"],
-    ["text", "Area a*b."],
+    ["text", "Area \uFFFC."],
     ["whole", "Details"],
     ["text", "\uFFFC"],
     ["whole", "\uFFFC"],
   ]);
+  // A formula is one word, whatever its source is.
+  const area = blocks[6]!;
+  expect(pieceAt({ text, blocks, things }, "word", area.start + 5)).toEqual({
+    start: area.start + 5,
+    end: area.start + 6,
+  });
   const blockOf = (offset: number) =>
     blocks.findIndex((block) => offset >= block.start && offset <= block.end);
   expect(
@@ -330,4 +339,235 @@ it("goes through links with Tab, uses them by digit, and leaves their Enter alon
   // Without numbers, a digit is text for the composer.
   await chat.press("1");
   expect(opened).toHaveLength(2);
+});
+
+const LINKS = "See [one](https://a.example) and [two](https://b.example).\n\nEnd";
+
+/** What was pressed, by its text. Nothing opens. */
+function recordClicks() {
+  const clicked: string[] = [];
+  const onClick = (event: MouseEvent) => {
+    event.preventDefault();
+    clicked.push((event.target as Element).closest("a, button")?.textContent ?? "");
+  };
+  document.addEventListener("click", onClick, true);
+  onTestFinished(() => document.removeEventListener("click", onClick, true));
+  return clicked;
+}
+
+const numbers = () =>
+  [...document.querySelectorAll("[data-timeline-scroller]")]
+    .flatMap(() => [...document.querySelectorAll("[aria-hidden] > .bg-primary")])
+    .map((badge) => badge.textContent);
+
+/** A key as the browser repeats it while it is held. */
+function repeatKey(key: string) {
+  const event = new KeyboardEvent("keydown", {
+    key,
+    repeat: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  document.activeElement!.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
+it("keeps a number on its element when others come and go", async () => {
+  await using chat = await openChat({ entries: [message("a", "assistant", LINKS)] });
+  const clicked = recordClicks();
+  const [one, two] = [...document.querySelectorAll<HTMLElement>("a[href]")];
+  const late = document.createElement("button");
+  late.textContent = "late";
+  late.disabled = true;
+  one!.before(late);
+  await chat.enter();
+  await chat.press("{ArrowUp}{Tab}");
+  await vi.waitFor(() => expect(numbers()).toEqual(["1", "2"]));
+  // It comes first in the text, and gets the next number.
+  late.disabled = false;
+  await vi.waitFor(() => expect(numbers()).toEqual(["1", "2", "3"]));
+  await chat.press("1");
+  expect(clicked).toEqual(["one"]);
+  await chat.press("3");
+  expect(clicked).toEqual(["one", "late"]);
+  // Hidden by a style, which nobody reports.
+  two!.style.display = "none";
+  await chat.press("2");
+  late.disabled = true;
+  await chat.press("3");
+  expect(clicked).toEqual(["one", "late"]);
+});
+
+it("leaves digits to a field, and never repeats a press for a held key", async () => {
+  await using chat = await openChat({ entries: [message("a", "assistant", LINKS)] });
+  const clicked = recordClicks();
+  const field = document.createElement("input");
+  document.querySelector("a[href]")!.before(field);
+  await chat.enter();
+  await chat.press("{ArrowUp}{Tab}");
+  expect(field).toHaveFocus();
+  await chat.press("2");
+  expect(field.value).toBe("2");
+  await chat.press("{Tab}{Control>}2{/Control}");
+  expect(clicked).toEqual([]);
+  expect(["2", "Enter", " "].map(repeatKey)).toEqual([true, true, true]);
+  expect(clicked).toEqual([]);
+  await chat.press("3");
+  expect(clicked).toEqual(["two"]);
+});
+
+it("leaves the keys of another window alone", async () => {
+  await using chat = await openChat({ entries: [message("a", "assistant", LINKS)] });
+  const clicked = recordClicks();
+  await chat.enter();
+  await chat.press("{ArrowUp}{Tab}");
+  // The thread pop-outs share this page's code, and each document keeps its own active element.
+  const other = document.createElement("iframe");
+  document.body.append(other);
+  onTestFinished(() => other.remove());
+  onTestFinished(attachFocusLevelKeys(other.contentWindow!));
+  const before = selected();
+  for (const key of ["ArrowDown", "Enter", "Escape", "1", "l"]) {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    other.contentDocument!.body.dispatchEvent(event);
+    expect([key, event.defaultPrevented]).toEqual([key, false]);
+  }
+  expect(selected()).toBe(before);
+  expect(clicked).toEqual([]);
+});
+
+it("comes back to a long quote whose ends are far apart, unless the user went elsewhere", async () => {
+  const text = (index: number) => `Reply ${index}\n\n${"Long text. ".repeat(120)}`;
+  await using chat = await openChat({
+    entries: Array.from({ length: 40 }, (_, index) =>
+      message(`m${index}`, "assistant", text(index)),
+    ),
+  });
+  await chat.enter();
+  await chat.press("{Alt>}{ArrowUp}{ArrowUp}{ArrowUp}{ArrowUp}{ArrowUp}{ArrowUp}{/Alt}");
+  await vi.waitFor(() => expect(selected()).toBe("Reply 33"));
+  const composer = chat.screen.getByRole("button", { name: "Composer" }).element();
+  for (let count = 0; count < 24; count += 1) {
+    await chat.press("{Shift>}{ArrowUp}{/Shift}");
+  }
+  await vi.waitFor(() => expect(selected()).toMatch(/^Reply 21 .* Reply 33$/));
+  await chat.press("{Enter}");
+  const cite = async () => {
+    await act(() => composer.focus());
+    getSelection()!.removeAllRanges();
+    // The list keeps some rows that it showed last, so others have to take their place.
+    const isMounted = (id: string) => document.querySelector(`[data-timeline-row-id="${id}-row"]`);
+    for (let index = 0; isMounted("m21") || isMounted("m33"); index += 1) {
+      if (index > 60) throw new Error("The ends stay mounted");
+      await act(() => listRef.current!.scrollToIndex({ index: index % 17, animated: false }));
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+  };
+  await cite();
+  await chat.enter();
+  await vi.waitFor(() => expect(selected()).toMatch(/^Reply 21 .* Reply 33$/), 3000);
+  await chat.press("{Enter}");
+  await cite();
+  await chat.press("{Escape}");
+  const scroller = document.querySelector("[data-timeline-scroller]");
+  await vi.waitFor(() => expect(scroller).toHaveFocus());
+  const elsewhere = chat.screen.getByRole("textbox", { name: "Elsewhere" }).element();
+  elsewhere.focus();
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(elsewhere).toHaveFocus();
+  expect(scroller).not.toHaveAttribute("data-reading-cursor");
+  expect(selected()).toBe("");
+});
+
+it("gives the focus back after a cite only from the composer", async () => {
+  await using chat = await openChat({
+    entries: [message("a", "assistant", "First.\n\nLast.")],
+    onCite: () => {
+      requestAnimationFrame(() => composer().focus());
+      return true;
+    },
+  });
+  const composer = () =>
+    chat.screen.getByRole("button", { name: "Composer" }).element() as HTMLElement;
+  const scroller = document.querySelector("[data-timeline-scroller]");
+  const elsewhere = chat.screen.getByRole("textbox", { name: "Elsewhere" }).element();
+  await chat.enter();
+  await chat.press("{Alt>}{Enter}{/Alt}");
+  await vi.waitFor(() => expect(scroller).toHaveFocus());
+  expect(selected()).toBe("Last.");
+  const cite = new KeyboardEvent("keydown", {
+    key: "Enter",
+    altKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  scroller!.dispatchEvent(cite);
+  expect(cite.defaultPrevented).toBe(true);
+  requestAnimationFrame(() => requestAnimationFrame(() => {}));
+  requestAnimationFrame(() => elsewhere.focus());
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(elsewhere).toHaveFocus();
+});
+
+it("reads a plan that is cut off as one section, and all of it once open", async () => {
+  const steps = Array.from({ length: 60 }, (_, index) => `- Step ${index}`).join("\n");
+  await using chat = await openChat({
+    entries: [
+      {
+        kind: "proposed-plan",
+        id: "plan-row",
+        createdAt: CREATED_AT,
+        proposedPlan: {
+          id: "plan",
+          runId: null,
+          planMarkdown: `# Plan\n\n${steps}`,
+          implementedAt: null,
+          implementationThreadId: null,
+          createdAt: CREATED_AT,
+          updatedAt: CREATED_AT,
+        },
+      } as unknown as TimelineProps["timelineEntries"][number],
+    ],
+  });
+  await expect.element(chat.screen.getByRole("button", { name: "Expand plan" })).toBeVisible();
+  await chat.enter();
+  expect(selected()).toMatch(/^Step 0 Step 1 /);
+  await chat.press("{Enter}");
+  await expect.element(chat.screen.getByRole("button", { name: "Collapse plan" })).toBeVisible();
+  await vi.waitFor(() => expect(document.querySelector("[data-timeline-scroller]")).toHaveFocus());
+  await chat.press("{Alt>}{ArrowDown}{/Alt}{ArrowDown}{ArrowDown}");
+  expect(selected()).toMatch(/^Step \d+$/);
+});
+
+it("lets an open find bar have Escape first", async () => {
+  await using chat = await openChat({
+    entries: [message("a", "assistant", "First.\n\nLast.")],
+  });
+  await chat.enter();
+  const closeFind = vi.fn((event: KeyboardEvent) => {
+    if (event.key !== "Escape" || useThreadFindStore.getState().threadKey === null) return;
+    event.preventDefault();
+    useThreadFindStore.setState(CLOSED_THREAD_FIND);
+  });
+  window.addEventListener("keydown", closeFind);
+  onTestFinished(() => window.removeEventListener("keydown", closeFind));
+  onTestFinished(() => useThreadFindStore.setState(CLOSED_THREAD_FIND));
+  await act(() => useThreadFindStore.setState({ threadKey: "environment-local:reading-thread" }));
+  await chat.press("{Escape}");
+  expect(useThreadFindStore.getState().threadKey).toBeNull();
+  expect(selected()).toBe("Last.");
+  await chat.press("{Escape}");
+  expect(selected()).toBe("First. Last.");
+});
+
+it("tells a screen reader what the cursor is on", async () => {
+  await using chat = await openChat({
+    entries: [message("a", "assistant", "First.\n\nLast.")],
+  });
+  await chat.enter();
+  await expect.element(chat.screen.getByText("Last.").last()).toBeInTheDocument();
+  const spoken = () => document.querySelector("[aria-live].select-none")!.textContent;
+  expect(spoken()).toBe("Last.");
+  await chat.press("{ArrowUp}");
+  expect(spoken()).toBe("First.");
 });

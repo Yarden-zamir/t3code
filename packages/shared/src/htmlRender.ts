@@ -11,11 +11,13 @@ import {
   SIZE_CHANGED_METHOD,
   SHORTCUTS_METHOD,
   KEY_DOWN_METHOD,
+  LEAVE_KEYS_METHOD,
   OPEN_IMAGE_METHOD,
   SELECTION_METHOD,
   THEME_FRAGMENT_KEY,
   CONTAIN_SCROLL_FRAGMENT_KEY,
   INERT_LINKS_FRAGMENT_KEY,
+  FULLSCREEN_PARAM,
   FILE_PREVIEW_SCROLL_METHOD,
   FILE_PREVIEW_RESTORE_SCROLL_METHOD,
   FILE_PREVIEW_SCROLL_RESTORED_METHOD,
@@ -303,10 +305,13 @@ export const HTML_RENDER_LAYOUT_GUIDE = [
   "Let content set height; vh or height:100% on html/body is rejected or loops.",
 ].join(" ");
 
-export const HTML_RENDER_FULLSCREEN_PARAM = "t3-fullscreen";
+export const HTML_RENDER_FULLSCREEN_PARAM = FULLSCREEN_PARAM;
 
 // Served with the fullscreen document so previously published pages get the bridge too.
 export const HTML_RENDER_ESCAPE_SCRIPT = `<script>${escape}</script>`;
+
+/** Fork: the same for an MCP app, which every client gets. It does nothing without the parameter. */
+export const HTML_RENDER_KEYBOARD_SCRIPT = `<script>if(new URLSearchParams(location.search).has("${HTML_RENDER_FULLSCREEN_PARAM}")){${escape}}</script>`;
 
 export function readHtmlRenderContentSize(data: unknown) {
   if (typeof data !== "object" || data === null) return undefined;
@@ -518,6 +523,11 @@ export function htmlRenderShortcutsMessage(
   blocked: ReadonlyArray<HtmlRenderShortcut>,
 ) {
   return { jsonrpc: "2.0", method: SHORTCUTS_METHOD, params: { shortcuts, blocked } } as const;
+}
+
+/** Fork: tells a page whether the keys that always leave it do so now. */
+export function htmlRenderLeaveKeysMessage(entered: boolean) {
+  return { jsonrpc: "2.0", method: LEAVE_KEYS_METHOD, params: { entered } } as const;
 }
 
 export function htmlRenderResult(id: string | number) {

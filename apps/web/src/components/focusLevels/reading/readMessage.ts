@@ -1,7 +1,13 @@
 import { MARKDOWN_CHROME_SELECTOR } from "@t3tools/shared/markdownClipboard";
 
 import { isElementOfAnyWindow } from "../../../lib/ownerWindow";
-import type { ReadingBlock, ReadingMessage, ReadingSpan, ReadingThing } from "./readingCursor";
+import {
+  OBJECT,
+  type ReadingBlock,
+  type ReadingMessage,
+  type ReadingSpan,
+  type ReadingThing,
+} from "./readingCursor";
 
 /** Fork: reads the DOM of a message into the text model of `readingCursor.ts`, and back. */
 
@@ -20,14 +26,16 @@ const CONTROL_SELECTOR = [
 ].join(",");
 const FIELD_SELECTOR = "input, select, textarea, audio, video";
 const SKIPPED_SELECTOR =
-  "svg, script, style, template, noscript, [hidden], [aria-hidden='true'], .sr-only";
+  "svg, script, style, template, noscript, [hidden], [inert], [aria-hidden='true'], .sr-only";
 const BLOCK_SELECTOR =
   "address, article, aside, blockquote, dd, details, div, dl, dt, figcaption, figure, footer, h1, h2, h3, h4, h5, h6, header, hr, li, main, nav, ol, p, section, table, tbody, thead, ul";
 /** The time and the buttons of a message, and the header of a code block. */
 const CHROME_SELECTOR = `[data-object-menu-actions], [data-user-message-footer], [data-thread-find-ignore], ${MARKDOWN_CHROME_SELECTOR}`;
 /** A button after the content of one of these belongs to it, not to the text that follows. */
 const OWNER_SELECTOR = "p, li, .chat-markdown-table-container, .chat-markdown-codeblock";
-const COLLAPSED_SELECTOR = "[data-user-message-collapsed='true']";
+/** Long text that is cut off: a message, a plan, a script. The button that shows it all follows. */
+const CUT_SELECTOR = "[data-thread-find-fold]";
+const CUTTABLE_SELECTOR = "[data-thread-find-text]";
 /** What a person or an agent wrote. The time and other text around it is chrome. */
 const WRITTEN_SELECTOR = "[data-assistant-citation-source], [data-user-message-bubble]";
 /** Rows whose text is the label of their section, beside a time. */
@@ -38,11 +46,8 @@ const SECTION_ROW_KINDS = new Set([
   "work-live",
   "thinking",
 ]);
-/** Stands for an image or a page in the text. */
-const OBJECT = "\uFFFC";
-
 interface Chunk extends ReadingSpan {
-  /** An element stands for itself, such as a formula or an image. */
+  /** An element stands for itself, as `OBJECT`. */
   readonly node: Text | Element;
 }
 
@@ -53,6 +58,10 @@ export interface DomMessage extends ReadingMessage {
   /** For each of `blocks` that has nothing smaller, the element to outline. */
   readonly solids: ReadonlyArray<HTMLElement | null>;
 }
+
+/** Whether a click on it does something now. */
+export const isUsable = (element: Element) =>
+  element.checkVisibility() && !element.matches(":disabled, [aria-disabled='true']");
 
 type Writable<T> = { -readonly [K in keyof T]: T[K] };
 
@@ -154,8 +163,8 @@ export function readMessage(rows: ReadonlyArray<HTMLElement>): DomMessage {
       else read();
       return;
     }
-    if (element.matches(COLLAPSED_SELECTOR)) {
-      const toggle = element.parentElement?.querySelector<HTMLElement>("[aria-expanded]");
+    if (element.matches(CUT_SELECTOR)) {
+      const toggle = element.nextElementSibling?.querySelector<HTMLElement>("button");
       wholeBlock("whole", element, () => {
         if (toggle) addThing("section", toggle, () => visitChildren(element, false, true));
         else visitChildren(element, false, true);
@@ -163,10 +172,14 @@ export function readMessage(rows: ReadonlyArray<HTMLElement>): DomMessage {
       return;
     }
     if (!inThing && element.matches(CONTROL_SELECTOR)) {
-      if (elements.includes(element) || !element.checkVisibility()) return;
+      if (elements.includes(element) || !isUsable(element)) return;
       const section = element.matches(SECTION_SELECTOR);
       const label = element.textContent?.trim() ?? "";
-      if (section && label !== "" && !element.closest("[data-user-message-footer]")) {
+      if (
+        section &&
+        label !== "" &&
+        !element.parentElement?.previousElementSibling?.matches(CUTTABLE_SELECTOR)
+      ) {
         wholeBlock("whole", element, () =>
           addThing("section", element, () => {
             inSection = true;
@@ -194,8 +207,7 @@ export function readMessage(rows: ReadonlyArray<HTMLElement>): DomMessage {
       return;
     }
     if (element.matches("[data-markdown-math]")) {
-      const formula = element.getAttribute("data-markdown-copy")?.trim();
-      if (!quiet) append(element, formula || OBJECT);
+      if (!quiet) append(element, OBJECT);
       return;
     }
     const hush = quiet || isChrome(element);

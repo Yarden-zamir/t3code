@@ -149,14 +149,14 @@ export function isCloudflareAccessChallenged(url: string): boolean {
 }
 
 /** Applies upstream's Origin policy of the main window to the requests of its session. */
-/** One listener carries this policy and the connection catalog headers. Returns the way to drop it. */
-export function installMainWindowRemoteRequestHeaderPolicy(
+export function setMainWindowRequestHeaderPolicy(
   session: Pick<Electron.Session, "webRequest">,
   policy: MainWindowRequestHeaderPolicy,
-): () => void {
+): void {
   install(session.webRequest, policy.desktopOrigin);
   mainWindowPolicy = policy;
-  return () => {
-    mainWindowPolicy = null;
-  };
+}
+
+export function clearMainWindowRequestHeaderPolicy(): void {
+  mainWindowPolicy = null;
 }

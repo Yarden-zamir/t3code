@@ -25,6 +25,7 @@ import { makeComponentLogger } from "../app/DesktopObservability.ts";
 import * as DesktopState from "../app/DesktopState.ts";
 import { writeClipboardPng } from "../electron/ElectronClipboard.ts";
 import * as ElectronMenu from "../electron/ElectronMenu.ts";
+import * as ElectronRequestHeaders from "../electron/ElectronRequestHeaders.ts";
 import * as ElectronPowerMonitor from "../electron/ElectronPowerMonitor.ts";
 import { getDesktopOrigin, getDesktopUrl } from "../electron/ElectronProtocol.ts";
 import * as ElectronShell from "../electron/ElectronShell.ts";
@@ -57,10 +58,8 @@ import { makeAltMenuTap } from "./AltMenuTap.ts";
 import { linuxTrayHostAvailable } from "./LinuxTrayHost.ts";
 import { watchMacKeyHold } from "./MacKeyHold.ts";
 import { makeStrayMacMouseMoveCheck } from "./StrayMacMouseMove.ts";
-import { leaveInlinePageOnKey } from "./ForkLeaveInlinePage.ts";
 import { makeQuitShortcutHandler } from "./QuitHold.ts";
 import { copyContextMenuImage } from "./ContextMenuImage.ts";
-import { installMainWindowRemoteRequestHeaderPolicy } from "../electron/ElectronRequestHeaders.ts";
 import { resolveSpellCheckerLanguages } from "./SpellCheckerLanguages.ts";
 import { holdBackgroundThrottlingOff } from "./backgroundThrottling.ts";
 import { renderHtml } from "../DesktopHtml.ts";
@@ -1152,7 +1151,6 @@ export const make = Effect.gen(function* () {
       if (altMenuTap) {
         targetWindow.on("blur", altMenuTap.reset);
       }
-      leaveInlinePageOnKey(window.webContents, targetWindow.webContents);
       targetWindow.webContents.on("before-input-event", (event, input) => {
         quitShortcutHandler(event, input);
         if (targetWindow.isDestroyed()) return;
@@ -1470,18 +1468,16 @@ export const make = Effect.gen(function* () {
     // Desktop IPC only answers the main window, so register it before its renderer can call in.
     yield* electronWindow.setMain(window);
     remoteRequestHeaderOwner = window;
-    const detachRemoteRequestHeaders = installMainWindowRemoteRequestHeaderPolicy(
-      window.webContents.session,
-      {
-        desktopOrigin: getDesktopOrigin(environment.isDevelopment),
-        mainWebContentsId: window.webContents.id,
-        clerkFrontendApiHostname: DesktopClerk.desktopClerkFrontendApiHostname,
-        devServerOrigin: Option.getOrUndefined(
-          Option.map(environment.devServerUrl, (url) => url.origin),
-        ),
-        isDevelopment: environment.isDevelopment,
-      },
-    );
+    // Fork: one listener carries this policy and the connection catalog headers.
+    ElectronRequestHeaders.setMainWindowRequestHeaderPolicy(window.webContents.session, {
+      desktopOrigin: getDesktopOrigin(environment.isDevelopment),
+      mainWebContentsId: window.webContents.id,
+      clerkFrontendApiHostname: DesktopClerk.desktopClerkFrontendApiHostname,
+      devServerOrigin: Option.getOrUndefined(
+        Option.map(environment.devServerUrl, (url) => url.origin),
+      ),
+      isDevelopment: environment.isDevelopment,
+    });
     loadApplication();
     if (environment.isDevelopment) {
       window.webContents.openDevTools({ mode: "detach" });
@@ -1494,7 +1490,7 @@ export const make = Effect.gen(function* () {
       clearBoundsPersist();
       if (remoteRequestHeaderOwner === window) {
         remoteRequestHeaderOwner = null;
-        detachRemoteRequestHeaders();
+        ElectronRequestHeaders.clearMainWindowRequestHeaderPolicy();
       }
       void runPromise(electronWindow.clearMain(Option.some(window)));
     });

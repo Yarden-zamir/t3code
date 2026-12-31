@@ -5,7 +5,8 @@ export interface ReadingMarks {
   readonly show: (
     marks: {
       readonly ring: Element | null;
-      readonly numbered: ReadonlyArray<Element>;
+      /** Null for a number whose element is gone. */
+      readonly numbered: ReadonlyArray<Element | null>;
       /** Stands on the upper edge of the ring. */
       readonly hint: string | null;
     } | null,
@@ -64,7 +65,7 @@ export function makeReadingMarks(layer: HTMLElement): ReadingMarks {
       if (marks?.ring) add(marks.ring, RING);
       if (marks?.ring && marks.hint) add(marks.ring, HINT, marks.hint);
       for (const [index, target] of (marks?.numbered ?? []).entries()) {
-        add(target, BADGE, String(index + 1));
+        if (target) add(target, BADGE, String(index + 1));
       }
       place();
     },

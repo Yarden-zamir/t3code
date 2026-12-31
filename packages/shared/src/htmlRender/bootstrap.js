@@ -4,6 +4,7 @@ import { containedScrollIntoView } from "./scrollIntoView.js";
 import { listenForShortcuts } from "./shortcuts.js";
 import {
   CONTAIN_SCROLL_FRAGMENT_KEY,
+  FULLSCREEN_PARAM,
   HOST_CONTEXT_CHANGED_METHOD,
   INERT_LINKS_FRAGMENT_KEY,
   OPEN_LINK_METHOD,
@@ -143,7 +144,7 @@ if (sheet) {
     true,
   );
   if (window.parent !== window) {
-    listenForLeave();
+    if (new URLSearchParams(location.search).has(FULLSCREEN_PARAM)) listenForLeave();
     if (containScroll) Element.prototype.scrollIntoView = containedScrollIntoView;
     reportSize();
     listenForImages((message) => window.parent.postMessage(message, "*"));

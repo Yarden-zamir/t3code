@@ -870,7 +870,7 @@ Escape moves from the composer into the chat, then to the sidebar. In the chat, 
 - **Works on:** web, desktop, side chats and thread pop-outs.
 - The rules are in `focusLevels/reading/readingCursor.ts`, which knows no DOM. `readMessage.ts` turns the DOM of a message into its text, blocks and things to use. The place is a message and the text around an offset, so it survives a render, a stream and the virtual list.
 - The Cite prompt shows for a mouse selection only. For a key selection it would cover the next lines.
-- An inline page can only say "Escape was pressed and I did not use it". T3's script in the page reports Shift+Escape and F6 before the page sees them, and the desktop app catches them before the page gets any key.
+- An inline page can only say "Escape was pressed and I did not use it", and the chat listens to that only for a page entered with the keyboard. While it is entered, T3's script in the page reports Shift+Escape and F6 before the page sees them, and the desktop app catches them before the page gets any key.
 - While a turn runs, Escape in an empty composer stops it, unless your keybindings say otherwise.
 - Keys for thread actions, approvals and right panel tabs, and `mod+,` on web, work with the setting off.
 - `focusLevelHighlight` outlines the area that takes focus from a key.

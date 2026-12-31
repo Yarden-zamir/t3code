@@ -173,11 +173,14 @@ describe("moving", () => {
     expect(shown(at(moveSelection(chat, up, -1)))).toBe("It reads the file. Then it writes it.");
   });
 
-  it("keeps the size on a jump to another message", () => {
-    expect(shown(at(moveMessage(chat, select("thanks", "sentence", "Thank"), -1)))).toBe(
-      "It reads the file.",
-    );
-    expect(moveMessage(chat, select("thanks", "block", "Thank"), 1)).toBeNull();
+  it("jumps over what is not a message, without mounting it, and keeps the size", () => {
+    const jump = (from: ReadingSelection, direction: 1 | -1) =>
+      moveMessage(chat, from, direction, (id) => id !== "thanks");
+    expect(shown(at(jump(select("thanks", "sentence", "Thank"), -1)))).toBe("It reads the file.");
+    expect(jump(select("thanks", "block", "Thank"), 1)).toBeNull();
+    const tools = chatOf({ a: message("One"), tool: null, b: message("Two") });
+    const from = selectPiece("a", "block", { start: 0, end: 3 });
+    expect(at(moveMessage(tools, from, 1, (id) => id !== "tool")).head.id).toBe("b");
   });
 
   it("names a message that is not mounted, and skips one without text", () => {
