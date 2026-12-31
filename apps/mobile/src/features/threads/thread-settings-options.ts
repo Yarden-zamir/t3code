@@ -3,46 +3,38 @@ import {
   providerRuntimeModeLimitMessage,
 } from "@t3tools/client-runtime/contract-labels";
 import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
-import { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { ProviderRuntimeModeLimit } from "@t3tools/contracts/server";
 import { mSource, msg } from "gt-react-native";
 
 import type { MessageResolver } from "../../i18n/messages";
-import type { AppSymbolName } from "../../components/ui/AppSymbol";
 
-interface RuntimeModeDetails {
+export const RUNTIME_MODE_CHOICES: ReadonlyArray<{
+  readonly mode: RuntimeMode;
   readonly label: string;
   readonly description: string;
-  readonly icon: AppSymbolName;
-}
-
-/** Icons match the web composer's runtime mode picker. */
-export const RUNTIME_MODE_DETAILS: Record<RuntimeMode, RuntimeModeDetails> = {
-  "approval-required": {
+}> = [
+  {
+    mode: "approval-required",
     label: msg("Supervised"),
     description: msg("Ask before commands and file changes."),
-    icon: "lock",
   },
-  "auto-accept-edits": {
+  {
+    mode: "auto-accept-edits",
     label: msg("Auto-accept edits"),
     description: msg("Auto-approve edits, ask before other actions."),
-    icon: "pencil",
   },
-  auto: {
+  {
+    mode: "auto",
     label: msg("Auto"),
     description: msg("Supported providers approve routine actions; others still ask."),
-    icon: "checkmark.shield",
   },
-  "full-access": {
+  {
+    mode: "full-access",
     label: msg("Full access"),
     description: msg("Allow commands and edits without prompts."),
-    icon: "lock.open",
   },
-};
-
-export const RUNTIME_MODE_CHOICES: ReadonlyArray<
-  RuntimeModeDetails & { readonly mode: RuntimeMode }
-> = RuntimeMode.literals.map((mode) => ({ mode, ...RUNTIME_MODE_DETAILS[mode] }));
+];
 
 export function runtimeModeChoicesForSupportedModes(
   supportedRuntimeModes: ReadonlyArray<RuntimeMode> | undefined,

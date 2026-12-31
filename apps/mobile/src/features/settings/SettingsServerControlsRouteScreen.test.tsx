@@ -49,7 +49,6 @@ vi.mock("../../state/preferences", () => ({
   mobilePreferencesAtom: {},
   saveMobilePreferences: {},
 }));
-vi.mock("./ForkAccounts", () => ({ LinkRow: () => null }));
 vi.mock("./components/AutoSettleDaysField", () => ({ AutoSettleDaysField: () => null }));
 vi.mock("./components/IssueTrackerList", () => ({ IssueTrackerList: () => null }));
 vi.mock("./components/SourceControlAccounts", () => ({ ProjectAccountSection: () => null }));

@@ -115,7 +115,8 @@ import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thr
 import type { WorkflowOpening } from "@t3tools/client-runtime/state/subagentRuntime";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
-import { hasThreadLinks, parseThreadLinkHref, formatThreadLink } from "@t3tools/shared/threadLinks";
+import { hasThreadLinks, hostedThreadLink, parseThreadLinkHref } from "@t3tools/shared/threadLinks";
+import { PROMPT_LINK_MAX_PROMPT_LENGTH, sanitizeLinkedPrompt } from "@t3tools/shared/promptLinks";
 import { parseWorkflowRunHref } from "@t3tools/shared/workflowRunLinks";
 import {
   parseComposerContextHref,
@@ -256,8 +257,10 @@ import {
   type MediaVideoPreviewSource,
 } from "../../lib/videoPreviewSource";
 import { CopyTextButton } from "./CopyTextButton";
+import { Menu } from "../../components/ui/Menu";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { useBarInset, useContentTopInset } from "../../components/ui/useBarInset";
+import { copyPromptLink } from "../prompt-links/prompt-link-actions";
 import {
   parseReviewCommentMessageSegments,
   reviewCommentChipLabel,
@@ -421,8 +424,6 @@ import {
   findLatestTurnChangingFile,
   type ThreadCheckpointSummary,
 } from "@t3tools/client-runtime/state/thread-checkpoints";
-import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
-import { threadLinkMessageId } from "@t3tools/shared/threadMessageLinks";
 import { getReviewSectionIdForCheckpoint } from "../review/reviewModel";
 import { setReviewSelectedSectionIdForThread } from "../review/reviewState";
 import { mediaLibraryKind } from "../../lib/saveToMediaLibrary";
@@ -446,14 +447,6 @@ import {
 } from "./threadFeedEndFollow";
 import { useMessageTimeFormatter } from "./useMessageTimeFormatter";
 import { perfProbe, type PerfProbe } from "../development/perf-probe-hooks";
-import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
-import { ForkMessageCopyButton } from "./ForkMessageCopyButton";
-import { useForkThreadLinks, useForkThreadMarkers } from "./forkThreadLinks";
-import {
-  ForkMessageLinkNote,
-  useForkMessageLinkTarget,
-  type ForkMessageLinkRequest,
-} from "./forkMessageLinks";
 
 // iOS interactive dismissal starts only once the finger reaches the keyboard, below the floating
 // composer, so a drag toward older messages dismisses it explicitly.
@@ -487,8 +480,7 @@ export interface ThreadFeedHistoryControls {
   readonly hasMoreHistory: boolean;
   readonly loading: boolean;
   readonly error: string | null;
-  /** Loads the next page, or through `throughEntryId` when a message link needs that message. */
-  readonly onLoadEarlier: (throughEntryId?: string) => Promise<unknown> | void;
+  readonly onLoadEarlier: () => void;
   /** Loads the entry: the history down to it, or the page around it when it is far back. */
   readonly onLoadThrough: (entryId: string) => void;
   readonly gaps: ReadonlyArray<ThreadHistoryGapSeam>;
@@ -547,14 +539,60 @@ export interface ThreadFeedProps {
   readonly usesAutomaticContentInsets?: boolean;
   readonly onHeaderMaterialVisibilityChange?: (visible: boolean) => void;
   readonly onIsAtEndChange?: (isAtEnd: boolean) => void;
-  /** Fork: a message link's target. See forkMessageLinks. */
-  readonly forkMessageLink?: ForkMessageLinkRequest | undefined;
-  readonly forkThreadSynced?: boolean;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
   readonly onUseArtifactTemplate?: (template: CodexArtifactTemplate) => void;
   readonly canCiteInThread?: boolean;
   readonly onCiteAssistantText?: (citation: AssistantCitation) => boolean;
   readonly onAttachPreviewFile?: AttachPreviewFile | undefined;
+}
+
+const USER_MESSAGE_COPY_MENU_ACTIONS = [
+  { id: "copy-prompt-link", title: msg("Copy prompt link"), image: "link" },
+];
+
+function UserMessageCopyButton(props: {
+  readonly text: string;
+  readonly onBeforeCopy: () => void;
+  readonly onCopy: (() => Promise<void>) | undefined;
+  readonly tintColor: ColorValue;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const button = (
+    <CopyTextButton
+      accessibilityLabel={gt`Copy message`}
+      text={props.text}
+      onBeforeCopy={props.onBeforeCopy}
+      onCopy={props.onCopy}
+      tintColor={props.tintColor}
+      buttonSize={28}
+      iconSize={13}
+    />
+  );
+  const linkText = replaceComposerContextReferences(props.text, (reference) => reference.label);
+  if (
+    linkText.length > PROMPT_LINK_MAX_PROMPT_LENGTH ||
+    sanitizeLinkedPrompt(linkText).text.length === 0
+  ) {
+    return button;
+  }
+  return (
+    <Menu
+      actions={USER_MESSAGE_COPY_MENU_ACTIONS.map((action) => ({
+        ...action,
+        title: m(action.title),
+      }))}
+      onPressAction={({ nativeEvent }) => {
+        if (nativeEvent.event === "copy-prompt-link") {
+          props.onBeforeCopy();
+          void copyPromptLink(linkText);
+        }
+      }}
+      shouldOpenOnLongPress
+    >
+      {button}
+    </Menu>
+  );
 }
 
 function AssistantForkButton(props: {
@@ -1456,7 +1494,6 @@ function useFileLinkCheckpoints(
 const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   readonly markdown: string;
   readonly environmentId: EnvironmentId;
-  readonly threadId: ThreadId;
   readonly citationSource?: Pick<AssistantCitation, "threadId" | "messageId">;
   readonly onCopyThought?: () => void;
   readonly onCiteAssistantText?: (citation: AssistantCitation) => void;
@@ -1474,10 +1511,7 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   const m = useMessages();
   const gt = useGT();
   const locale = useFormattingLocale();
-  const liveMarkdown = useLiveThreadLinkLabels(
-    useForkThreadMarkers(props.markdown, props.environmentId, props.threadId),
-    props.environmentId,
-  );
+  const liveMarkdown = useLiveThreadLinkLabels(props.markdown, props.environmentId);
   const [quoteSelection, setQuoteSelection] = useState<{
     markdown: string;
     selectors: ReturnType<typeof collectMobileAssistantTextSelectors>;
@@ -1884,8 +1918,6 @@ function ThreadHomeWidgetUnsupported() {
 /** Automation prompts are long, repeated runbooks; a folded bubble keeps them out of the way. */
 function ThreadAutomationMessageRow(props: {
   readonly environmentId: EnvironmentId;
-  readonly threadId: ThreadId;
-  readonly messageId: MessageId;
   readonly text: string;
   readonly context?: OrchestrationMessageContext;
   readonly scheduledTaskId: ScheduledTaskId | undefined;
@@ -1905,7 +1937,6 @@ function ThreadAutomationMessageRow(props: {
   readonly note: ReactNode;
 }) {
   const gt = useGT();
-  const m = useMessages();
   const navigation = useNavigation();
   const tasks = useEnvironmentQuery(
     props.scheduledTaskId
@@ -1994,16 +2025,10 @@ function ThreadAutomationMessageRow(props: {
           <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
             {props.timestampLabel}
           </Text>
-          <ForkMessageCopyButton
-            environmentId={props.environmentId}
-            threadId={props.threadId}
-            messageId={props.messageId}
-            promptLink
-            accessibilityLabel={m(msg("Copy message"))}
-            buttonSize={28}
-            iconSize={13}
+          <UserMessageCopyButton
             text={props.text}
             onBeforeCopy={props.onCancelPendingWorkRowCopy}
+            onCopy={undefined}
             tintColor={props.iconSubtleColor}
           />
         </View>
@@ -2221,25 +2246,22 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
       {...(enterAnimated ? { entering: FadeIn.duration(220) } : {})}
     >
       {renderedText.trim().length > 0 ? (
-        <View>
-          <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
-            <AssistantMarkdownContent
-              markdown={shownMarkdown}
-              environmentId={props.environmentId}
-              threadId={props.threadId}
-              citationSource={{ threadId: props.threadId, messageId: message.id }}
-              onCiteAssistantText={props.onCiteAssistantText}
-              markdownStyles={props.markdownStyles}
-              linkHandlers={props.markdownLinkHandlers}
-              reply={message.projectedItem}
-              onUseArtifactTemplate={props.onUseArtifactTemplate}
-              renderImage={props.renderMarkdownImage}
-              skills={props.skills}
-              readAloudId={readAloudId}
-              readAloudReadable={showAssistantMeta}
-            />
-          </MarkdownImageAvailableWidthContext>
-        </View>
+        <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
+          <AssistantMarkdownContent
+            markdown={shownMarkdown}
+            environmentId={props.environmentId}
+            citationSource={{ threadId: props.threadId, messageId: message.id }}
+            onCiteAssistantText={props.onCiteAssistantText}
+            markdownStyles={props.markdownStyles}
+            linkHandlers={props.markdownLinkHandlers}
+            reply={message.projectedItem}
+            onUseArtifactTemplate={props.onUseArtifactTemplate}
+            renderImage={props.renderMarkdownImage}
+            skills={props.skills}
+            readAloudId={readAloudId}
+            readAloudReadable={showAssistantMeta}
+          />
+        </MarkdownImageAvailableWidthContext>
       ) : null}
       <MessageAttachmentList
         attachments={attachments}
@@ -2249,10 +2271,7 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
       />
       {showAssistantMeta ? (
         <View className="mt-1 flex-row items-center gap-1">
-          <ForkMessageCopyButton
-            environmentId={props.environmentId}
-            threadId={props.threadId}
-            messageId={message.id}
+          <CopyTextButton
             accessibilityLabel={m(msg("Copy message"))}
             text={renderedText}
             onBeforeCopy={props.onCancelPendingWorkRowCopy}
@@ -2281,27 +2300,13 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
             text={renderedText}
             buttonSize={props.replyActionSize.button}
             iconSize={props.replyActionSize.icon}
-            environmentId={props.environmentId}
-            threadId={props.threadId}
             windowsDrivePaths={props.markdownLinkHandlers.windowsDrivePaths}
           />
           <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
             {props.formatMessageTime(message.updatedAt)}
           </Text>
         </View>
-      ) : (
-        <ForkMessageCopyButton
-          environmentId={props.environmentId}
-          threadId={props.threadId}
-          messageId={message.id}
-          text={renderedText}
-          accessibilityLabel={m(msg("Copy message"))}
-          tintColor={iconSubtleColor}
-          buttonSize={28}
-          iconSize={13}
-          menuOnly
-        />
-      )}
+      ) : null}
     </Animated.View>
   );
 
@@ -2523,7 +2528,6 @@ function renderFeedEntry(
           <AssistantMarkdownContent
             markdown={entry.text}
             environmentId={props.environmentId}
-            threadId={props.threadId}
             citationSource={{ threadId: props.threadId, messageId: MessageId.make(entry.itemId) }}
             onCiteAssistantText={props.onCiteAssistantText}
             markdownStyles={markdownStyles.assistant}
@@ -2806,8 +2810,6 @@ function renderFeedEntry(
       return (
         <ThreadAutomationMessageRow
           environmentId={props.environmentId}
-          threadId={props.threadId}
-          messageId={message.id}
           text={presentation.text}
           context={message.context}
           scheduledTaskId={presentation.scheduledTaskId}
@@ -3146,15 +3148,8 @@ function renderFeedEntry(
                   <SymbolView name="pencil" size={14} tintColor={iconSubtleColor} />
                 </Pressable>
               ) : null}
-              {renderedText.trim().length > 0 || !entry.pendingMessage || entry.acknowledged ? (
-                <ForkMessageCopyButton
-                  environmentId={props.environmentId}
-                  threadId={props.threadId}
-                  messageId={entry.pendingMessage && !entry.acknowledged ? null : message.id}
-                  promptLink
-                  accessibilityLabel={m(msg("Copy message"))}
-                  buttonSize={28}
-                  iconSize={13}
+              {renderedText.trim().length > 0 ? (
+                <UserMessageCopyButton
                   text={renderedText}
                   onBeforeCopy={props.onCancelPendingWorkRowCopy}
                   onCopy={
@@ -3613,8 +3608,6 @@ function DisclosureRow(props: {
   itemKey: string;
   index: number;
   layout: DisclosureLayout | null;
-  /** Fork: highlights the row that a message link opened. */
-  className?: string | undefined;
   dimmed: boolean;
   children: ReactNode;
 }) {
@@ -3657,7 +3650,6 @@ function DisclosureRow(props: {
   return (
     <Animated.View
       collapsable={false}
-      className={props.className}
       style={
         layout
           ? {
@@ -3778,8 +3770,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   });
   const { copiedRowId, expandedWorkGroups, expandedWorkRows, runFolds, revealedMessageId } =
     interactionState;
-  // Fork: a message-link scroll keeps the list off the end until the user drags.
-  const [forkLinkHoldsPosition, setForkLinkHoldsPosition] = useState(false);
   const expandedTurnIds = runFolds.expandedRunIds;
   const markdownLinkRequest = useRef<AbortController | null>(null);
   const onInlinePlaybackStart = () => {
@@ -3890,8 +3880,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   );
   const screenColor = theme["--color-screen"];
   const userBubbleColor = theme["--color-user-bubble"];
-  const forkThreadLinks = useForkThreadLinks(props.environmentId);
-  const selectMessageThread = useSelectWorkspaceDetail();
   const openSkillInstructions = (path: string) => {
     void Haptics.selectionAsync();
     navigation.navigate("ThreadFile", {
@@ -4095,7 +4083,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     reply?: MarkdownLinkReply,
     withGallery?: (source: FilePreviewSource) => FilePreviewSource,
   ) => {
-    if (forkThreadLinks.openKnownThread(href)) return;
     markdownLinkRequest.current?.abort();
     const request = new AbortController();
     markdownLinkRequest.current = request;
@@ -4116,23 +4103,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     }
     if (parseMessageThreadLink(href)) {
       const target = resolveLinkedThread(href);
-      if (target) {
-        // Fork: `openThreadLink` stays on or pops to an open thread without params, which would
-        // drop the message of a message link. Selecting the thread passes `message` on.
-        const messageParams = forkThreadLinks.messageParams(href);
-        if (messageParams.message !== undefined) {
-          selectMessageThread({
-            name: "Thread",
-            params: {
-              environmentId: String(target.environmentId),
-              threadId: String(target.threadId),
-              ...messageParams,
-            },
-          });
-        } else {
-          openThreadLink(target);
-        }
-      }
+      if (target) openThreadLink(target);
       return;
     }
     const workflowRun = parseWorkflowRunHref(href);
@@ -4262,9 +4233,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         standalone,
       ),
     onLinkPress: (href, reply) => onMarkdownLinkPress(href, false, reply),
-    // Fork: with `threadAddressing` on, the fork pill also covers web addresses and message links.
-    linkCustomization: (href) =>
-      forkThreadLinks.linkCustomization(href) ?? enrichedThreadLinkCustomization(href),
+    linkCustomization: enrichedThreadLinkCustomization,
     onImagePress: (href, withGallery) => onMarkdownLinkPress(href, true, undefined, withGallery),
     resolveImageSource,
     windowsDrivePaths,
@@ -4337,15 +4306,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         if (actionId === "open-thread") onMarkdownLinkPress(href);
         else if (actionId === "copy-thread-link") {
           cancelPendingWorkRowCopy();
-          // Fork: a t3-thread link; the fork app has no hosted-origin App Links. Revisit when it does.
-          const title =
-            appAtomRegistry.get(environmentThreadShells.threadShellAtom(thread))?.title ?? "";
-          const messageId = threadLinkMessageId(href);
-          copyTextWithHaptic(
-            messageId === null
-              ? threadChipCopyTarget(thread, title).value
-              : formatThreadLink(thread, title, messageId),
-          );
+          copyTextWithHaptic(hostedThreadLink(thread));
         }
         return;
       }
@@ -4551,7 +4512,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     <AssistantMarkdownContent
       markdown={text}
       environmentId={props.environmentId}
-      threadId={props.threadId}
       onCopyThought={options?.copyThought ? () => void copyThought(text) : undefined}
       {...(options?.sourceId
         ? {
@@ -4670,23 +4630,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     },
     [],
   );
-  // Fork: a user drag ends a message-link scroll and gives end maintenance back to the list.
-  const handleScrollBeginDrag = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    isDraggingRef.current = true;
-    keyboardDismissDragOriginRef.current =
-      Platform.OS === "ios" && KeyboardController.isVisible()
-        ? event.nativeEvent.contentOffset.y
-        : null;
-    reflowAnchorRef.current = null;
-    markReadAloudUserScroll();
-    reflowScrollPendingRef.current = false;
-    if (reflowSettleFrameRef.current !== null) {
-      cancelAnimationFrame(reflowSettleFrameRef.current);
-      reflowSettleFrameRef.current = null;
-    }
-    forkMessageLink.cancel();
-    setForkLinkHoldsPosition(false);
-  };
   const [workGroupScrollPositions] = useState(
     () => new Map<string, ThreadWorkGroupScrollPosition>(),
   );
@@ -4713,7 +4656,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     setInteractionState((current) => ({ ...current, revealedMessageId: jumpToMessageId }));
   }
   const [appendPendingTurn] = useState(createPendingTurnAppender);
-  const { presentation: transcriptFeed, failedRunIds } = useThreadFeedPresentation(
+  const { presentation: basePresentedFeed, failedRunIds } = useThreadFeedPresentation(
     props,
     expandedTurnIds,
     expandedWorkGroups,
@@ -4724,11 +4667,11 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const presentedFeed = useMemo(
     () =>
       appendGuestPendingMessages(
-        appendPendingTurn(transcriptFeed, { zen: props.toolCallVisibility === "zen" }, m),
+        appendPendingTurn(basePresentedFeed, { zen: props.toolCallVisibility === "zen" }, m),
         guestShare,
         m,
       ),
-    [appendPendingTurn, transcriptFeed, props.toolCallVisibility, m, guestShare],
+    [appendPendingTurn, basePresentedFeed, props.toolCallVisibility, m, guestShare],
   );
   const pendingFoldMessageId =
     presentedFeed.findLast((entry) => entry.type === "pending-fold")?.messageId ?? null;
@@ -4747,23 +4690,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       runFolds: expandRunFold(current.runFolds, jumpRunId),
     }));
   }
-  // Fork: pending-turn and guest rows only follow the transcript, so transcript indexes are list indexes.
-  const forkMessageLink = useForkMessageLinkTarget({
-    request: props.forkMessageLink,
-    synced: props.forkThreadSynced ?? true,
-    feed: props.feed,
-    presentedFeed: transcriptFeed,
-    historyControls: props.historyControls,
-    listRef,
-    viewOffset: anchorTopInset + CHAT_LIST_ANCHOR_OFFSET,
-    expandedTurnIds,
-    expandRun: (runId) =>
-      setInteractionState((current) => ({
-        ...current,
-        runFolds: expandRunFold(current.runFolds, runId),
-      })),
-    stopEndFollow: () => setForkLinkHoldsPosition(true),
-  });
   const handedOffSetup =
     props.worktreeSetup && worktreeSetupHandedOff(props.worktreeSetup)
       ? props.worktreeSetup.snapshot
@@ -5486,9 +5412,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       itemKey={info.item.id}
       index={info.index}
       layout={disclosureLayout}
-      className={
-        forkMessageLink.highlightedRowId === info.item.id ? "rounded-xl bg-primary/10" : undefined
-      }
       // Messages waiting to send are this device's own, so they stay clear.
       dimmed={
         props.syncing === true &&
@@ -5636,14 +5559,12 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             // A send with the keyboard open scrolls to the end once the keyboard has closed; following
             // the new row while it closes jumps the feed against the keyboard.
             maintainScrollAtEnd={
-              jumpReady || forkLinkHoldsPosition || props.sendingWithKeyboard
-                ? false
-                : THREAD_FEED_MAINTAIN_SCROLL_AT_END
+              jumpReady || props.sendingWithKeyboard ? false : THREAD_FEED_MAINTAIN_SCROLL_AT_END
             }
             maintainScrollAtEndThreshold={THREAD_FEED_MAINTAIN_SCROLL_AT_END_THRESHOLD}
             maintainVisibleContentPosition
             data={groupedFeed}
-            extraData={{ ...listExtraData, forkHighlight: forkMessageLink.highlightedRowId }}
+            extraData={listExtraData}
             renderItem={renderItem}
             viewabilityConfig={THREAD_MEDIA_VIEWABILITY_CONFIG}
             keyExtractor={(entry) => entry.id}
@@ -5691,7 +5612,20 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             }}
             onItemSizeChanged={handleItemSizeChanged}
             onScroll={handleScroll}
-            onScrollBeginDrag={handleScrollBeginDrag}
+            onScrollBeginDrag={(event) => {
+              isDraggingRef.current = true;
+              keyboardDismissDragOriginRef.current =
+                Platform.OS === "ios" && KeyboardController.isVisible()
+                  ? event.nativeEvent.contentOffset.y
+                  : null;
+              reflowAnchorRef.current = null;
+              markReadAloudUserScroll();
+              reflowScrollPendingRef.current = false;
+              if (reflowSettleFrameRef.current !== null) {
+                cancelAnimationFrame(reflowSettleFrameRef.current);
+                reflowSettleFrameRef.current = null;
+              }
+            }}
             onScrollEndDrag={() => {
               isDraggingRef.current = false;
               keyboardDismissDragOriginRef.current = null;
@@ -5762,11 +5696,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             />
           </View>
         ) : null}
-        <ForkMessageLinkNote
-          visible={forkMessageLink.notFound}
-          top={topContentInset}
-          onDismiss={forkMessageLink.dismissNote}
-        />
         <VideoPreviewModal
           source={expandedVideo}
           onRequestClose={closeVideoPreview}
@@ -5837,7 +5766,7 @@ function ThreadFeedLoadEarlierControl(props: ThreadFeedHistoryControls) {
             tone="secondary"
             accessibilityLabel={gt`Load earlier activity`}
             disabled={props.loading}
-            onPress={() => void props.onLoadEarlier()}
+            onPress={props.onLoadEarlier}
             icon="chevron.up"
             loading={props.loading}
           />

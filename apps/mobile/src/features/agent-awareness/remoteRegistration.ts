@@ -48,7 +48,7 @@ import {
   startAgentLiveActivity,
 } from "./agentLiveActivity";
 import { resolveCloudPublicConfig } from "../cloud/publicConfig";
-import { isForkApk, supportsAgentAwarenessPush } from "./capabilities";
+import { supportsAgentAwarenessPush } from "./capabilities";
 import { liveActivityEnvironmentAtom } from "./liveActivityEnvironment";
 import { makeRelayDeviceRegistrationRequest, resolveApsEnvironment } from "./registrationPayload";
 
@@ -777,8 +777,7 @@ const registerDevice = Effect.fn("remoteRegistration.registerDevice")(function* 
   input: RegisterDeviceInput = {},
   expectedGeneration = deviceRegistrationGeneration,
 ): Effect.fn.Return<void, AgentAwarenessRegistrationError, AgentAwarenessRegistrationServices> {
-  // Fork: the relay cannot push to the fork APK, which has another Firebase project.
-  if (!canRegisterPushNotifications() || isForkApk()) {
+  if (!canRegisterPushNotifications()) {
     return;
   }
 

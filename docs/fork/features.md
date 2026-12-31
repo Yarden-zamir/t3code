@@ -5,7 +5,7 @@ The user-facing features of the fork [Yarden-zamir/t3code](https://github.com/Ya
 Each section names:
 
 - **Setting:** the settings key, its default and its place in Settings. A server setting applies to every client of that environment. A client setting applies to one browser or device.
-- **Works on:** web, desktop and mobile. "Server" means that the server does it for every client. "Mobile" means `apps/mobile`. The future client `apps/mobile-nitro` has only the fork parts that a section names.
+- **Works on:** web, desktop and mobile. "Server" means that the server does it for every client. "Mobile" means T3 Nitro, the fork's phone app (`apps/mobile-nitro`). The fork does no work in the old phone app `apps/mobile`, see [The old phone app](operations.md#the-old-phone-app). "Planned for Nitro" marks a part that only the old app had.
 - **Limits:** known limits, each with the condition to revisit it.
 
 ## Remote access
@@ -14,12 +14,11 @@ Each section names:
 
 A saved environment sends its own request headers, for example a Cloudflare Access service token.
 
-- **Setting:** per saved environment. On desktop, edit them in Settings > Environments. On mobile, enter the token under "Cloudflare Access service token" in Add environment, or in the settings of the environment.
-- **Works on:** desktop, mobile. The mobile app sends the headers on API requests, the WebSocket, attachment uploads and downloads, the attachment text preview, and project, attachment and Markdown images (also SVG).
-- **Limits:** the mobile app does not send them for provider icons, the media gallery, audio and video, thread link previews and web views. Web views cannot limit their sub-requests and redirects to one origin. Revisit when a missing request type blocks a real use.
-- **Nitro (`apps/mobile-nitro`, Android):** the token fields are in Add environment and on the page of each route. Every fetch, socket, upload, download, image, PDF, audio and video sends the headers, and so do the signed files (`/api/assets/`) that a web view loads. A header goes only to its exact origin: each redirect hop is checked again, uploads and sockets follow no redirect, and `patches/nitro-networking@0.6.1.patch` stops the fetch of Nitro from carrying headers to another origin. Native code reads the headers from the encrypted connection catalog ([ForkRequestHeaders.kt](../../apps/mobile-nitro/Modules/T3Platform/android/src/main/java/com/margelo/nitro/app/t3platform/ForkRequestHeaders.kt)).
-- **Nitro, off on purpose:** upstream asks each saved machine before JavaScript runs. The fork turns that early request off, because native code cannot tell a login page from the answer of the machine.
-- **Nitro limits:** the sockets and uploads that a web page opens itself, in the browser preview and the device viewer, send no headers. Both viewers say so and stop after a few tries. Revisit when one of them is needed behind Access. On iOS, the Nitro app sends no request headers yet and refuses a kitshn invite. Revisit when its network library has the same patch as Android.
+- **Setting:** per saved environment. On desktop, edit them in Settings > Environments. On mobile, enter the token under "Cloudflare Access service token".
+- **Works on:** desktop, mobile (Android).
+- **Mobile:** the token fields are in Add environment and on the page of each route. Every fetch, socket, upload, download, image, PDF, audio and video sends the headers, and so do the signed files (`/api/assets/`) that a web view loads. A header goes only to its exact origin: each redirect hop is checked again, uploads and sockets follow no redirect, and `patches/nitro-networking@0.6.1.patch` stops the fetch of Nitro from carrying headers to another origin. Native code reads the headers from the encrypted connection catalog ([ForkRequestHeaders.kt](../../apps/mobile-nitro/Modules/T3Platform/android/src/main/java/com/margelo/nitro/app/t3platform/ForkRequestHeaders.kt)).
+- **Mobile, off on purpose:** upstream asks each saved machine before JavaScript runs. The fork turns that early request off, because native code cannot tell a login page from the answer of the machine.
+- **Limits:** the sockets and uploads that a web page opens itself, in the browser preview and the device viewer, send no headers. Both viewers say so and stop after a few tries. Revisit when one of them is needed behind Access. On iOS, the Nitro app sends no request headers yet and refuses a kitshn invite. Revisit when its network library has the same patch as Android.
 
 ### Tunnel pairing
 
@@ -54,9 +53,9 @@ The server and the desktop app make only the background network contact that the
 - **Changes while running:** turning kitshn off ends a running kitshn connection, and turning it on again reconnects, without a restart.
 - **Saved values:** a machine that saved any kind keeps its own record when the defaults change. A settings file that the server cannot read or decode blocks every kind, and so does the desktop app when it cannot read the file. A missing file means the defaults.
 - **Managed policy:** a kind that the administrator's policy turns off stays blocked, whatever the user sets: `limits.telemetry: false` blocks usage telemetry, `limits.updates.mode: "off"` blocks automatic update checks, and `limits.connect: false` (or `limits.clients` without `remote`) blocks T3 Connect. The row of that kind, in Settings and on the Welcome page, is off, locked and says "Set by your organization's policy". A policy that locks `backgroundNetworkOverrides` locks every per-kind switch; the desktop update poll applies the policy's locks and defaults for these two settings, as the server does.
-- **Works on:** server, desktop (update polls, and T3 Connect sign-in at launch; a missing settings file means the defaults). Web and mobile show the setting with the same switches under Advanced. The `apps/mobile-nitro` client shows it in Settings > Maintenance.
+- **Works on:** server, desktop (update polls, and T3 Connect sign-in at launch; a missing settings file means the defaults). Web and mobile show the setting with the same switches under Advanced. On mobile it is in Settings > Maintenance.
 - **Agents:** `t3_environment_preferences_update` sets both values on each machine. They are machine-local, so kitshn does not sync them.
-- **Limits:** the desktop app reads the setting for T3 Connect sign-in once at launch. A change applies after a restart of the app. The mobile apps have no launch gate: fork builds of them ship without T3 Connect sign-in. In `apps/mobile-nitro`, `T3_CONNECT` in `src/cloud/forkConnect.ts` turns off Clerk, the relay and its push, and hides their rows.
+- **Limits:** the desktop app reads the setting for T3 Connect sign-in once at launch. A change applies after a restart of the app. The mobile app has no launch gate: it ships without T3 Connect sign-in. There, `T3_CONNECT` in `src/cloud/forkConnect.ts` turns off Clerk, the relay and its push, and hides their rows.
 
 ### Quiet reconnect after restart
 
@@ -77,33 +76,6 @@ After an update, macOS can ask for the keychain password, because it knows the a
 - **Damaged file, one with a lost key, or one of a newer version:** on macOS, Windows and Linux, the notice says that the saved connections cannot be read, and the file stays as it is. **Start a new list** replaces it after a question, and keeps a copy next to it in the state folder. It replaces only a file that the app read and could not decrypt or understand. Until then no other machine can be added.
 - **Pairing:** a pairing code, an SSH setup and a kitshn device invite are refused before their one-time code is used.
 - **Limits:** a link to a thread on another machine is not kept during the wait, so open it again after the reload. A sign-in to T3 Connect during the wait cannot save its session. Revisit when the fork gets T3 Connect. The question comes back with each new build. A quit or an update during the question ends the app at once, because Chromium would wait for the answer.
-
-### Sync timings on mobile
-
-Settings > About > Diagnostics > Sync timings, below the crash reports, shows how long the app needs to sync chats, so that a slow sync can be measured on the phone. Each run is one cold start or one return to the foreground. For each environment, a run shows the time of each sync step and the duration of the connection steps:
-
-- the cached list shown, "synchronizing", the socket ready, the HTTP snapshot applied and "live";
-- the open thread: when it first shows messages, "synchronizing" and "live";
-- the foreground probe result: alive, silent, timed out or failed;
-- the message cache warm-up: its start, its end and the time for each thread;
-- the route checks, the bearer authorization, the connection, the HTTP snapshot, the cached shell load and the silent socket check.
-
-"Copy sync timings" copies all runs as text. The text names environments by their label, never by address.
-
-- **Setting:** none. The timings stay in memory and cost no network traffic.
-- **Works on:** mobile. The recorder is in `packages/client-runtime`, so web can show it later.
-- **Limits:** the app keeps the cold start and the last 10 returns to the foreground. A restart clears them. The cold start time counts from when the app code loaded, not from the start of the process.
-
-### Message cache warm-up on mobile
-
-When the chat list of an environment is live, the app loads recent chats into its message cache. A chat that was never opened on the phone then shows its messages at once.
-
-- The app considers the top 5 non-settled chats per environment that the chat list shows: unread and waiting chats first, then the newest active chats. Child, delegated, hidden and settled chats are left out. A chat with a running turn is left out, because the cache saves it only after the turn ends. Each chat loads the same latest window that an opened chat loads.
-- It loads one chat and one environment at a time after a short settle delay, and only when no user-opened chat synchronizes. Opening a chat or losing the connection interrupts an in-flight warm-up immediately.
-- It checks every readable thread cache schema version and remembers each confirmed chat revision in memory, so schema upgrades, uncacheable large chats and unchanged snapshots do not re-warm on every reconnect. It stops when the app goes to the background and resumes when the app returns or the chat list becomes live.
-- **Setting:** server setting `mobileWarmRecentChats` (on by default). Mobile Settings > Fork > "Warm recent chats", or T3 Settings > Appearance > Mobile app. Agents use `kitshn op t3.set_setting`. When it is off for an environment, no warm-up runs there.
-- **Works on:** mobile.
-- **Limits:** each chat costs the server one thread snapshot and one subscription, the same as an opened chat. The cache check compares the phone clock with the server clock, so a phone clock that runs ahead can skip a chat that changed. That chat then loads when it opens, as before.
 
 ### Credential prefixes and masking
 
@@ -226,14 +198,14 @@ Settings > Machines shows how to join this machine to kitshn, and the kitshn set
 
 ### Device invites
 
-A phone or a desktop app joins kitshn with its own device token (K-1601). On the kitshn map, "Add device" gives a one-time link `https://<kitshn>/join/device#code=…`. It works once and expires after 15 minutes.
+A phone or a desktop app joins kitshn with its own device token (K-1601). On the kitshn map, open Who, press "+ Add member" and pick "Device". Join a group that has access to the T3 cards, or the app finds no machine. This gives a one-time link `https://<kitshn>/join/device#code=…`. It works once and expires after 15 minutes.
 
-- **Phone:** scan the link in Add environment, or paste it in Address. Both mobile apps do this. In `apps/mobile-nitro`, "Refresh machines" is in Settings > Environments.
+- **Phone:** scan the link in Add environment, or paste it in Address. "Refresh machines" is in Settings > Environments.
 - **Desktop:** open the invite in T3 Code from the kitshn invite page, and confirm the kitshn host. Or paste the link in Settings > Machines > "Join with a device invite". The desktop app never uses the machine token of the kitshn daemon.
 - Cloudflare Access refuses the CORS preflight of the app's requests to these machines. The desktop main process answers the preflight itself, only for the app's own page and for origins with request headers. The real request still goes through Access with the token.
-- The app keeps only the cards with `external:t3` that the token opens, and pairs with each machine. It reads the list at start, when it comes back to the foreground, and on Settings > Fork settings > App token > Refresh machines (phone). An enrolled phone can refresh even when all servers are disconnected. When the list returns, the phone retries a refused session for a listed, enabled machine. The desktop app also reads it at most every 5 minutes while its window is visible, never while it is hidden, adds each new machine as an environment, and removes an environment that it added when the list drops the machine.
+- The app keeps only the cards with `external:t3` that the token opens, and pairs with each machine. It reads the list at start, when it comes back to the foreground, and on Settings > Environments > App token > Refresh machines (phone). An enrolled phone can refresh even when all servers are disconnected. When the list returns, the phone retries a refused session for a listed, enabled machine. The desktop app also reads it at most every 5 minutes while its window is visible, never while it is hidden, adds each new machine as an environment, and removes an environment that it added when the list drops the machine.
 - When a machine refuses an expired session, for example after it slept, the desktop app pairs again at once and shows "Signing in to <machine> again". If the machine or kitshn refuses the pairing too, the app shows that the machine did not accept this device, and waits 5 minutes, then 10. If the machine does not answer or is not ready, the app waits 30 seconds, doubled up to 10 minutes, and shows the failure after three tries. It pairs only while its window is visible, and does not contact a machine that the list shows offline.
-- An empty or refused list disables or removes no saved machine. The desktop app and `apps/mobile` show the reason on the machine. `apps/mobile-nitro` shows it once, under App token in Settings > Environments, also without a saved machine.
+- An empty or refused list disables or removes no saved machine. The desktop app shows the reason on the machine. The phone shows it once, under App token in Settings > Environments, also without a saved machine.
 - A phone never turns on a machine that somebody turned off, and does not add a machine again that somebody removed. Pair with that machine, or use a new invite that lists it, to add it again. An invite also adds a listed machine that is off at that moment, once it answers.
 - What a person does last wins: a refresh that already runs applies nothing after a new invite or a token change, and starts again. The last invite counts, also while its kitshn lists no machine yet.
 - A token that somebody entered for an address stays there. An invite or **Refresh machines** replaces it if kitshn lists the machine. The refresh that the phone starts by itself does not. A changed token turns on no machine that is off.
@@ -259,28 +231,24 @@ Nightly desktop builds for macOS (Apple silicon), Windows and Linux, plus Linux 
 - **Limits:** macOS builds use a self-made certificate and are not notarized, so macOS can block the first start: try to open the app once, then select Open Anyway in System Settings > Privacy & Security. Revisit if the fork gets an Apple developer account.
   - The fork releases have one track, so the desktop app hides the upstream Settings > About > Update track switch and its search item (`SHOWS_DESKTOP_UPDATE_TRACK` in `apps/web/src/components/settings/forkSettingsSearch.ts`). That switch moves machines to upstream npm releases. A saved Stable channel loads as nightly, and the server refuses a Stable switch from a remote client. Revisit if the fork publishes a stable track.
 
-### Android APK
+### Old Android APK
 
-A signed Android APK of fork main, on fork releases that changed the app. It installs next to the store app and speaks the protocol of fork main.
+The APK of the old phone app, `t3code-<version>-android.apk`, gets no more updates. The [Nitro APK](#nitro-apk) replaces it.
 
-- **Install:** on the phone, add the app in Obtainium from `https://apk.yarden-zamir.com/index.html` (HTML source) with the link filter `t3code-.*-android\.apk`. Each new build shows as an update and downloads from Cloudflare. The GitHub repo `https://github.com/Yarden-zamir/t3code` also works as a source, with "Include prereleases" on and the APK filter `android\.apk$`, but downloads from GitHub.
-- **Mirror:** `apk.yarden-zamir.com` is a kitshn Worker app (`kitshn.recipe.ts`, `scripts/apk-mirror/worker.js`). It lists the release APKs, redirects `/latest/t3code-android.apk` to the newest one, and serves each APK from Cloudflare's cache. The list refreshes within 5 minutes of a release. It holds only finished uploads. For an app without an APK on the newest 30 releases, it looks through up to 120, and then offers the last APK that it knows, unless its release no longer has it. When GitHub refuses the Worker's call, the last good list stays in use for 30 days.
-- **Install by hand:** open the APK of the newest release that has one, and allow installs from that browser. Install a newer APK over it to update. Most releases have no APK, because only a release that changed the app builds one.
-- **Limits:**
-  - Push notifications come from each connected server, not from T3 Connect. See [Native push](#native-push). Ongoing activity and Live Updates need T3 Connect, so the APK does not show them.
-  - `t3code://` links open the Play Store app, because the APK uses the `t3code-preview` scheme. `t3-thread://` links open the APK, see [Thread addressing](#thread-addressing).
-  - No over-the-air updates, because those come from the upstream Expo project. Update with Obtainium.
-  - arm64 phones only.
+- An installed copy keeps working until the protocol between app and server changes. The fork does not test it any more.
+- Older releases on GitHub still hold its APKs. The [mirror](#nitro-apk) offers only Nitro: the old address answers with status 410 and names the new one. Remove the old entry from Obtainium.
+- Its fork features are not all in Nitro yet. The old code is at commit `2dc430984e6`.
 
 ### Nitro APK
 
-A second signed Android app, "T3 Nitro", built from `apps/mobile-nitro`. It will replace the [Android APK](#android-apk) after a trial. Both apps can stay installed, because each has its own package, name, icon and links. As with the old app, only a release that changed the app has an APK.
+"T3 Nitro", the fork's phone app: a signed Android APK of fork main, built from `apps/mobile-nitro`. It installs next to the store app and next to the [old Android APK](#old-android-apk), because each has its own package, name, icon and links. Only a release that changed the app has an APK.
 
-- **Install:** add the app in Obtainium from `https://apk.yarden-zamir.com/nitro/index.html` (HTML source) with the link filter `t3nitro-.*\.apk`. `https://apk.yarden-zamir.com/nitro/latest/t3nitro.apk` leads to the newest APK. Until the first release with one, the list says that no APK is available. The filter of the old app never matches this APK, so keep that entry as it is.
-- **Links:** the app opens `t3nitro-fork://` links. `t3-thread://` links still open the old app, `t3nitro://` links open upstream's Nitro app, and `https://app.t3.codes` links open neither fork app by themselves.
+- **Install:** add the app in Obtainium from `https://apk.yarden-zamir.com/nitro/index.html` (HTML source) with the link filter `t3nitro-.*\.apk`. `https://apk.yarden-zamir.com/nitro/latest/t3nitro.apk` leads to the newest APK. Install a newer APK over it to update by hand.
+- **Mirror:** `apk.yarden-zamir.com` is a kitshn Worker app (`kitshn.recipe.ts`, `scripts/apk-mirror/worker.js`). It lists the Nitro APKs and serves each one from Cloudflare's cache. The list refreshes within 5 minutes of a release. It holds only finished uploads. Without an APK on the newest 30 releases, it looks through up to 120, and then offers the last APK that it knows, unless its release no longer has it. When GitHub refuses the Worker's call, the last good list stays in use for 30 days.
+- **Links:** the app opens `t3nitro-fork://` links. `t3-thread://` links are planned for Nitro. `t3nitro://` links open upstream's Nitro app, and `https://app.t3.codes` links open neither fork app by themselves.
 - **Limits:**
   - No data moves from the old app. Connect the machines again.
-  - No push notifications until the fork's Firebase project has the package `com.yardenzamir.t3code.nitro`.
+  - No push notifications yet, see [Native push](#native-push).
   - arm64 phones only.
 
 ### Updates
@@ -327,11 +295,11 @@ A timeline of fork releases and their commits, the upstream commits that fork ma
 
 ### Central build caches
 
-Local builds can keep their disposable Vite caches and Android app outputs outside checkouts.
+Local builds can keep their disposable Vite caches outside checkouts.
 
 - **Setting:** `T3_FORK_CENTRAL_BUILD_CACHE=1` in the build environment (off by default). `XDG_CACHE_HOME` chooses the cache base; otherwise it is `~/.cache`. No installed-app setting is needed.
-- **Works on:** local web, server, desktop and marketing Vite tools, shared-client tests, and Android prebuilds. Each canonical checkout path has its own SHA-256 key. APKs remain at `apps/mobile/android/app/build/outputs/apk` through a link.
-- **Limits:** existing local outputs are not moved or deleted. Enable before a clean Android prebuild. Root Android outputs, dependency codegen and `.cxx` stay in place. Disabling the variable does not remove an existing link; the next clean prebuild restores the normal layout. `node scripts/fork-build-cache-prune.ts --dry-run` previews central-only cleanup, with 14 days as the default age. See [operations](operations.md#central-build-caches).
+- **Works on:** local web, server, desktop and marketing Vite tools and shared-client tests. Each canonical checkout path has its own SHA-256 key.
+- **Limits:** existing local outputs are not moved or deleted. `node scripts/fork-build-cache-prune.ts --dry-run` previews central-only cleanup, with 14 days as the default age. See [operations](operations.md#central-build-caches).
 
 ### Machine checks in t3 doctor
 
@@ -384,9 +352,9 @@ Every agent runs as a child process of the T3 server, so an update, a crash or a
 Settings > Accounts shows each account of a machine, whether it can take a thread now, and the groups in which accounts replace each other. A row says one state and one hint, for example "Full until 18:00" or "New threads start here now".
 
 - **Setting:** server setting `instanceRollover.groups`. Each group has a stable `id`, a `name` and its ordered `instanceIds`. A group holds accounts of one provider, and an account is in one group at most. "Not in a group" lists every other account that has its own settings entry, or that is on and installed. Those that are off come last.
-- **Works on:** web and desktop in Settings > Accounts, both mobile apps at the top of Settings > Providers. Addresses are hidden on web until "Show addresses", also in "Add account". The mobile apps show no address there.
+- **Works on:** web and desktop in Settings > Accounts, mobile at the top of Settings > Providers. Addresses are hidden on web until "Show addresses", also in "Add account". The mobile app shows no address there.
 - **In the model picker, on web and desktop:** a group is one entry with its name. Picking it selects the first account of the group, in its order, that is on in the project, installed and signed in. Limits, models and options do not count for this. If none is, it selects the first whose sign-in is not known, and else the first that is on. When the draft or thread is already on an account of the group, picking the group keeps that account.
-  - **The mobile apps** show each account as its own entry, as before. A new thread there starts on the account of the default model or of the model used last.
+  - **The mobile app** shows each account as its own entry, as before. A new thread there starts on the account of the default model or of the model used last.
   - **New drafts:** a default model or the model used last means its group, so each new draft starts on that same first account. When the account does not list the model, the draft takes the default one of the account. A draft that has a choice keeps it when the account is full or signed out later. A send on a signed-out account fails and says why.
   - **The row "Account"** shows the account in use and its state. With "Continue on the next account" on, it also says "Goes on with the next account when full." Its menu lists the accounts of the group with their state. Choosing one is the same as picking that provider instance, in drafts and in started threads. An account that is off or signed out is disabled.
   - **The server knows nothing of this.** A selection is an account, and the server uses the one that it gets. Only the switch at a limit moves a thread by itself. Scheduled tasks and agents use the account that they name.
@@ -492,22 +460,22 @@ An agent can see and change which Jira projects or Linear teams a project reads,
 
 An agent edits an issue's title, body, labels or assignees with `update_issue`, as the issue detail panel does. `list_issues` takes the same filters as the Issues page: labels, assignee, involvement, sort, and the tracker's own fields in `filters`. `read_issue` returns tracker-only fields in `properties`, such as Jira's Priority and Sprint. `create_issue` takes an `issueType` on Jira.
 
-- Each tracker declares its own filter fields in `capabilities.filters`, and its candidates list their values. The Issues page and the mobile list show them without a list of their own. Jira offers component and sprint. GitHub, GitLab and Linear offer none.
+- Each tracker declares its own filter fields in `capabilities.filters`, and its candidates list their values. The Issues page shows them without a list of its own. Jira offers component and sprint. GitHub, GitLab and Linear offer none.
 - A listing with a field that a tracker does not offer skips that tracker's scopes.
-- On web and mobile, the issue detail lists Jira's type, priority, parent, sprint, components and fix versions under Assignees, read-only. A Jira site without the agile API shows no sprint.
+- On web, the issue detail lists Jira's type, priority, parent, sprint, components and fix versions under Assignees, read-only. A Jira site without the agile API shows no sprint.
 - **Setting:** no toggle. `update_issue` needs a caller that may write, as `set_issue_state` does.
-- **Works on:** server, for agent tools. Every tracker that can edit issues. Filter fields: web and mobile.
+- **Works on:** server, for agent tools. Every tracker that can edit issues. Filter fields: web.
 
 ### Issue watch
 
-A thread can watch a linked issue, as it can watch a pull request. T3 wakes the thread with one message per sweep that lists the changes: status, assignees, close or reopen, new comments, and new child issues. The watch ends with that message when the issue closes, and after 8 failed reads in a row. `watch_issue` links the issue if needed and starts the watch. `unwatch_issue` stops it. `list_thread_issues` shows `watching`. In the web thread details and linked items panel, and in the mobile **Linked issues** sheet, the eye button on an issue row starts or stops the watch.
+A thread can watch a linked issue, as it can watch a pull request. T3 wakes the thread with one message per sweep that lists the changes: status, assignees, close or reopen, new comments, and new child issues. The watch ends with that message when the issue closes, and after 8 failed reads in a row. `watch_issue` links the issue if needed and starts the watch. `unwatch_issue` stops it. `list_thread_issues` shows `watching`. In the web thread details and linked items panel, the eye button on an issue row starts or stops the watch.
 
 - The sweep runs every 2 minutes. Jira answers one JQL search per project and site for the issues that changed; T3 reads only those. A tracker without such a search has each watched issue read at most every 10 minutes.
 - Child issues: Jira subtasks and an epic's issues, and GitHub sub-issues on github.com. GitHub Enterprise Server, GitLab, Linear and the other trackers report no children.
 - An edit that the thread's own agent makes with `set_issue_state`, `update_issue` or `comment_on_issue` does not wake it. A close by the agent ends the watch without a message.
 - A watch pauses while its thread is archived, settled, moved or a subagent, and resumes with the news when the thread is active again.
 - **Setting:** no toggle.
-- **Works on:** server, agent tools, web and mobile. On mobile, **Linked issues** opens from the info menu of the thread bar, from the command palette, and from the issue badge of a thread row with more than one issue; a badge with one issue opens that issue. A device without permission to operate threads sees the watch state with the eye button disabled.
+- **Works on:** server, agent tools and web. A device without permission to operate threads sees the watch state with the eye button disabled.
 - **Limits:** an edit through the tracker's own site or CLI by the agent's account still wakes the thread. Another person's change in the moment between an agent edit and its re-read is absorbed without a wake. While a wake waits in a busy thread's queue, T3 rereads the watched issues each sweep; revisit if busy threads strain a tracker quota.
 
 ### Publish to kitshn
@@ -597,7 +565,7 @@ Upstream's storage cleanup rules decide when a worktree folder goes (Settings > 
 
 Restore a missing worktree at its saved path before starting the next turn. An existing folder starts as it is, on any branch, as upstream does. After artifact eviction, setup runs in it when it is still a worktree of the project. If its branch still exists, recovery preserves it. If the branch was deleted, recovery fetches origin's default branch and creates the saved branch name from that revision. When cleanup removed a worktree that had another branch or a commit checked out, recovery brings that back instead, as upstream does. The thread warns that earlier uncommitted work is not in the recreated checkout. Project setup runs before the agent starts. Dependencies that artifact eviction removed also run normal setup. A missing `node_modules` that eviction did not remove does not run setup. The thread shows the restore as an activity. A stopped, failed or crashed setup closes that activity, and so does a server restart during setup. Missing build outputs do not add a setup or build step on resume; the next build recreates them.
 
-- **Way out:** when the folder of a branch worktree is gone and cannot be restored, the failure row offers "Recreate on a new branch" on web, desktop and mobile. It creates a worktree on `<branch>-restored`, or with `-2` and so on when that name is taken, from the old branch when it still exists, otherwise from the default branch, and without a known default branch from the one that the project has checked out. It runs project setup and sends the message of the latest failed run again, as the user who clicked, before the messages that the failure held. If only the message fails, the thread has already moved, and the button shows the error: send the message yourself. A lead agent moves such a thread with `t3_worktree_handoff` and its `threadId`, then sends it the next task with `t3_thread_send`.
+- **Way out:** when the folder of a branch worktree is gone and cannot be restored, the failure row offers "Recreate on a new branch" on web and desktop. It creates a worktree on `<branch>-restored`, or with `-2` and so on when that name is taken, from the old branch when it still exists, otherwise from the default branch, and without a known default branch from the one that the project has checked out. It runs project setup and sends the message of the latest failed run again, as the user who clicked, before the messages that the failure held. If only the message fails, the thread has already moved, and the button shows the error: send the message yourself. A lead agent moves such a thread with `t3_worktree_handoff` and its `threadId`, then sends it the next task with `t3_thread_send`.
 - **Limits:** a conflicting path stops recovery and setup after eviction. A failed recovery fails the turn with the reason ("Couldn't restore thread workspace"). Only this checkout's Git registration is repaired; no broad prune runs. When its branch exists, its saved index and refs, including staged changes, stay. Existing branches are never reset. Deleted-branch recovery requires a reachable origin with a discoverable default branch; its old index is not restored. Dependencies require a configured project setup script. When this setting is off, upstream's recovery runs unchanged: for a managed worktree path, it runs `git worktree prune` and adds the worktree again, without project setup. It creates a deleted branch from the current branch of the project, and a failed recovery fails the turn. Pending dependency restoration after artifact eviction still runs.
 
 ### History retention
@@ -617,7 +585,7 @@ Both are server settings (1 to 3650 days, or off; only for servers that support 
 - **Agents:** the kitshn ops `t3.storage_retention_status` (level view: settings, policy locks, last run and a dry run of `mode` `configured` or `clear-all`) and `t3.storage_retention_run` (level control, only with `"confirm": true`; without it, a dry run). `configured` is all of Delete now, also its worktree, browser artifact and log cleanup.
 - **Safe states:** Restore defaults leaves both ages alone. A settings file that the server cannot read turns both off until it is fixed. A managed policy that locks `toolOutputClearAfterDays` off also refuses "Clear all…". A change to off stops a running cleanup by age, not a "Clear all…".
 - **Disk space:** the database file shrinks after compaction. A database with incremental `auto_vacuum` returns the space by itself. Otherwise use the restart in Settings > Maintenance, or run `t3 doctor --fix` with T3 Code stopped, which also turns on incremental `auto_vacuum` for later cleanups.
-- **Works on:** server, for every client. The mobile apps have no Storage settings; change them on web or desktop, or with `kitshn op t3.set_setting`.
+- **Works on:** server, for every client. The mobile app has no Storage settings; change them on web or desktop, or with `kitshn op t3.set_setting`.
 - **Limits:** a long first pass runs in the background. The newest event of each thread stream can hold an old output until that thread changes again, and a full projection rebuild would restore that output. The note is English.
 
 ### Auto-settle waits for background commands
@@ -638,8 +606,8 @@ On web and desktop, **Settings → General → Sidebar → Middle-click to settl
 
 Tabs under the sidebar search hold threads. A thread lives in one tab, so the tabs act like folders.
 
-- **Setting:** client settings `sidebarTabsEnabled` (off by default) and `sidebarTabSingleThreadOpens` (off by default). Settings > General > Sidebar > "Sidebar tabs" and "Single-thread tabs". The tabs are the server setting `sidebarTabs` of the primary server. kitshn syncs them to every machine. The mobile app shows the tabs while the server setting `mobileSidebarTabs` is on (off by default): Settings > Appearance > Mobile app, or Fork in the mobile Settings.
-- **Works on:** web, desktop, mobile. On mobile the tabs show above the thread list. Tap a tab to show its threads. Long-press a tab to edit, move or delete it, and tap + to make a tab. Long-press a thread and pick "Assign to tab". Settings > Fork > Sidebar tabs lists the tabs too.
+- **Setting:** client settings `sidebarTabsEnabled` (off by default) and `sidebarTabSingleThreadOpens` (off by default). Settings > General > Sidebar > "Sidebar tabs" and "Single-thread tabs". The tabs are the server setting `sidebarTabs` of the primary server. kitshn syncs them to every machine. The server setting `mobileSidebarTabs` (off by default, Settings > Appearance > Mobile app) is for mobile.
+- **Works on:** web, desktop. Planned for Nitro.
 - **Use it:**
   - The first tab, "Threads", holds every thread that is in no other tab. It can be renamed, and it can show all threads.
   - Drag a thread onto a tab to assign it to that tab. During a drag, a + shows at the end of the bar. A drop on it makes a new tab.
@@ -655,7 +623,6 @@ Tabs under the sidebar search hold threads. A thread lives in one tab, so the ta
   - Search covers every tab. A thread that you open from a link or a notification shows its tab.
   - Quick changes to the tabs build on each other, also while the server still saves the first one.
 - **Limits:**
-  - On mobile, "Single-thread tabs" does not apply, and a thread link does not switch to the tab of the thread. Revisit if users open threads from links on the phone often.
   - The hosted app at app.t3.codes has no primary server to keep the tabs, so it shows no tabs. Revisit if hosted clients get a place for shared settings.
   - When two devices change tabs at the same moment, the last change wins. Revisit if tabs get lost in practice.
   - A server that is not on kitshn keeps its tabs to itself.
@@ -665,7 +632,7 @@ Tabs under the sidebar search hold threads. A thread lives in one tab, so the ta
 One ordered list of the threads that want you, from every machine. The next key follows it, so you can go through 30 threads with one key.
 
 - **Setting:** client settings `upNextEnabled` (off by default), `upNextIgnoresRead` ("Threads wait until you decide", on by default), `upNextPinnedFirst` ("Pinned threads first", on by default), `upNextTabs` ("This tab first") and `upNextThreadKeys` ("Rows of the sidebar"). Settings > General > Sidebar > "Up next". The rows are the server setting `upNextRules` of the primary environment, and kitshn syncs them.
-- **Works on:** web and desktop. The mobile apps ignore the settings. It comes to `apps/mobile-nitro` later, and `apps/mobile` gets no list.
+- **Works on:** web and desktop. The mobile app ignores the settings. Planned for Nitro.
 - **The list:** it replaces the thread list of the sidebar. The threads that want you are on top. The others are in groups at the bottom: Nothing new, Working, Waiting, Snoozed and Settled. A thread that works is in Working or Waiting, also when it is pinned. The pinned ones are first in Working, Waiting and Nothing new. A colored line and a filled pin mark them everywhere.
   - Every thread that no agent works on is your turn, also after you read it. It leaves the list when you reply, settle, snooze or archive it. Nothing is read or unread then: no Done label, no Mark read and no Mark unread. Pinned threads wait like all others, on top of them. The group Nothing new becomes **Not in the list**. It holds the threads that your rules leave out and the idle ones of an offline machine, and it shows only when there are any.
   - With "Threads wait until you decide" off, opening a finished thread ends its wait, and it goes to Nothing new.
@@ -705,8 +672,8 @@ One ordered list of the threads that want you, from every machine. The next key 
 
 The sidebar lists threads that wait in a Waiting shelf, under the Working shelf.
 
-- **Setting:** the Working shelf setting, client setting `sidebarWorkingShelfEnabled`. Settings > General > "Working section". On mobile: Settings > General > Sidebar > "Working section".
-- **Works on:** web, desktop, mobile.
+- **Setting:** the Working shelf setting, client setting `sidebarWorkingShelfEnabled`. Settings > General > "Working section".
+- **Works on:** web, desktop. The mobile app keeps these threads in its Working shelf.
 - **Use it:** a thread is in the Waiting shelf when its run waits on another thread, or when background work that the agent waits on holds its completion (`forkThreadIsWaiting` in `packages/client-runtime/src/state/forkTerminalThreads.ts`). A thread is in one shelf only. Waiting wins over Working. The shelf has the count, the collapse toggle, the sort and the drag rules of the Working shelf. When no thread waits, the shelf does not show.
 - **Limits:** the boring sidebar in Labs has no Working shelf, so it has no Waiting shelf.
 
@@ -715,7 +682,7 @@ The sidebar lists threads that wait in a Waiting shelf, under the Working shelf.
 A skill as a button in the composer, a key, and an entry in thread menus. Each one sends `$<name>`, the text that a person types.
 
 - **Setting:** server setting `pinnedSkills`, a list of skill names in button order (empty by default). It has no row in Settings: the pin action sets it. Restore defaults keeps it. kitshn syncs it, and an agent changes it with `kitshn op t3.set_setting`.
-- **Works on:** web, desktop, both mobile apps. The mobile apps show and send pins. Pin and unpin on web or desktop.
+- **Works on:** web, desktop, mobile. The mobile app shows and sends pins. Pin and unpin on web or desktop.
 - **User page:** [Pinned skills](../user/pinned-skills.md).
 - **Pin:** type `$` in the composer and pick "Pin as button". With the keyboard, open "Skills" in a thread menu and press Shift+F10 on a skill.
 - **Button:** sends the skill with the text and attachments of the composer, as one message, by the normal send path. Text that already names the skill stays as it is. Buttons that do not fit go into the "…" menu. Right-click a button for "Keybindings…", "Insert without sending" and "Unpin".
@@ -729,36 +696,35 @@ A skill as a button in the composer, a key, and an entry in thread menus. Each o
 
 Thread links in chat open the thread in T3 Code, each message has a link of its own, and a thread address or thread link from another app opens the desktop app.
 
-- **Setting:** server setting `threadAddressing` (off by default). Settings > Appearance > Thread links > "Thread addressing". In the mobile Settings: Threads, or Fork.
-- **Works on:** web, desktop, mobile. Mobile reads the setting of the server of the thread, and has no switch of its own.
+- **Setting:** server setting `threadAddressing` (off by default). Settings > Appearance > Thread links > "Thread addressing".
+- **Works on:** web, desktop. Planned for Nitro.
 - **On:**
   - Upstream shows every `t3-thread://` link in chat as the chip of an attached thread. Thread addresses and app links become chips too, and open the thread in T3 Code.
-  - **Copy message link** shows beside each message on web and desktop. On mobile, hold the copy button of a message. The command palette copies the message under the timeline cursor; bind `timeline.copyMessageLink` in Settings > Keybindings if needed.
+  - **Copy message link** shows beside each message on web and desktop. The command palette copies the message under the timeline cursor; bind `timeline.copyMessageLink` in Settings > Keybindings if needed.
   - A thread address opened from outside T3 Code, for example from Slack or GitHub, hands the thread to the desktop app. The browser tab then shows "Continue here" and "Open in desktop app".
 - **Off:** links render as upstream renders them, and **Copy message link** is hidden. A link that names a message still opens the thread at that message.
 - **Chips:**
   - The chip reads `t3code://threads/<environmentId>/<threadId>`, `https://<host>/<environmentId>/<threadId>`, and the attached-thread marker `[Thread: <title>; ref=<contextId>]` that agents copy.
   - An app link or a web address becomes a chip only when this client knows the environment. Copy keeps the link as written.
   - A `t3-thread://` link to a thread on another machine opens that thread when this client knows its environment.
-  - A link that names a message shows a marker: `#` on web and desktop, a message icon on mobile.
+  - A link that names a message shows a marker: `#`.
 - **Message links:** a thread link that names a message opens the thread at that message. The app loads earlier history and opens a folded turn when needed, scrolls to the message and highlights it for a moment.
   - **Forms:** `t3-thread://v2/<environmentId>/<threadId>#<messageId>`, `t3-thread://v1/<threadId>#<messageId>`, and a thread address or app link with `#<messageId>` or `?message=<messageId>`. A bare `t3-thread://` link in plain text works too, unless its message id has characters other than letters, digits and `_ % - . :`. Agents take `messageId` from `t3_thread_read`, also for a thread on another machine.
   - A message that the thread does not have shows "Message not found", and the thread stays open.
   - **History:** on web and desktop, each jump to a message is a history entry. This includes links, pins and citations. Back and Forward return to where you were in each entry. A scroll by hand adds no entry. No setting turns this off.
 - **Desktop app:** only web browser tabs redirect. The desktop app, the installed web app and app.t3.codes never redirect.
-- **Links from other apps:** the desktop and mobile apps register the `t3-thread` scheme next to `t3code` (`t3-thread-dev` and `t3code-dev` in development). A web page or app can open `t3-thread://v2/<environmentId>/<threadId>#<messageId>` or `t3code://threads/<environmentId>/<threadId>?message=<messageId>`; the message is optional. The app opens the thread like a chip in chat. On the desktop app, a thread of an environment that the app does not know shows "Thread on another machine". The OS hands these links to the app directly, so they work with `threadAddressing` off. The setting controls only the handoff from a browser tab. On mobile, the scheme needs a new native build.
-- **MCP clients outside T3 Code:** a thread result gives `link`, the web address of the thread on the server that the client reached, and `appLink`, the `t3-thread://v2` link that opens the desktop app and the fork Android app, with `#<messageId>` for a message. The fork does not use upstream's app.t3.codes link. See [Fork tools for agents](../fork-agents.md#find-the-tools).
+- **Links from other apps:** the desktop app registers the `t3-thread` scheme next to `t3code` (`t3-thread-dev` and `t3code-dev` in development). A web page or app can open `t3-thread://v2/<environmentId>/<threadId>#<messageId>` or `t3code://threads/<environmentId>/<threadId>?message=<messageId>`; the message is optional. The app opens the thread like a chip in chat. On the desktop app, a thread of an environment that the app does not know shows "Thread on another machine". The OS hands these links to the app directly, so they work with `threadAddressing` off. The setting controls only the handoff from a browser tab.
+- **MCP clients outside T3 Code:** a thread result gives `link`, the web address of the thread on the server that the client reached, and `appLink`, the `t3-thread://v2` link that opens the desktop app, with `#<messageId>` for a message. The fork does not use upstream's app.t3.codes link. See [Fork tools for agents](../fork-agents.md#find-the-tools).
 - **Limits:**
-  - On mobile, the project icon of the thread replaces the message icon in chat messages. Revisit if message links on mobile need their marker back.
-  - The app keeps the position of each history entry in memory, so after a reload Back opens the message of the entry again. On mobile, a jump in the same thread adds no Back step. On mobile, a reply hidden in the fold of a prompt without a run shows as not found.
-  - Copy thread, the thread chip and the mobile **Copy thread link** copy a Markdown `t3-thread://v2` link, not upstream's `https://app.t3.codes/threads/…` link. That hosted link opens only the browser, because the fork APK is not associated with app.t3.codes. A pasted hosted link still becomes a chip. Revisit when the fork has a hosted app with App Links for `com.yardenzamir.t3code`.
+  - The app keeps the position of each history entry in memory, so after a reload Back opens the message of the entry again.
+  - Copy thread, the thread chip and the mobile **Copy thread link** copy a Markdown `t3-thread://v2` link, not upstream's `https://app.t3.codes/threads/…` link. That hosted link opens only the browser, because no fork app is associated with app.t3.codes. A pasted hosted link still becomes a chip. Revisit when the fork has a hosted app with App Links.
 
 ### Message pins
 
 Pin a message with the pin button beside its copy buttons, or with the command palette item "Pin or unpin message" for the message under the timeline cursor. Bind `timeline.pinMessage` in Settings > Keybindings if needed. A pinned message keeps its buttons visible. **Pins** in thread details lists the pins of the thread. A pin button next to Usage in the sidebar footer lists the pins of all connected environments; it shows only while one pin or more exists. A click on a pin opens the thread at that message.
 
-- **Settings:** client setting `messagePins` (off by default), Settings > General > Display > "Message pins". Server setting `mobileMessagePins` (off by default), Settings > Appearance > Mobile app > "Message pins on mobile": a long press on a message in the mobile app offers Pin and Unpin.
-- **Works on:** web and desktop. Mobile: Pin and Unpin, and Settings > Fork > "Pinned messages", which lists the pins of the environments with `mobileMessagePins` on. A tap opens the thread at the message, and the pin button unpins it. The row shows only while one pin or more exists.
+- **Settings:** client setting `messagePins` (off by default), Settings > General > Display > "Message pins". Server setting `mobileMessagePins` (off by default), Settings > Appearance > Mobile app > "Message pins on mobile", is for mobile.
+- **Works on:** web and desktop. Planned for Nitro.
 - **Storage:** the server setting `pinnedMessages` of the environment, so all its clients show the same pins. Restore defaults keeps the pins. kitshn does not sync them, because thread ids belong to one environment.
 - **Limits:** an environment keeps 200 pins. A pin keeps a 160-character excerpt and the thread title from the time of the pin. A pin of a thread that the sidebar does not list shows "Thread archived or deleted". "Message deleted" shows only for the open thread, when all its history is loaded. Agents have no MCP tool for pins.
 
@@ -766,8 +732,8 @@ Pin a message with the pin button beside its copy buttons, or with the command p
 
 A side chat can become a normal thread, and agents can start side chats. User guide: [Side chats](../user/thread-sidebar.md#side-chats).
 
-- **Setting:** none. Click **Open as thread** in the side chat header, press `mod+alt+o` (`sideChat.openAsThread`), or run **Open side chat as thread** from the command palette. On mobile, long-press the side chat.
-- **Works on:** web, desktop, mobile.
+- **Setting:** none. Click **Open as thread** in the side chat header, press `mod+alt+o` (`sideChat.openAsThread`), or run **Open side chat as thread** from the command palette.
+- **Works on:** web, desktop.
 - After the change, the thread shows in the sidebar, search, the command palette and the MCP thread lists. Archive or delete of the parent no longer takes it.
 - **Agents:** `t3_thread_transfer` with `action: "fork"` and `sideChat: true` starts a side chat.
 - **Limits:** the change is one-way; archive or delete the thread instead. It is available after the first message of the side chat. The thread keeps the folder of its parent.
@@ -795,7 +761,7 @@ The composer submit menu has **Send and go to next unread thread**. It sends, th
 With an empty composer, `composer.sendAndNextThread` sends nothing and opens the thread that a send would open next. `composer.sendAndNextUnread` does the same with the next unread thread. A working turn continues, and queued messages stay as they are. User guide: [Start in the background and multi-model runs](../user/thread-sidebar.md#start-a-thread).
 
 - **Setting:** none, it is part of the two commands. The default key of `composer.sendAndNextThread` applies only in an idle thread. For a working thread, give your rule `(!turnRunning || composerEmpty)`.
-- **Works on:** web, desktop. The mobile apps do not have these commands.
+- **Works on:** web, desktop. The mobile app does not have these commands.
 - **Limits:** a pending approval keeps you in the thread, also one of a subagent that you can answer above the composer. A question, an attachment, an edit of a queued message or dictation counts as content. In a stopped thread, a key for these commands goes on and does not resume the thread. The key does nothing until the thread has loaded, and a thread that fails to load keeps you there; use the sidebar or a thread key. A key that is also Send now, such as `Ctrl+Enter` on Windows and Linux, sends a queued message.
 
 ### Clear the project from the new thread heading
@@ -803,40 +769,11 @@ With an empty composer, `composer.sendAndNextThread` sends nothing and opens the
 An x next to the project name in "What should we build in <project>?" starts a draft without a project. It does the same as "or start without a project" below it, with the same `chat.newWithoutProject` key.
 
 - **Setting:** none.
-- **Works on:** web, desktop and mobile. On web the x shows on hover or keyboard focus, and always on touch screens. On mobile it always shows after the heading, when the environment offers threads without a project. It is disabled while the environment is offline or the device may not operate threads.
-- **Limits:** on mobile, a draft for a shared item bound to a project has no x, as the project picker offers no "No project" for it. A screen too short for the heading has no x either; use the project picker.
-
-### New thread on mobile
-
-What New thread opens in the mobile app.
-
-- **Setting:** server setting `mobileNewThreadProject`: `picker` (default, the project list), `last` (a draft in the project of the last new thread on the phone) or `none` (a draft without a project). Settings > Appearance > Mobile app. In the mobile Settings: Threads, or Fork.
-- **Works on:** mobile.
-- Back from the draft shows the project list. A share, a prompt link and "Choose a project" in the draft keep the project list.
-- The "New task" launcher shortcut on Android opens the same draft, also when the app was closed.
-- The draft opens at once when the phone knows its project, also before a server connects: the last project, or the project of the last thread without a project. Sending waits for the connection.
-- A connected environment wins over an offline one. Without a project, the draft opens on a connected environment when the remembered one is offline. With `last`, a last project on an offline environment keeps the project list while another environment is connected. With no connected environment, the remembered project opens.
-- **Limits:** `none` needs a server that offers threads without a project. Without one, and with `last` and no earlier new thread, the project list shows. The first thread without a project on a phone waits for the server to make that project.
+- **Works on:** web and desktop. The x shows on hover or keyboard focus, and always on touch screens. It is disabled while the environment is offline or the device may not operate threads.
 
 ### Android assistant panel
 
-T3 Code can be the Android digital assistant. The assistant button opens a panel over the current app. The panel attaches the screenshot and the screen text, takes typed or spoken text, and starts a new thread or adds the message to an existing thread. The title of the panel opens a picker with a search, the recent threads and the projects. With more than one machine, a machine icon opens the machine list, and the picker then shows the threads and projects of that machine. "Ask T3 Code" in the Android share sheet opens the same panel with the shared text or image. Context pills show the context: the shared item, the screenshot, the screen text, the text selected on screen, the page link, the clipboard, and, when turned on in Settings > Assistant, the newest photo of the last 15 minutes and the last known location. A tap attaches a pill or leaves it out; a hold opens it to read and edit the text, or to crop and draw on an image. The "+" pill comes first and adds photos, a camera photo, files (when the server takes uploads), and the newest photo or the location for one press. The arrow on top of the panel, tapped or dragged up, continues in the app: a thread gets the text and the attachments in its composer, and a new thread opens its draft screen. After sending, the panel can show the replies to its messages and send follow-ups to the same thread. The screen text pill is named after what the screen shows (video, chat, music, page, home screen, or the app), from the link, the structured data and the clip that the app reports (`apps/mobile/src/features/assistant/screenSubject.ts`). App categories and window titles are not used, because phones report them wrong. On a Chrome page, the screen text is the whole page from Chrome's page content provider, which Chrome opens to the default assistant for 60 seconds. A video link opens at the reported position. A glow along the screen edges replaces a dim layer, so the app under the panel stays readable. Text that was not sent comes back when the panel opens again within a minute.
-
-- **Setting:** the Android setting Default apps > Digital assistant app. The options are phone-local preferences under `voice` (`apps/mobile/src/persistence/forkVoicePreferences.ts`), in Settings > Assistant of the mobile app: a new thread or the last opened thread (a new thread by default), keyboard or voice first (keyboard by default), start the thread after speaking (off), attach the screenshot (on), attach the screen text (on), the whole page in Chrome (on), after sending: close, show the reply in the panel, or open the thread (close), the edge glow time (5 seconds; off, 3, 5, 10 seconds, or until the panel closes), read the first reply aloud (off), and the project (the last new thread project by default).
-- **Works on:** mobile, Android 10 or later.
-- The panel and the app share one JS runtime. The outbox sender and the T3 Connect sign-in run once across both (`apps/mobile/src/lib/singletonHost.ts`).
-- The message goes through the thread outbox, so a new thread uses the project's model defaults, and the message waits for the connection when offline. A message to an existing thread is queued after a running turn, so "read the first reply aloud" reads the reply to that message.
-- **Limits:** no lock screen launch, because anyone that holds the phone could start agent work. A share of several images keeps only the first; revisit if users share albums. The location is the last fix the phone knows, so it can be old or missing; it never turns on GPS. Revisit with a request to unlock first. Password fields are left out of the screen text. Apps that block screenshots send none.
-
-### Read aloud on mobile
-
-Extends upstream Read Aloud on mobile: holding a reply's read-aloud button reads every new reply of that thread aloud until it is held again, and the Android assistant panel can read the first reply to a sent message aloud. Playback, voice, speed, highlighting and the player bar all use upstream's read-aloud engine (`Settings > Voice`).
-
-- **Setting:** configure voice, provider and speed in upstream `Settings > Voice`. Fork phone-local preferences under `voice` (Settings > Assistant) store `readAloudThreads` (and offer a button to stop reading all auto-read threads) and `assistantSpeakFirstReply`.
-- **Works on:** mobile.
-- If upstream Read Aloud is set to Off while an auto-read thread or assistant first-reply fires, it falls back to system voices so the subscribed action still speaks.
-- Only replies of runs that complete after the thread starts to read aloud count, so a thread never reads its history.
-- **Limits:** auto-read triggers only while the app or the assistant panel is on screen, because Android pauses JS timers in the background. Revisit if users ask for new replies to start with the screen off: that needs a native player driven by the agent push notification.
+Planned for Nitro: the Android assistant button opens T3 Code over the current app, with the screenshot and the screen text, and sends to a new or an existing thread. The old phone app had it, see [The old phone app](operations.md#the-old-phone-app).
 
 ### Issue links from pull request titles
 
@@ -856,8 +793,8 @@ A project can set its own idle compaction mode for a Claude provider instance. T
 The thread details card can show a **Cache** row for Claude threads: the prompt cache expiry of the latest turn, with a countdown that updates once per minute, the mode in force and where it is set, and the time of a waiting idle compaction (expiry minus `IDLE_COMPACTION_LEAD_MS` in `packages/shared/src/claudeCompaction.ts`). Its tooltip has **Compact now** and **Change for this project…**, which opens the project's select.
 
 - **Setting:** server setting `projectSettingsOverrides.<project>.providerInstances.<instance>.idleCompaction` (absent by default). Settings > Providers with a project selected > the Claude provider > This project > "Compact idle threads in this project". The row: client setting `threadDetailsItems.promptCache`, Settings > Appearance > Thread details > "Prompt cache"; until set, it follows the Context window item.
-- **Works on:** web and desktop. Server for the timer and the resume prompt. Mobile shows the cache state in the thread's **Usage** sheet (info menu of the thread bar, or the command palette), next to the agent's limits and the context window, with the same once-per-minute countdown, mode, source and compaction time.
-- **Limits:** mobile has no project provider overrides, so its sheet has no **Change for this project…**, and no **Compact now**; type `/compact` in the composer instead. Revisit when mobile gets project provider settings.
+- **Works on:** web and desktop. Server for the timer and the resume prompt.
+- **Limits:** mobile has no project provider overrides and shows no cache state. Revisit when mobile gets project provider settings.
 - **Agents:** `t3_project_update` takes `providerInstances`, a map of instance id to `{ enabled, idleCompaction }`; null removes a field. `t3_project_read` returns the project's `providerInstances`.
 - **Sync:** none. `projectSettingsOverrides` is machine-local (MM-406), because project ids belong to one environment.
 - **Limits:** the row's compaction time skips settled, snoozed and side-chat threads and pending work only on the server, so it can show a time for a thread that the server then skips. Revisit if users report a time that never ran.
@@ -959,19 +896,19 @@ On a Settings page, `mod+f` opens a find box in the header. The rows of that pag
 A command palette query that starts with `@` lists only threads: title matches and message matches. A bare `@` lists the recent threads. Upstream's `>` lists only actions.
 
 - **Setting:** none, because `@` meant nothing in the palette before. The keybinding commands `commandPalette.actions` and `commandPalette.threads` open the palette with `>` or `@` typed, and a second press closes it. They have no default key; bind them in Settings > Keybindings. The palette also has "Search actions" and "Search threads", each with its own key and **Keybindings…** menu.
-- **Works on:** web, desktop, and the hardware-keyboard palette of both mobile apps. The prefix parser is `packages/shared/src/forkPaletteQuery.ts`.
+- **Works on:** web, desktop, and the hardware-keyboard palette of the mobile app. The prefix parser is `packages/shared/src/forkPaletteQuery.ts`.
 - **Limits:** inside a web submenu, `@` is plain text. Mobile has no `commandPalette.actions` and `commandPalette.threads` keys, because its hardware keys are a fixed command set (`hardwareKeyboardCommands.ts`), not the keybinding config.
 
 ### Terminal threads
 
 A thread whose screen is a live terminal, next to the other threads of a project. A schedule or an agent can type into it; a webhook task cannot. How to use it: [Terminal threads](terminal-threads.md).
 
-- **Setting:** server setting `terminalThreads` (off by default). Client settings `terminalThreadFontSizeMin` and `terminalThreadFontSizeMax` (8 and 24, the zoom limits of every terminal; zoom keys exist only on macOS) and `currentProjectTerminalOpensThread` (off by default). Settings > Terminal holds every terminal setting except the font, which stays in Appearance > Typography. In the mobile Settings: Fork > "Terminal threads". Keys: `chat.newTerminal` (`mod+alt+t`) and `chat.newTerminalLocal` (`mod+alt+shift+n`).
-- **Works on:** web, desktop and mobile, also for remote environments, because the terminal runs on the server of the thread.
+- **Setting:** server setting `terminalThreads` (off by default). Client settings `terminalThreadFontSizeMin` and `terminalThreadFontSizeMax` (8 and 24, the zoom limits of every terminal; zoom keys exist only on macOS) and `currentProjectTerminalOpensThread` (off by default). Settings > Terminal holds every terminal setting except the font, which stays in Appearance > Typography. Keys: `chat.newTerminal` (`mod+alt+t`) and `chat.newTerminalLocal` (`mod+alt+shift+n`).
+- **Works on:** web and desktop, also for remote environments, because the terminal runs on the server of the thread. Planned for Nitro.
 - **Setting off:** the server starts no shell for a terminal thread. The saved output stays readable, and a message, a schedule or a launch fails. A program that still runs keeps running, and drawer terminals work as in any thread. Agents hear about terminal threads only while the setting is on, in the `terminal` entry of `orchestrator_capabilities`.
 - **Provider:** a terminal thread is a normal thread with the provider `terminal`, and its shell is its model. The server owns the launch of its main terminal: folder, worktree, environment and shell come from the thread record, so an older client cannot restart the program with other values.
 - **Custom shells:** Settings > Terminal > Shells. A chosen shell runs alone: when it fails to start, the terminal shows the error, and no other shell starts in its place. Only the default shell falls back to the next one.
-- **Drafts:** on web and desktop, a new terminal starts as a draft with a live shell. The server ends that shell within about a minute after the last client leaves it, but never while a program runs in it. A worktree that the draft made stays, and its setup script runs to its end. On mobile, a sheet takes the shell and the folder, and the thread starts at once.
+- **Drafts:** on web and desktop, a new terminal starts as a draft with a live shell. The server ends that shell within about a minute after the last client leaves it, but never while a program runs in it. A worktree that the draft made stays, and its setup script runs to its end.
 - **Privacy:** titles and the terminal state sync to every client. They keep the program and up to two plain lowercase words after it, so a lowercase argument can show there. Do not rely on this to hide a value. A command that starts with a space reports nothing.
 - **Guards:** a webhook task and `delegate_task` cannot use a terminal thread, because their text would run in a shell. `schedule_task` needs `bindToCurrentThread:false`, unless the caller is a terminal thread. A thread cannot change between agent and terminal.
 - **Limits:**
@@ -1040,28 +977,24 @@ A phone gets thread notifications while the installed app is closed, from each s
 
 - **Setting:** client setting `webPushEnabled` (on by default). Settings > General > Notifications > "Web Push". It needs the installed app setting and system notifications. "Send a test" sends a test push.
 - Failed registration retries automatically with increasing delays, then stops. The failure appears separately from the enabled preference. Reconnect or reload to try again after retries stop.
-- **Works on:** web browsers, mainly the installed web app on a phone. The fork Android APK has its own push, see [Native push](#native-push).
+- **Works on:** web browsers, mainly the installed web app on a phone. The phone app gets a push of its own, see [Native push](#native-push).
 - A server pushes when a thread starts to wait for approval or input, or when a running thread completes or fails. A compaction that T3 Code starts on its own pushes only when it fails, like the page notification. A terminal thread also pushes for a new attention on its main terminal: Input needed, Program done or Program failed, like the page notification.
 - A push replaces the page notification of the same thread. No push shows when the window in front already shows that thread.
 
 ### Native push
 
-The fork Android APK gets thread notifications from each connected server while the app is closed, without T3 Connect.
+Planned for Nitro: thread notifications on the phone from each connected server while the app is closed, without T3 Connect. The servers can send them already. No current phone app registers for them. The [old Android APK](#old-android-apk) still does.
 
-- **Setting:** Settings > Notifications > "Device Notifications" in the APK (off until you turn it on). "Send a test notification" asks each connected server for a test push.
 - **Setup:** each server needs the FCM service account of the fork's Firebase project. Run `t3 native-push set-key < service-account.json` on the machine. `t3 native-push clear-key` removes it. The server reads the key at the next push, so it needs no restart.
-- **Works on:** the fork Android APK. Each server sends the pushes itself through FCM, on the same events as [Web Push](#web-push).
-- The phone makes its own AES-256-GCM key and registers it with each server. Each push is encrypted with that key, so FCM sees no thread titles. Turning the setting off removes the device from each connected server and deletes the key.
-- **Limits:**
-  - A push shows an alert only. The ongoing activity card needs T3 Connect. Revisit if the owner wants the card from fork servers.
-  - A server that is offline when you turn the setting off keeps the device until the phone registers again. Its pushes no longer decrypt, so the phone shows nothing.
+- Each server sends the pushes itself through FCM, on the same events as [Web Push](#web-push). It encrypts each push with an AES-256-GCM key that the phone makes and registers, so FCM sees no thread titles.
+- **Limits:** the Firebase project also needs the package `com.yardenzamir.t3code.nitro`, see [Nitro APK build](operations.md#nitro-apk-build).
 
 ### Themes
 
-The theme that you select in Settings > Appearance is the one control. A published theme carries its colors and, in the fork, also its style and its icons. The mobile app follows the same themes while Themes on mobile is on.
+The theme that you select in Settings > Appearance is the one control. A published theme carries its colors and, in the fork, also its style and its icons.
 
-- **Setting:** server setting `mobilePublishedThemes` (off by default). Settings > Appearance > Mobile app > "Themes on mobile", or Fork > "Themes from your servers" in the mobile Settings. kitshn syncs it. Web and desktop have no switch: select a published theme in Settings > Appearance, or another theme to drop its style and icons. See [Appearance](../user/appearance.md) for published themes.
-- **Works on:** web, desktop, and mobile with Themes on mobile.
+- **Setting:** server setting `mobilePublishedThemes` (off by default). Settings > Appearance > Mobile app > "Themes on mobile". It is for mobile, and kitshn syncs it. Web and desktop have no switch: select a published theme in Settings > Appearance, or another theme to drop its style and icons. See [Appearance](../user/appearance.md) for published themes.
+- **Works on:** web, desktop. Planned for Nitro.
 - Off by default, because on the phone it replaces the theme that the user selected there with the default theme of the server.
 
 #### Style
@@ -1077,40 +1010,23 @@ A published theme can replace app icons with its own SVGs, in the theme JSON fie
 - **Works on:** web, desktop.
 - The slots are the sidebar tab icons (`tab.<id>`), the thread statuses (`status.<status>`), the tab bar buttons (`tabs.more`, `tabs.new`, `tabs.edit`) and the sidebar header (`sidebar.search`, `sidebar.filter`, `sidebar.add-project`, `sidebar.new-thread`). `apps/web/src/components/AppIcon.tsx` lists them.
 - Each icon carries `data-app-icon="<slot>"`. The sidebar tabs carry `data-sidebar-tab` (`default` or `custom`), `data-selected`, `data-status`, `data-attention` and `data-drop-target` for theme CSS.
-- **Limits:** the app strips scripts, styles, links and remote content from each SVG, and an icon is at most 4096 characters. The mobile app shows stock icons. Revisit after sidebar tabs reach mobile.
-
-#### On mobile
-
-With `mobilePublishedThemes` on, the mobile app uses the themes that its servers publish.
-
-- Appearance in the mobile app shows the published themes under "From your servers". A theme with colors for one appearance offers that appearance only.
-- The app takes the server setting `defaultTheme` once for each theme id, for the appearances that the theme has colors for. The color scheme mode stays as set on the phone.
-- The app stores the last published themes, so the theme shows before a server connects.
-- Shape: `radius` sets every radius token except round elements, `borderWidth` sets every border, and `shadow` goes on grouped lists, the composer and the Android buttons. `apps/mobile/fork-theme.css` holds the tokens, and class rules make the fixed pixel radii of upstream (`rounded-[20px]`) follow them.
-- A `shadow` that the app cannot read is dropped.
-- Fonts: the app bundles Bricolage Grotesque and JetBrains Mono. A theme font with one of these names replaces the stock font.
-- Canvas: `dots` and `grid` show behind the thread feed.
-- **Limits:**
-  - A pixel radius class that upstream adds later keeps its size under a theme until `fork-theme.css` gets a rule for it.
-  - Other fonts keep the stock font. The composer takes the `sans` font, and the terminal and diff views keep the platform monospace font.
-  - `noise`, user CSS and icons have no mobile form. The text of the Android buttons keeps the system font.
-  - Setting the same `defaultTheme` again does not apply it again on the phone, because `defaultThemeSetAt` is local to each machine.
+- **Limits:** the app strips scripts, styles, links and remote content from each SVG, and an icon is at most 4096 characters. The mobile app shows stock icons.
 
 #### App icon
 
-The fork desktop app, its notifications and the bundled web page use the Tick3d lightning icon instead of the nightly icon. The [installed web app](#installed-web-app), its notifications and the iOS preview build use it too. To change it, see [App icon](operations.md#app-icon).
+The fork desktop app, its notifications and the bundled web page use the Tick3d lightning icon instead of the nightly icon. The [installed web app](#installed-web-app) and its notifications use it too. To change it, see [App icon](operations.md#app-icon).
 
-- **Works on:** desktop, web, Android APK, iOS preview build. The APK uses the layers `assets/fork/tick3d-android-{foreground,background,monochrome}.svg`, as PNG files in `apps/mobile/assets/fork/`.
+- **Works on:** desktop, web, Android. Nitro draws it as vector drawables in `apps/mobile-nitro/android/app/src/fork/res/`.
 - **Limits:**
   - The icon is part of the build, so no theme and no switch changes it. Revisit if a theme needs its own app icon.
-  - The iOS preview build has no dark or tinted icon of its own, because its icon is one PNG file. The fork publishes no iOS build.
+  - The fork publishes no iOS build.
 
 ### Thread card layouts
 
 Build the thread card from its elements, for desktop and web, for mobile and for the [browser extension](#browser-extension).
 
 - **Setting:** server setting `threadCardLayouts` with `desktop`, `mobile` and `extension` (all `null` by default: the built-in card). Settings > Appearance > Thread cards, with one tab for each. Without its own layout, the extension uses the desktop and web card. The setting is shared with every connected server that supports shared settings.
-- **Works on:** web, desktop, mobile, browser extension.
+- **Works on:** web, desktop, browser extension. The mobile layout is planned for Nitro.
 - A layout is rows of elements. Each row has a left group that takes the free width and a right group that keeps its size. Drag an element into the Hidden tray to hide it. The title and the status cannot be hidden.
 - Each element carries `data-thread-card-element="<name>"`, so theme CSS can style one element.
 - **Limits:** the mobile tab offers no terminal or unsent draft element. There is no run diff element, because a diff needs the full git status for each row. Revisit when the thread shell carries a diff summary. The preview shows the mobile arrangement with web styles. Sidebar search results and app.t3.codes keep the built-in card.
@@ -1135,13 +1051,6 @@ The own icon comes first, then the icon of the kind, then the driver logo. "Rese
   - Mobile has no Lucide icons, so it shows a Lucide choice as a monogram of the instance name in the chosen color. Project icons do the same.
   - Project icons have no Image tab: projects go in every thread list snapshot, so images there cost more.
 - **Agents:** `t3_provider_instance_update` changes the display name, the accent color and the icon of one instance on its server. Omitted fields stay. The icon is an icon, SVG text or the path of an image file on that server, which it reads once. A change does not restart the instance. For the icon of a kind, set the whole map: `kitshn op t3.set_shared_setting '{"cardId":"<T3 card>","scope":"server","key":"providerTypeIcons","value":{"claudeAgent":{"kind":"emoji","emoji":"🧪"}}}'`.
-
-### Fork settings on mobile
-
-Fork in the mobile Settings holds the fork settings that apply to the mobile app: [themes](#themes), message pins, sidebar tabs, terminal threads, thread addressing and what New thread opens. It also has "Pinned messages", see [Message pins](#message-pins). Threads also shows message pins, thread addressing and what New thread opens. A change writes the setting to each selected environment.
-
-- **Works on:** mobile.
-- **Limits:** a change on the phone is the own value of each server. Set all servers with "All environments" in T3 Settings.
 
 ### Local server groups
 

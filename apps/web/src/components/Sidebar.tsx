@@ -3813,7 +3813,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           case "copy-thread":
             // Fork: a t3-thread link; the fork app has no hosted-origin App Links. Revisit when it does.
-            void copyThreadReference(threadChipCopyTarget(threadRef, thread.title, messages));
+            void copyThreadReference(
+              threadChipCopyTarget(threadRef, thread.title, undefined, messages),
+            );
             return;
           case "copy-thread-id":
             copyThreadIdToClipboard(thread.id, { threadId: thread.id });

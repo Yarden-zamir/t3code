@@ -8,6 +8,7 @@ export type PublishedMobileThemeId = `published:${string}`;
 
 const PREFIX = "published:";
 
+/** @public Planned for Nitro. */
 export function publishedMobileThemeId(environmentThemeId: string): PublishedMobileThemeId {
   return `${PREFIX}${environmentThemeId}`;
 }
@@ -27,10 +28,9 @@ const publishedPalettes = new Map<
 >();
 
 /**
- * Fork: published theme palettes for the lookups by theme id in `mobileTheme.ts`. Like web
- * `setEnvironmentThemes`, one module store keeps those lookups pure. It only adds and replaces:
- * `availableMobileThemeIds` swaps an id that no server offers for the stock theme. Limit: a view
- * that memoizes on the id, such as the terminal, keeps old colors when a server republishes it.
+ * Fork: published theme palettes for the lookups by theme id in `mobileTheme.ts`. It only adds and
+ * replaces. Limit: a view that memoizes on the id keeps old colors when a server republishes it.
+ * @public Planned for Nitro.
  */
 export function registerPublishedMobileThemePalettes(palettes: PublishedPalettes): void {
   for (const [id, colors] of palettes) publishedPalettes.set(id, colors);

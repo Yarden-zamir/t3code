@@ -883,7 +883,6 @@ function TaskForm({
       prompt: draft.prompt.trim(),
       projectId: draft.projectId,
       modelSelection: withImplicitFastModeSelection(draft.modelSelection, config?.providers ?? []),
-      ...(draft.useProjectDefaultModel ? { useProjectDefaultModel: true } : {}),
       schedule,
       enabled: draft.enabled,
       threadId: draft.threadId,
@@ -1024,51 +1023,22 @@ function TaskForm({
               });
             }}
           />
-          <View className="min-h-14 flex-row items-center gap-3 border-t border-border-subtle px-4 py-3">
-            <Text className="min-w-0 flex-1 text-lg text-foreground">
-              <T>Project default model</T>
-            </Text>
-            <ThemedSwitch
-              accessibilityLabel={gt`Use project default model`}
-              value={draft.useProjectDefaultModel}
-              disabled={saving || dictationPending || environmentUnavailable}
-              onValueChange={(useProjectDefaultModel) =>
-                setDraft((current) => ({
-                  ...current,
-                  useProjectDefaultModel,
-                  modelSelection:
-                    current.modelSelection ??
-                    scheduledTaskDefaultModel(
-                      config,
-                      projects.find((project) => project.id === current.projectId) ?? null,
-                    ),
-                }))
-              }
-            />
-          </View>
           <PickerRow
             label={gt`Model`}
             borderTop
             value={
-              // Bound runs keep the thread's model, also with the project default switched on.
-              draft.useProjectDefaultModel && draft.threadId === null
-                ? gt`Project default`
-                : (modelOptions.find(
-                    (option) =>
-                      option.selection.instanceId === shownSelection?.instanceId &&
-                      option.selection.model === shownSelection?.model,
-                  )?.label ??
-                  shownSelection?.model ??
-                  (modelOptions.length ? gt`Choose model` : gt`No models available`))
+              modelOptions.find(
+                (option) =>
+                  option.selection.instanceId === shownSelection?.instanceId &&
+                  option.selection.model === shownSelection?.model,
+              )?.label ??
+              shownSelection?.model ??
+              (modelOptions.length ? gt`Choose model` : gt`No models available`)
             }
             onPress={() => navigation.navigate("SettingsScheduledTaskModel")}
             // The saved selection only seeds new threads; bound runs ignore it.
             disabled={
-              saving ||
-              dictationPending ||
-              environmentUnavailable ||
-              draft.useProjectDefaultModel ||
-              draft.threadId !== null
+              saving || dictationPending || environmentUnavailable || draft.threadId !== null
             }
           />
         </SettingsSection>

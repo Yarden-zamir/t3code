@@ -119,7 +119,7 @@ jobs:
             !/.repos/
           sparse-checkout-cone-mode: false
       # A pull request saves its store (1.28 GB) where main cannot read it, and the
-      # 10 GB Actions cache then evicts the Gradle cache of Fork Android. Only main saves.
+      # 10 GB Actions cache then evicts the Android build cache. Only main saves.
       - uses: ./.github/actions/setup-ci-deps
         with:
           save-pnpm-store: ${{ github.event_name != 'pull_request' }}
@@ -160,6 +160,14 @@ jobs:
         run: |
           git fetch --no-tags --filter=tree:0 --unshallow origin "$(git rev-parse HEAD)"
           node scripts/fork-adopted-prs.ts check
+      # See docs/fork/operations.md "The old phone app". It needs the commits of the step above. It
+      # runs before the depth-1 fetches below, because those cut the history. It fetches nothing with
+      # a depth itself: git reads the few trees that it lacks. HEAD of a pull request that merges
+      # upstream holds the newer upstream commit, so the check compares with that one.
+      - name: Check that apps/mobile equals upstream
+        run: |
+          git fetch --filter=tree:0 --no-recurse-submodules --no-tags https://github.com/pingdotgg/t3code.git main:refs/remotes/upstream/main
+          node scripts/fork-check-mobile-upstream.ts
       # See docs/fork/operations.md "Edits in upstream files". It needs the commits of the step above
       # to find the upstream commit that main holds, then the files of two commits. A pull request
       # that merges upstream has a newer upstream commit than main, and the check does not apply.
@@ -255,23 +263,25 @@ jobs:
       - if: matrix.group == 'packages'
         run: node --test .github/scripts/check-nightly-release.test.cjs
       # TEST_PACKAGES lists the affected packages, or nothing when all of them are.
-      # t3 and @t3tools/web have their own jobs.
+      # t3 and @t3tools/web have their own jobs. The old phone app is upstream's, unchanged, and the
+      # fork does not build it. One of its tests names upstream's releases, which the fork replaces.
       - name: Test
         env:
           GROUP: ${{ matrix.group }}
           TEST_PACKAGES: ${{ needs.changes.outputs.test_packages }}
         run: |
-          apps=(@t3tools/mobile @t3tools/desktop @t3tools/oxlint-plugin-t3code)
+          apps=(@t3tools/desktop @t3tools/oxlint-plugin-t3code)
           filters=()
           if [[ -z "$TEST_PACKAGES" ]]; then
             if [[ "$GROUP" == apps ]]; then
               for package in "${apps[@]}"; do filters+=(--filter "$package"); done
             else
-              filters=(--filter '!t3' --filter '!@t3tools/monorepo' --filter '!@t3tools/web')
+              filters=(--filter '!t3' --filter '!@t3tools/monorepo' --filter '!@t3tools/web' --filter '!@t3tools/mobile')
               for package in "${apps[@]}"; do filters+=(--filter "!$package"); done
             fi
           else
             for package in $TEST_PACKAGES; do
+              if [[ "$package" == @t3tools/mobile ]]; then continue; fi
               group=packages
               case " ${apps[*]} " in *" $package "*) group=apps ;; esac
               if [[ "$group" == "$GROUP" ]]; then filters+=(--filter "$package"); fi

@@ -2,6 +2,7 @@ import { resolveLocaleSelection } from "@t3tools/client-runtime/locales";
 import { initializeGT, m as gtM, setLocale, type M } from "gt-i18n";
 import { useSyncExternalStore } from "react";
 
+import { withForkCatalog } from "./forkCatalogs";
 import gtConfig from "../../../mobile/gt.config.json" with { type: "json" };
 
 export type MessageResolver = M;
@@ -11,6 +12,7 @@ export const SUPPORTED_LOCALES: ReadonlyArray<string> = [DEFAULT_LOCALE, ...gtCo
 
 // apps/mobile's committed catalogs: apps/mobile's gt.config.json scans this app too, so one
 // `vp run i18n:generate` there keeps both apps' keys. English is the source and loads nothing.
+// Fork: run it in this app instead. It writes only ./forkTranslations, and apps/mobile stays upstream's.
 const CATALOGS: Readonly<Record<string, () => Promise<{ readonly default: unknown }>>> = {
   es: () => import("../../../mobile/src/i18n/translations/es.json", { with: { type: "json" } }),
   zh: () => import("../../../mobile/src/i18n/translations/zh.json", { with: { type: "json" } }),
@@ -36,7 +38,7 @@ export function ensureGTInitialized(): Promise<void> {
     locales: [...SUPPORTED_LOCALES],
     loadTranslations: async (locale) => {
       const load = CATALOGS[locale];
-      return load ? (await load()).default : {};
+      return load ? withForkCatalog(locale, load) : {};
     },
   }).catch((error) => {
     gtInitPromise = undefined;

@@ -147,8 +147,7 @@ export function IssuesScreen(
   const [involvement, setInvolvement] = useState<IssueInvolvement>("all");
   const [project, setProject] = useAtom(issueProjectFilterAtom);
   const navigation = useNavigation();
-  const [{ labels, assignee, fields }, setFilters] = useAtom(issueListFiltersAtom);
-  const fieldCount = Object.values(fields).flat().length;
+  const [{ labels, assignee }, setFilters] = useAtom(issueListFiltersAtom);
   const { themeAppearance } = useAppearancePreferences();
   const [sort, setSort] = useState<IssueListSort>("updated");
   const listInput: IssueListInput = {
@@ -159,7 +158,6 @@ export function IssuesScreen(
     ...(query ? { query } : {}),
     ...(labels.length > 0 ? { labels } : {}),
     ...(assignee === null ? {} : { assignee: assignee.login }),
-    ...(fieldCount > 0 ? { filters: fields } : {}),
     ...(sort === "updated" ? {} : { sort }),
   };
   const capable = environments.filter(
@@ -251,10 +249,6 @@ export function IssuesScreen(
   const groups = groupIssues(held, query, scopedProjects, sort);
   const entries = groups.flatMap((group) => group.rows).sort(issueOrder(sort));
   const filterScopes = issueFilterScopes(held, scopedProjects);
-  // Known from the listing itself, so the candidates are read only when the sheet opens.
-  const offersFields =
-    fieldCount > 0 ||
-    groups.some((group) => (group.tracker.capabilities?.filters ?? []).length > 0);
   const orderedProjects = useProjectsInSidebarOrder(
     issueProjectChoices(projects, {
       environmentLabels: new Map(
@@ -315,8 +309,7 @@ export function IssuesScreen(
     project !== null ||
     sort !== "updated" ||
     labels.length > 0 ||
-    assignee !== null ||
-    fieldCount > 0;
+    assignee !== null;
   const projectMenuActions = (prefix?: string) => [
     {
       id: prefix ? `${prefix}:all` : "all",
@@ -376,17 +369,6 @@ export function IssuesScreen(
                   ? gt`Assignee…`
                   : gt`Assignee: ${{ name: assignee.name ?? assignee.login }}…`,
             },
-            ...(offersFields
-              ? [
-                  {
-                    id: "fields",
-                    title:
-                      fieldCount === 0
-                        ? gt`More filters…`
-                        : gt`More filters (${{ count: fieldCount }})…`,
-                  },
-                ]
-              : []),
             {
               id: "sort",
               title: gt({ context: "noun, sort order menu" })`Sort`,
@@ -406,14 +388,14 @@ export function IssuesScreen(
             if (field === "involvement") setInvolvement(value as IssueInvolvement);
             if (field === "project") selectProjectChoice(value);
             if (field === "sort") setSort(value as IssueListSort);
-            if (field === "labels" || field === "assignee" || field === "fields")
+            if (field === "labels" || field === "assignee")
               navigation.navigate("IssueFilterSearch", { kind: field, scopes: filterScopes });
             if (field === "reset") {
               setState("open");
               setInvolvement("all");
               setProject(null);
               setSort("updated");
-              setFilters({ labels: [], assignee: null, fields: {} });
+              setFilters({ labels: [], assignee: null });
             }
           },
           customized,
@@ -497,7 +479,6 @@ export function IssuesScreen(
                   sort,
                   labels,
                   assignee,
-                  fields,
                   projectId: project?.projectId,
                   projectEnvironmentId: project?.environmentId,
                 }}
@@ -510,11 +491,7 @@ export function IssuesScreen(
                       : null,
                   );
                   setSort(view.sort);
-                  setFilters({
-                    labels: view.labels,
-                    assignee: view.assignee,
-                    fields: view.fields ?? {},
-                  });
+                  setFilters({ labels: view.labels, assignee: view.assignee });
                   const viewQuery = view.query.trim();
                   workspace.dispatch(
                     viewQuery
@@ -586,24 +563,6 @@ export function IssuesScreen(
                   })
                 }
               />
-              {offersFields ? (
-                <Chip
-                  label={
-                    fieldCount === 0 ? gt`More filters` : gt`More filters ${{ count: fieldCount }}`
-                  }
-                  selected={fieldCount > 0}
-                  trailingIcon="chevron.down"
-                  glass
-                  colorScheme={themeAppearance}
-                  accessibilityLabel={gt`Filter by tracker fields`}
-                  onPress={() =>
-                    navigation.navigate("IssueFilterSearch", {
-                      kind: "fields",
-                      scopes: filterScopes,
-                    })
-                  }
-                />
-              ) : null}
               <ListFilterMenu
                 label={messages(SORTS[sort])}
                 active={sort !== "updated"}

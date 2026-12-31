@@ -34,7 +34,6 @@ import IconBellRinging from "@tabler/icons-react-native/IconBellRinging";
 import IconBolt from "@tabler/icons-react-native/IconBolt";
 import IconBox from "@tabler/icons-react-native/IconBox";
 import IconBrain from "@tabler/icons-react-native/IconBrain";
-import IconCalendar from "@tabler/icons-react-native/IconCalendar";
 import IconCamera from "@tabler/icons-react-native/IconCamera";
 import IconCar from "@tabler/icons-react-native/IconCar";
 import IconChartBar from "@tabler/icons-react-native/IconChartBar";
@@ -59,7 +58,6 @@ import IconClock from "@tabler/icons-react-native/IconClock";
 import IconClipboard from "@tabler/icons-react-native/IconClipboard";
 import IconCode from "@tabler/icons-react-native/IconCode";
 import IconCopy from "@tabler/icons-react-native/IconCopy";
-import IconCpu from "@tabler/icons-react-native/IconCpu";
 import IconCursorText from "@tabler/icons-react-native/IconCursorText";
 import IconDatabase from "@tabler/icons-react-native/IconDatabase";
 import IconDeviceDesktop from "@tabler/icons-react-native/IconDeviceDesktop";
@@ -95,17 +93,12 @@ import IconKey from "@tabler/icons-react-native/IconKey";
 import IconKeyboard from "@tabler/icons-react-native/IconKeyboard";
 import IconKeyboardHide from "@tabler/icons-react-native/IconKeyboardHide";
 import IconLock from "@tabler/icons-react-native/IconLock";
-import IconLockOpen from "@tabler/icons-react-native/IconLockOpen";
 import IconLayoutColumns from "@tabler/icons-react-native/IconLayoutColumns";
 import IconLayoutSidebar from "@tabler/icons-react-native/IconLayoutSidebar";
 import IconLayoutSidebarRight from "@tabler/icons-react-native/IconLayoutSidebarRight";
 import IconLetterSpacing from "@tabler/icons-react-native/IconLetterSpacing";
 import IconMicrophone from "@tabler/icons-react-native/IconMicrophone";
 import IconLink from "@tabler/icons-react-native/IconLink";
-import IconMapPin from "@tabler/icons-react-native/IconMapPin";
-import IconCrop from "@tabler/icons-react-native/IconCrop";
-import IconPaperclip from "@tabler/icons-react-native/IconPaperclip";
-import IconListCheck from "@tabler/icons-react-native/IconListCheck";
 import IconListNumbers from "@tabler/icons-react-native/IconListNumbers";
 import IconListTree from "@tabler/icons-react-native/IconListTree";
 import IconMenu2 from "@tabler/icons-react-native/IconMenu2";
@@ -210,9 +203,7 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   "cable.connector": IconPlug,
   camera: IconCamera,
   car: IconCar,
-  calendar: IconCalendar,
   "chart.bar.xaxis": IconChartBar,
-  checklist: IconListCheck,
   checkmark: IconCheck,
   "checkmark.circle": IconCircleCheck,
   "checkmark.circle.fill": IconCircleCheckFilled,
@@ -231,7 +222,6 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   ticket: IconTicket,
   cloud: IconCloud,
   cube: IconBox,
-  cpu: IconCpu,
   "chevron.down": IconChevronDown,
   "character.cursor.ibeam": IconCursorText,
   "chevron.left": IconChevronLeft,
@@ -267,11 +257,7 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   keyboard: IconKeyboard,
   laptopcomputer: IconDeviceLaptop,
   link: IconLink,
-  mappin: IconMapPin,
-  crop: IconCrop,
-  paperclip: IconPaperclip,
   lock: IconLock,
-  "lock.open": IconLockOpen,
   "list.number": IconListNumbers,
   "list.bullet.indent": IconListTree,
   "line.3.horizontal": IconMenu2,
@@ -320,12 +306,11 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   "square.on.square": IconCopy,
   "square.grid.2x2": IconApps,
   "square.split.2x1": IconLayoutColumns,
-  "speaker.wave.2": IconVolume,
-  "speaker.wave.2.fill": IconVolume,
   star: IconStar,
   "star.fill": IconStarFilled,
   "sun.max": IconSun,
   "stop.fill": IconPlayerStopFilled,
+  "speaker.wave.2": IconVolume,
   waveform: IconWaveSine,
   target: IconTarget,
   terminal: IconTerminal2,

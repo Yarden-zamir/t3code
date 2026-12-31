@@ -382,8 +382,6 @@ export function SettingsThreadRowsRouteScreen() {
                   preview
                   thread={sample.thread}
                   variant="card"
-                  // Fork: the preview shows the built-in card that these row settings edit.
-                  cardLayout={null}
                   pinned={sample.pinned}
                   wokeAt={sample.wokeAt}
                   timeLabel={formatCompactRelativeTime(

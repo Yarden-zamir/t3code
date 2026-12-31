@@ -7,7 +7,6 @@ import { ProjectFavicon } from "../../components/ProjectFavicon";
 import * as Dialog from "../../components/ui/Dialog";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { planProjectRemoval } from "@t3tools/client-runtime/state/projects";
-import { projectRemovalProgramNotice } from "@t3tools/client-runtime/state/fork-terminal-threads";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -265,9 +264,7 @@ function ProjectOverviewContent(props: {
     );
     Dialog.confirm({
       title: plan.targetKind === "checkout" ? gt`Remove checkout` : gt`Remove project`,
-      message: [plan.confirmationMessage, ...projectRemovalProgramNotice(plan.projectThreads)].join(
-        "\n",
-      ),
+      message: plan.confirmationMessage,
       confirmText: plan.targetKind === "checkout" ? gt`Remove checkout` : gt`Remove project`,
       destructive: true,
       onCancel: finishRemoval,

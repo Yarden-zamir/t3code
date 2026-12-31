@@ -117,71 +117,6 @@ function viteCacheDir(configUrl) {
   return path.join(paths.folder, app);
 }
 
-function androidBuildLink(worktree) {
-  const paths = workspacePaths(worktree, "gradle");
-  const link = path.join(paths.worktree, "apps/mobile/android/app/build");
-  return withGate(paths.root, () => {
-    writeWorkspace(paths);
-    let existing;
-    try {
-      existing = fs.lstatSync(link);
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-    }
-    if (existing) {
-      if (!existing.isSymbolicLink())
-        throw new Error(
-          "Local app/build exists. Run expo prebuild --clean before enabling the central cache.",
-        );
-      const target = path.resolve(path.dirname(link), fs.readlinkSync(link));
-      if (path.dirname(target) !== path.join(paths.folder, "app"))
-        throw new Error("Unrecognized app/build link");
-      fs.mkdirSync(target, { recursive: true });
-      touch(paths.folder);
-      return paths;
-    }
-    const target = path.join(paths.folder, "app", crypto.randomUUID());
-    fs.mkdirSync(target, { recursive: true });
-    fs.symlinkSync(target, link, "dir");
-    touch(paths.folder);
-    return paths;
-  });
-}
-
-function gradleLeaseScript(paths) {
-  const quote = (value) => `'${value.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
-  return `
-def forkCacheRoot = new File(${quote(paths.root)})
-def forkCacheWorkspace = new File(${quote(paths.folder)})
-def forkCacheGate = new File(forkCacheRoot, '.gate')
-if (!forkCacheGate.mkdir()) throw new GradleException('Build cache is busy; retry the build')
-def forkCacheLock
-try {
-    new File(forkCacheWorkspace, 'locks').mkdirs()
-    new File(forkCacheWorkspace, 'workspace.json').text = ${quote(JSON.stringify({ worktree: paths.worktree }))}
-    forkCacheLock = new File(forkCacheWorkspace, 'locks/' + ProcessHandle.current().pid() + '-' + UUID.randomUUID())
-    forkCacheLock.text = ''
-    gradle.buildFinished {
-        new File(forkCacheWorkspace, 'last-used').text = '' + System.currentTimeMillis()
-        forkCacheLock.delete()
-    }
-    new File(forkCacheWorkspace, 'last-used').text = '' + System.currentTimeMillis()
-    def output = new File(projectDir, 'build')
-    if (!java.nio.file.Files.exists(output.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
-        def generation = new File(forkCacheWorkspace, 'app/' + UUID.randomUUID())
-        generation.mkdirs()
-        java.nio.file.Files.createSymbolicLink(output.toPath(), generation.toPath())
-    }
-    if (!java.nio.file.Files.isSymbolicLink(output.toPath())) throw new GradleException('Local app/build exists; run expo prebuild --clean')
-    def target = java.nio.file.Files.readSymbolicLink(output.toPath()).toFile()
-    if (target.parentFile != new File(forkCacheWorkspace, 'app')) throw new GradleException('Unrecognized app/build link')
-    target.mkdirs()
-} finally {
-    forkCacheGate.delete()
-}
-`;
-}
-
 function directory(folder) {
   try {
     return fs.lstatSync(folder).isDirectory();
@@ -218,6 +153,7 @@ function locked(folder) {
 function prune({ days = 14, dryRun = false, log = console.log } = {}) {
   if (!Number.isFinite(days) || days < 0) throw new Error("days must be a non-negative number");
   let freed = 0;
+  // "gradle" folders are leftovers of the old phone app's builds. Nothing makes new ones.
   for (const kind of ["vite", "gradle"]) {
     const root = path.join(cacheHome(), kind === "vite" ? "t3-vite" : "t3-gradle/workspaces");
     // Never traverse symlinked ancestors or guess ownership of an unknown folder.
@@ -252,28 +188,7 @@ function prune({ days = 14, dryRun = false, log = console.log } = {}) {
           if (!dryRun) fs.rmSync(target, { recursive: true });
           freed += size;
         };
-        if (kind === "vite") {
-          if (missing || old) remove(folder, missing ? "missing worktree" : "inactive");
-          continue;
-        }
-        const app = path.join(folder, "app");
-        const link = path.join(worktree, "apps/mobile/android/app/build");
-        let current;
-        try {
-          if (fs.lstatSync(link).isSymbolicLink())
-            current = path.resolve(path.dirname(link), fs.readlinkSync(link));
-          else continue;
-        } catch (error) {
-          if (error.code !== "ENOENT") continue;
-        }
-        if (missing || old || !current) {
-          remove(folder, missing ? "missing worktree" : old ? "inactive" : "no current link");
-        } else if (directory(app)) {
-          for (const generation of fs.readdirSync(app)) {
-            const target = path.join(app, generation);
-            if (directory(target) && target !== current) remove(target, "superseded generation");
-          }
-        }
+        if (missing || old) remove(folder, missing ? "missing worktree" : "inactive");
       }
     });
   }
@@ -286,7 +201,5 @@ module.exports = {
   hashPath,
   workspacePaths,
   viteCacheDir,
-  androidBuildLink,
-  gradleLeaseScript,
   prune,
 };

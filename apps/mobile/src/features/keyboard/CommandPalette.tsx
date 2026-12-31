@@ -91,7 +91,6 @@ import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { useProjectsInSidebarOrder } from "../home/projects-in-sidebar-order";
 import { threadOpens } from "../../state/threadOpens";
-import { parseCommandPaletteQuery } from "@t3tools/shared/forkPaletteQuery";
 
 const PALETTE_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [
   "commandPalette",
@@ -269,9 +268,6 @@ export function CommandPalette(props: {
   const environments = useWorkspaceEnvironments();
   const { savedConnectionsById } = useSavedRemoteConnections();
   const [query, setQuery] = useState("");
-  const { filter: paletteFilter, search: paletteSearch } = parseCommandPaletteQuery(query);
-  // Fork: thread search reads the query without its `@`.
-  const threadQuery = paletteFilter === "actions" ? "" : paletteSearch;
   // Ranking is relative to when the palette opened, so rows do not reorder as time passes.
   const [now] = useState(() => Date.now());
   const [selection, setSelection] = useState<string | null>(null);
@@ -307,7 +303,7 @@ export function CommandPalette(props: {
   );
   const search = useThreadSearch(
     searchEnvironmentIds,
-    threadQuery,
+    query.startsWith(">") ? "" : query,
     environmentLabels === undefined ? {} : { environmentLabels },
   );
   // Without providers, so a provider status push leaves the palette alone.
@@ -508,22 +504,6 @@ export function CommandPalette(props: {
           run: () => runCommand(command),
         })),
       );
-      actions.push({
-        key: "threadUsage",
-        kind: "action",
-        title: gt`Thread usage`,
-        searchTerms: ["usage", "limits", "context", "tokens", "prompt cache"],
-        run: () => navigation.navigate("ThreadUsage", activeThreadRef),
-      });
-      if ((activeThread?.issues?.length ?? 0) > 0) {
-        actions.push({
-          key: "threadIssues",
-          kind: "action",
-          title: gt`Linked issues`,
-          searchTerms: ["issues", "watch", "tickets", "jira", "linear"],
-          run: () => navigation.navigate("ThreadIssues", activeThreadRef),
-        });
-      }
       if (canShareWithGuest) {
         actions.push({
           key: "shareWithGuest",
@@ -656,11 +636,11 @@ export function CommandPalette(props: {
     return rankMessageMatches(
       search.matches,
       (match) => subjectByKey.get(keyOf(match)),
-      foldSearchQuery(threadQuery),
+      foldSearchQuery(query),
       now,
       { withoutTitleMatches: true },
     ).map(keyOf);
-  }, [items, now, threadQuery, search.matches]);
+  }, [items, now, query, search.matches]);
   // Rows already shown keep their places when a slower environment answers.
   const [shownOrder, setShownOrder] = useState<ShownOrder | null>(null);
   const messageOrder = nextShownOrder(
@@ -677,7 +657,7 @@ export function CommandPalette(props: {
     },
   );
   if (messageOrder !== shownOrder) setShownOrder(messageOrder);
-  const leadKey = leadFor(messageOrder, threadQuery);
+  const leadKey = leadFor(messageOrder, query);
   const messageMatchKeys = useMemo(
     () => messageOrder.keys.slice(0, messageOrder.shown),
     [messageOrder.keys, messageOrder.shown],
@@ -688,29 +668,18 @@ export function CommandPalette(props: {
       query,
       messageMatchKeys,
       now,
-      search.query === threadQuery.trim() ? contentMatchByKey : undefined,
+      search.query === query.trim() ? contentMatchByKey : undefined,
       leadKey,
     );
     // Recent threads leave out the open one, which would always lead them.
     const activeKey = activeThread
       ? scopedThreadKey(activeThread.environmentId, activeThread.id)
       : null;
-    return paletteSearch.trim() ? ranked : ranked.filter((item) => item.key !== activeKey);
-  }, [
-    activeThread,
-    contentMatchByKey,
-    items,
-    leadKey,
-    messageMatchKeys,
-    now,
-    paletteSearch,
-    query,
-    search.query,
-    threadQuery,
-  ]);
+    return query.trim() ? ranked : ranked.filter((item) => item.key !== activeKey);
+  }, [activeThread, contentMatchByKey, items, messageMatchKeys, leadKey, now, query, search.query]);
   const runResult = (item: CommandPaletteResult) => {
     const thread =
-      item.kind === "thread" && threadQuery.trim()
+      item.kind === "thread" && query.trim() && !query.startsWith(">")
         ? threads.find(
             (candidate) => scopedThreadKey(candidate.environmentId, candidate.id) === item.key,
           )
@@ -731,7 +700,7 @@ export function CommandPalette(props: {
             readThreadShell({ environmentId: thread.environmentId, threadId: thread.id })
               ?.updatedAt ?? thread.updatedAt,
           opened: true,
-          searchQuery: pickedQuery(threadQuery),
+          searchQuery: pickedQuery(query),
         },
       });
     }
@@ -889,14 +858,12 @@ export function CommandPalette(props: {
                       ? gt`Searching…`
                       : search.failed
                         ? gt`Couldn't search messages`
-                        : paletteFilter === "threads"
-                          ? gt`No matching threads.`
-                          : gt`No results`}
+                        : gt`No results`}
                   </Text>
                 }
                 // Message results from slower environments may still arrive below.
                 ListFooterComponent={
-                  results.length > 0 && search.isPending && paletteFilter !== "actions" ? (
+                  results.length > 0 && search.isPending && !query.startsWith(">") ? (
                     <Text className="px-5 pt-2 text-xs text-foreground-muted">
                       <T>Searching messages…</T>
                     </Text>

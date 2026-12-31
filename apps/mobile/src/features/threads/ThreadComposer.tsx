@@ -111,7 +111,6 @@ import {
 } from "../../components/ComposerSurface";
 import { fileRoutePathSegments } from "../files/filePath";
 import { ComposerActionButton, ComposerInlineControl } from "../../components/ComposerToolbar";
-import { addSkillToDraft, PinnedSkillRow } from "./forkPinnedSkills";
 import { formatTokens } from "@t3tools/shared/usageFormat";
 import { ComposerModelControl } from "../../components/ComposerModelControl";
 import {
@@ -784,13 +783,11 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     settingsSheetPresentation.onEditorFocusChange(false);
     onEditorFocusChange?.(false);
   };
-  const handleSend = async (followUp?: ActiveTurnComposerAction, skill?: string) => {
+  const handleSend = async (followUp?: ActiveTurnComposerAction) => {
     if (isSubmissionLocked || sendBlockedReason !== null) return;
     // Native can accept a paste before the render that disables Send.
-    if (skill && (props.redirectsApproval || nativePasteSubmit.isPending())) return;
     if (nativePasteSubmit.deferSend(followUp)) return;
-    const typed = skill ?? draftMessage;
-    if (usageLimitsOffered && isUsageLimitsCommand(typed) && draftAttachments.length === 0) {
+    if (usageLimitsOffered && isUsageLimitsCommand(draftMessage) && draftAttachments.length === 0) {
       if (openUsageLimits()) onChangeDraftMessage("");
       return;
     }
@@ -802,13 +799,12 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     if (
       !flushed ||
       !ownsActiveDraft() ||
-      (skill ? nativePasteSubmit.isPending() : nativePasteSubmit.deferSend(followUp)) ||
+      nativePasteSubmit.deferSend(followUp) ||
       appAtomRegistry.get(composerContextImportsAtom)[composerDraftKey]
     ) {
       inFlightThreadIdsRef.current.delete(threadKey);
       return;
     }
-    if (skill) addSkillToDraft(composerDraftKey, skill);
     const draftAtSend = getComposerDraftSnapshot(composerDraftKey);
     if (
       handlesFork &&
@@ -1112,14 +1108,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           }}
         >
           {showsCommandMenu ? dictationError : null}
-          {queuedEdit === null && !props.redirectsApproval && (
-            <PinnedSkillRow
-              environmentId={props.environmentId}
-              skills={composerMenu.skills}
-              disabled={!canSendAfterDictation || isSubmissionLocked || pendingNativeImageCount > 0}
-              onSend={(name) => void handleSend("queue", name)}
-            />
-          )}
           {showAttachmentStrip ? editingAttachments : null}
           {attachmentBlockReason !== null ? (
             <View className="flex-row items-center gap-1.5 px-4 py-1.5">

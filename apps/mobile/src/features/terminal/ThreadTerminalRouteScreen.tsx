@@ -36,7 +36,6 @@ import {
   KeyboardStickyView,
   useKeyboardState,
 } from "react-native-keyboard-controller";
-import { isTerminalThread } from "@t3tools/contracts/forkTerminalThreads";
 
 import {
   ComposerToolbarButton,
@@ -92,11 +91,8 @@ import {
 } from "./terminalMenu";
 import { cacheTerminalGridSize, getCachedTerminalGridSize } from "./terminalUiState";
 import { getKeyboardShowEpoch, subscribeKeyboardShowing } from "./terminalKeyboardShowing";
-import { useForkTerminalThreadTitle } from "./useForkTerminalThreadTitle";
-import { useForkTerminalThreadVisit } from "./useForkTerminalThreadVisit";
 
 function TerminalHeader(props: {
-  readonly title: string;
   readonly subtitle: string;
   readonly isEnvironmentReady: boolean;
   readonly canOperateTerminal: boolean;
@@ -121,7 +117,7 @@ function TerminalHeader(props: {
   });
   return (
     <AppBar
-      title={props.title}
+      title={gt({ context: "screen title" })`Terminal`}
       subtitle={props.subtitle}
       onBack={props.onBack}
       backInSplitView={{
@@ -440,8 +436,6 @@ function ThreadTerminal(props: {
   const closeTerminal = useAtomCommand(terminalEnvironment.close, "terminal close");
   const retryEnvironment = useRetryEnvironment();
   const selectedThreadDetailWorktreePath = useSelectedThreadWorktreePath();
-  useForkTerminalThreadTitle(selectedThread);
-  useForkTerminalThreadVisit({ thread: selectedThread, terminalId, sessions: knownSessions });
   const routeThreadIdRaw = firstRouteParam(params.threadId);
   const routeThreadId = routeThreadIdRaw ? ThreadId.make(routeThreadIdRaw) : null;
   const environment = useEnvironmentPresentation(routeEnvironmentId);
@@ -601,11 +595,6 @@ function ThreadTerminal(props: {
 
   const terminalTheme = getMobileTerminalTheme(themeId, appearanceScheme, customThemes);
   const headerSubtitle = selectedThreadProject?.title ?? "";
-  // Fork: the terminal of a terminal thread is the thread, so it shows the thread title.
-  const headerTitle =
-    selectedThread && isTerminalThread(selectedThread)
-      ? selectedThread.title
-      : gt({ context: "screen title" })`Terminal`;
   const terminalToolbarActions = useMemo<ReadonlyArray<TerminalToolbarAction>>(() => {
     const modifierActions: ReadonlyArray<TerminalToolbarAction> =
       hostPlatform === "mac"
@@ -909,7 +898,6 @@ function ThreadTerminal(props: {
       ) : null}
       <TerminalHeader
         canOperateTerminal={canOperateTerminal}
-        title={headerTitle}
         subtitle={headerSubtitle}
         isEnvironmentReady={isEnvironmentReady}
         fontSize={fontSize}

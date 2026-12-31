@@ -26,8 +26,6 @@ import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { AppText as Text, AppTextInput, type AppTextInputProps } from "../../components/ui/AppText";
 import { FrostedCutout } from "../../components/ui/FrostedCutout";
 import { buildPairingUrl, extractPairingUrlFromQrPayload, parsePairingUrl } from "./pairing";
-import { useAddEnvironmentCloudflareAccess } from "./CloudflareAccessFields";
-import { useClientEnroll } from "./useClientEnroll";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
@@ -39,7 +37,6 @@ import {
 } from "./devAutoConnect";
 import { linkedEnvironmentPrefillAtom } from "./linkedEnvironmentPrefill";
 import { splitEnvironmentSections } from "./environmentSections";
-import { useForkClientInvite } from "./forkClientInvite";
 import { leaveSettingsPage } from "../settings/settings-navigation";
 import { workspaceHasColumns } from "../layout/workspace/workspace-selection-store";
 import { openAccount } from "../layout/account-presentation";
@@ -47,7 +44,6 @@ import { openAccount } from "../layout/account-presentation";
 type ConnectionsNewRouteParams = {
   readonly mode?: string;
   readonly pairingUrl?: string;
-  readonly inviteUrl?: string;
   readonly autoConnect?: string;
   readonly routeFor?: EnvironmentId;
   /** A linked machine this app chose to pair with; its details come from app state, never the link. */
@@ -70,7 +66,6 @@ export function ConnectionsNewRouteScreen({
       routePairingUrl={routePairingUrl}
       routeFor={params.routeFor ?? linked?.environmentId}
       linked={linked}
-      inviteUrl={params.inviteUrl}
     />
   );
 }
@@ -79,8 +74,6 @@ type PairingFormProps = {
   readonly routePairingUrl: string;
   readonly routeFor: EnvironmentId | undefined;
   readonly linked: { readonly label: string; readonly host: string | null } | null;
-  /** Fork: a portal client invite to enroll with (MM-904). */
-  readonly inviteUrl: string | undefined;
 };
 
 function CloudPairingForm(props: PairingFormProps) {
@@ -98,7 +91,6 @@ function PairingForm({
   routeFor,
   linked,
   account,
-  inviteUrl,
 }: PairingFormProps & { readonly account?: "loading" | "signed-in" | "signed-out" }) {
   const m = useMessages();
   const gt = useGT();
@@ -133,16 +125,10 @@ function PairingForm({
   const [scannerLocked, setScannerLocked] = useState(false);
   const addsRoute = routeFor !== undefined && linked === null;
   const showSignIn = !addsRoute && (account === "signed-out" || account === "loading");
-  const signInFirst = showSignIn && !routeFor && !routePairingUrl && !inviteUrl;
+  const signInFirst = showSignIn && !routeFor && !routePairingUrl;
   // Wait for a tap when sign-in comes first, and park the camera after a good scan.
   const [scannerPaused, setScannerPaused] = useState(signInFirst);
   const cameraActive = cameraPermission?.granted === true && screenFocused && !scannerPaused;
-  const enrollInvite = useClientEnroll(setIsSubmitting, setSubmitError, routeFor);
-  const access = useAddEnvironmentCloudflareAccess({
-    pairingUrl: buildPairingUrl(hostInput, codeInput),
-    failure: pairingConnectionError,
-    disabled: isSubmitting,
-  });
 
   const headerIconColor = useUniwindTheme()["--color-icon"];
 
@@ -152,8 +138,6 @@ function PairingForm({
     setSubmitError(null);
     setOwnAttempt(true);
   };
-
-  useForkClientInvite(inviteUrl, setHostInput);
 
   // A pasted pairing link fills both fields, whichever one it lands in.
   const fillFromPairingLink = (value: string): boolean => {
@@ -197,11 +181,6 @@ function PairingForm({
     }
 
     setScannerLocked(true);
-    if (enrollInvite(data)) {
-      setScannerPaused(true);
-      setScannerLocked(false);
-      return;
-    }
 
     try {
       const pairingUrl = extractPairingUrlFromQrPayload(data);
@@ -226,12 +205,9 @@ function PairingForm({
   };
 
   const handleSubmit = async () => {
-    if (enrollInvite(hostInput)) return;
     const pairingUrl = buildPairingUrl(hostInput, codeInput);
     setOwnAttempt(true);
     setSubmitError(null);
-    const staged = await access.stage();
-    if ("error" in staged) return setSubmitError(staged.error);
     setIsSubmitting(true);
     onChangeConnectionPairingUrl(pairingUrl);
     const outcome = await onConnectPress(pairingUrl, routeFor);
@@ -244,7 +220,6 @@ function PairingForm({
         ? Haptics.NotificationFeedbackType.Success
         : Haptics.NotificationFeedbackType.Error,
     );
-    if (!outcome.ok) await staged.undo();
     if (outcome.ok) {
       // Replacing with Home would nest it inside any sheet below; return to the opener.
       if (!navigation.canGoBack()) {
@@ -356,15 +331,12 @@ function PairingForm({
                 pairingConnectionError ? "text-danger-foreground" : "text-foreground-muted",
               )}
             >
-              {access.message ??
-                pairingConnectionError ??
+              {pairingConnectionError ??
                 (linked
                   ? gt`Create a pairing code on ${{ environment: linked.label }}, in its Settings → Sharing & access or with \`t3 auth pairing create\`, and enter it here.`
                   : gt`For machines on your local network or tailnet. The machine keeps its own provider credentials.`)}
             </Text>
           </View>
-
-          {access.section}
 
           {account === "signed-in" && !addsRoute ? <T3ConnectSection /> : null}
           {!signInFirst ? signIn : null}
