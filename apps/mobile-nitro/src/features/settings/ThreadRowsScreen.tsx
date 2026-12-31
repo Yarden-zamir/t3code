@@ -49,6 +49,7 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { threadCardLines } from "../home/ThreadListRow.tsx";
 import { SettingsPage } from "./controls.tsx";
+import { ThreadCardLayoutNote } from "./ForkThreadCardNote.tsx";
 
 const SAMPLE_ENVIRONMENT_ID = EnvironmentId.make("thread-rows-sample");
 const FALLBACK_PROVIDER_INSTANCE_ID = ProviderInstanceId.make("codex");
@@ -356,6 +357,7 @@ export function ThreadRowsScreen() {
 
   return (
     <SettingsPage>
+      <ThreadCardLayoutNote />
       <View layout={{ gap: 8 }}>
         <View
           layout={{

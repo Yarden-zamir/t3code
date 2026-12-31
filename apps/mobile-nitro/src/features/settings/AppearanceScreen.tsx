@@ -50,7 +50,8 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { themeFor, useTheme } from "../../ui/theme.ts";
 import { ChoiceMenuRow, Note, ToggleRow } from "./controls.tsx";
-import { AddThemeCard, CustomThemeMenu } from "./CustomThemes.tsx";
+import { AddThemeCard } from "./CustomThemes.tsx";
+import { addedThemeMenu, fontRowProps, PublishedThemesNote } from "./ForkPublishedThemes.tsx";
 import { ThemePreviewPane } from "./ThemePreviewPane.tsx";
 
 const MODES: ReadonlyArray<{ readonly id: ThemePreference; readonly label: string | Msg }> = [
@@ -603,7 +604,7 @@ export function AppearanceScreen() {
             lightSelected={themeIds.light === id}
             darkSelected={themeIds.dark === id}
             appearances={mobileThemeAppearances(custom)}
-            menu={<CustomThemeMenu theme={custom} />}
+            menu={addedThemeMenu(custom)}
           />
         ),
       };
@@ -652,6 +653,7 @@ export function AppearanceScreen() {
             ))}
           </View>
         ))}
+        <PublishedThemesNote themes={preferences.customThemes} />
       </View>
 
       {belowFoldReady ? (
@@ -695,9 +697,7 @@ export function AppearanceScreen() {
             <FontMenuRow
               icon="textformat"
               label={m(msg({ context: "settings row for the app typeface" })`Font`)}
-              choices={FONT_CHOICES}
-              selected={typography.fontId}
-              onSelect={(fontId) => void savePreferences({ fontId })}
+              {...fontRowProps(FONT_CHOICES, typography, preferences.fontId)}
             />
             <FontMenuRow
               icon="chevron.left.forwardslash.chevron.right"
