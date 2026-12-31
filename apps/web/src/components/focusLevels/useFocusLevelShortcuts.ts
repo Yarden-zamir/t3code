@@ -5,7 +5,7 @@ import {
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useAtomValue } from "@effect/atom-react";
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
-import { useEffect, useLayoutEffect } from "react";
+import { useLayoutEffect } from "react";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isElectron } from "../../env";
 import { getClientSettings, useClientSettings } from "../../hooks/useSettings";
@@ -262,8 +262,9 @@ export function useFocusLevelShortcuts() {
     setFocusLevelsEnabled(levelsSetting);
   });
 
+  // In the layout phase, before the chat listens: it sends a typed letter to the composer, also `u`.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listens for keys of the app window and answers the command runner while the app is open
-  useEffect(() => {
+  useLayoutEffect(() => {
     const detach = attachFocusLevelKeys(window);
     const stopWatching = watchFocusLevelChanges(() => getClientSettings().focusLevelHighlight);
     const unregisterRunner = registerCommandRunner(
