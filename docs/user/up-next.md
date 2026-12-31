@@ -1,6 +1,6 @@
 # Up next
 
-Up next turns the sidebar into one list of the threads that want you, from all your machines. Turn it on in **Settings → General → Sidebar → Up next**. It works on web and desktop.
+Up next turns the sidebar into one list of the threads that want you, from all your machines. Turn it on in **Settings → General → Sidebar → Up next**. It works on web, desktop and in T3 Nitro on the phone.
 
 The threads that want you are on top. A thread stays there until you decide: reply to it, settle it, snooze it or archive it. Reading it changes nothing.
 
@@ -18,6 +18,20 @@ Press the key for **Send and go to the next thread** (`mod+Enter`, or the one yo
 - **At the end of the list** the key stays. Press it again to start a new thread.
 
 Click any thread to go on from there. Drag threads to put them in another order. Pinned threads stay on top. The order lasts until you reload.
+
+## On the phone
+
+Turn on **Settings → General → Up next** in T3 Nitro. If your machines share settings through kitshn, the phone takes the values from there.
+
+Chats then shows the same list. In a thread, the line above the composer has what you need:
+
+- **The button on the right** goes to the next thread. If you typed a message or picked an answer, it sends that first. You can also swipe the line to the left.
+- **Done** settles the thread and goes on.
+- **Later** asks when the thread should come back, and goes on.
+
+**Undo** shows for a few seconds after Done and Later. After the last thread you are back in the list. Tap **Caught up** twice to start a new thread.
+
+The normal send button sends and stays in the thread.
 
 ## Pick the next thread from a notification
 
