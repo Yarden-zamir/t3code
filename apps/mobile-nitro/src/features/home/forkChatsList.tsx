@@ -5,6 +5,7 @@
 import { openTabShowsThread } from "@t3tools/client-runtime/fork/sidebarTabView";
 import type {
   buildThreadListItems,
+  buildThreadListRowItems,
   ThreadListPendingTask,
 } from "@t3tools/client-runtime/state/thread-list";
 import { DEFAULT_SIDEBAR_TAB_ID } from "@t3tools/client-runtime/state/sidebarTabs";
@@ -17,11 +18,7 @@ import { m } from "../../i18n/messages.ts";
 import { useIsFocused } from "../../lib/screenState.ts";
 import { useAtomValueWhileVisible } from "../../lib/useAtomValueWhileVisible.ts";
 import { threadRuleContextAtom } from "../../state/forkListedThreads.ts";
-import {
-  openSidebarTabAtom,
-  openSidebarTabIdAtom,
-  sidebarTabsAtom,
-} from "../../state/forkSidebarTabs.ts";
+import { openSidebarTabAtom, sidebarTabsAtom } from "../../state/forkSidebarTabs.ts";
 import { preferencesAtom } from "../../state/preferences.ts";
 import {
   buildUpNextListRows,
@@ -39,11 +36,9 @@ export type ShelfKind = UpNextShelfKind;
 /** The open tab with what decides its threads, or null without tabs. */
 const openTabAtom = Atom.make((get) => {
   const tabs = get(sidebarTabsAtom);
-  const tabId = get(openSidebarTabIdAtom);
-  if (tabs === null || tabId === null) return null;
+  if (tabs === null) return null;
   const { compiled } = tabs;
-  const state = { ...get(openSidebarTabAtom), tabId };
-  return { compiled, state, context: get(threadRuleContextAtom) };
+  return { compiled, state: get(openSidebarTabAtom), context: get(threadRuleContextAtom) };
 });
 const isFilteredAtom = Atom.map(
   preferencesAtom,
@@ -77,34 +72,21 @@ type LayoutInput = Parameters<typeof buildThreadListItems>[0];
 
 const NOBODY: ReadonlySet<string> = new Set();
 
-/** A tab reads at most this many older threads for each one that it wants to show. */
-const OLDER_THREADS_PER_ROW = 5;
-
-export function layoutOf(list: ForkList, input: LayoutInput) {
+export function layoutOf(list: ForkList, plain: typeof buildThreadListItems, input: LayoutInput) {
   const { tab, upNext } = list;
   const yourTurn = upNext?.yourTurn ?? NOBODY;
-  if (tab === null) return { ...upNextLayout(upNext, input), yourTurn, settledLabel: null };
-  const layout = upNextLayout(upNext, {
+  if (tab === null) return { ...upNextLayout(upNext, plain, input), yourTurn, settledLabel: null };
+  const layout = upNextLayout(upNext, plain, {
     ...input,
     threads: input.threads.filter((thread) => openTabShowsThread(tab.state, thread, tab)),
   });
-  const { settledLimit = Number.POSITIVE_INFINITY, unloadedSettledCount = 0 } = input;
-  // The app reads older settled threads until this list is long enough. Few of them can be in the
-  // tab, so the threads of all tabs count too once there are many.
-  const loaded = input.threads.filter(
-    (thread) => thread.settledOverride === "settled" && input.isListedSettled?.(thread) !== false,
-  );
+  const { unloadedSettledCount = 0 } = input;
   return {
     ...layout,
     yourTurn,
     // Only loading tells in which tab the older ones are.
     settledLabel:
       unloadedSettledCount > 0 ? `${layout.settledCount - unloadedSettledCount}+` : null,
-    listedSettledThreads:
-      layout.listedSettledThreads.length < settledLimit &&
-      loaded.length >= settledLimit * OLDER_THREADS_PER_ROW
-        ? loaded
-        : layout.listedSettledThreads,
   };
 }
 
@@ -114,9 +96,10 @@ const COUNT_LABEL = Symbol("count label");
 /** The rows of the list. A thread that waits until the user decides has a mark. */
 export function rowsOf<P extends ThreadListPendingTask>(
   layout: ReturnType<typeof layoutOf>,
+  plain: typeof buildThreadListRowItems<P>,
   input: Parameters<typeof buildUpNextListRows<P>>[1],
 ) {
-  const rows = buildUpNextListRows(layout, input);
+  const rows = "upNext" in layout ? buildUpNextListRows(layout, input) : plain(input);
   const { yourTurn, settledLabel } = layout;
   if (yourTurn.size === 0 && settledLabel === null) return rows;
   return rows.map((row) => {

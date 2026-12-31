@@ -4,6 +4,10 @@ import { describe, expect, it } from "vite-plus/test";
 
 import type { EnvironmentThreadShell } from "../state/models.ts";
 import {
+  filteredOlderSettledPageCap,
+  wantedOlderSettledPages,
+} from "../state/olderSettledThreads.ts";
+import {
   compileSidebarTabs,
   DEFAULT_SIDEBAR_TAB_ID,
   deleteSidebarTab,
@@ -14,9 +18,11 @@ import { groupIconSvg } from "../threadGroupEditor.ts";
 import { SIDEBAR_TAB_ICONS } from "./sidebarTabIcons.ts";
 import {
   describeSidebarTabs,
+  existingOpenTab,
   followOpenThread,
   type OpenSidebarTab,
   openTabShowsThread,
+  pickSidebarTab,
 } from "./sidebarTabView.ts";
 import { buildThreadRuleContext } from "./threadRules.ts";
 
@@ -104,6 +110,36 @@ describe("the open tab follows the open thread", () => {
     expect(openTabShowsThread(closed, thread("b"), { compiled, context })).toBe(false);
   });
 
+  it("lives in no other tab while it keeps that row, but views show it", () => {
+    const view: SidebarTab = {
+      id: "view",
+      name: "View of News",
+      rules: [{ field: "tab", operator: "is", values: ["news"] }],
+    };
+    const withView = settings([news, view]);
+    const tabsNow = { compiled: compileSidebarTabs(withView), context };
+    const opened = open({ tabId: "news" }, withView, thread("b", unread));
+    const { held } = open(opened, withView, thread("b"));
+    const shownIn = (state: Pick<OpenSidebarTab, "held">) =>
+      [DEFAULT_SIDEBAR_TAB_ID, "news", "view"].filter((tabId) =>
+        openTabShowsThread({ tabId, held: state.held }, thread("b"), tabsNow),
+      );
+    expect(shownIn({ held })).toEqual(["news", "view"]);
+    const picked = pickSidebarTab({ ...opened, held }, "view");
+    expect(shownIn(picked)).toEqual([DEFAULT_SIDEBAR_TAB_ID]);
+  });
+
+  it("falls back to the first tab when another device deleted the open one, without a thread", () => {
+    const state = { tabId: "news", followed: null, held: null };
+    expect(existingOpenTab(state, compileSidebarTabs(tabs)).tabId).toBe("news");
+    const less = compileSidebarTabs(deleteSidebarTab(tabs, "news"));
+    const { tabId } = existingOpenTab(state, less);
+    expect(tabId).toBe(DEFAULT_SIDEBAR_TAB_ID);
+    expect(
+      openTabShowsThread({ tabId, held: null }, thread("c"), { compiled: less, context }),
+    ).toBe(true);
+  });
+
   it("goes to the tab of the thread when another device deleted the open one", () => {
     const less = deleteSidebarTab(tabs, "news");
     expect(open({ tabId: "news" }, less, thread("a")).tabId).toBe("work");
@@ -146,6 +182,22 @@ it("gives each tab its most urgent status and the count of the threads that want
     ["News", "done", 1, 1],
     ["Work", "input", 1, 2],
   ]);
+});
+
+it("reads one page of older threads for each step of a tab that shows few of them", () => {
+  const mac = EnvironmentId.make("mac");
+  const at = { settledAt: 1, threadId: ThreadId.make("old") };
+  const pages = { status: "ready", frontier: at };
+  const environments = new Map([[mac, { older: { count: 300 }, pages }]]) as never;
+  const wanted = (loaded: number, visibleCount: number) =>
+    wantedOlderSettledPages({
+      requested: new Map([[mac, loaded]]),
+      environments,
+      listedCount: 0,
+      visibleCount,
+      maxPagesPerEnvironment: filteredOlderSettledPageCap(visibleCount),
+    }).get(mac);
+  expect([wanted(0, 10), wanted(1, 10), wanted(1, 35), wanted(2, 35)]).toEqual([1, 1, 2, 2]);
 });
 
 it("knows a drawing for each tab icon", () => {

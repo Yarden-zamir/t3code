@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vite-plus/test";
 
-import { createEditQueue, type WaitingEdits, withWaitingEdits } from "./settingEditQueue.ts";
+import { createEditQueue, type WaitingEdits, withWaitingEdits } from "./settingEditQueue";
 
 type Tab = { readonly name: string; readonly icon?: string };
 type Tabs = ReadonlyArray<Tab>;

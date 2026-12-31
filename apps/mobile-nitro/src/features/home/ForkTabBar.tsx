@@ -6,21 +6,19 @@ import {
 } from "@t3tools/client-runtime/fork/sidebarTabView";
 import { upNextThreadKey } from "@t3tools/client-runtime/fork/upNext";
 import type { SidebarTabStatusKind } from "@t3tools/client-runtime/state/sidebarTabs";
-import type { SidebarTabs } from "@t3tools/contracts/sidebarTabs";
 import * as Atom from "effect/reactivity/Atom";
 import { msg, part, plural } from "gt-i18n";
 import { Platform } from "nitro-ui-core";
 import { Text, View } from "nitro-ui-renderer";
 
-import { useMessages } from "../../i18n/messages.ts";
+import { type MessageResolver, useMessages } from "../../i18n/messages.ts";
 import { useAtomValueWhileVisible } from "../../lib/useAtomValueWhileVisible.ts";
 import { listedThreadsAtom, threadRuleContextAtom } from "../../state/forkListedThreads.ts";
 import {
-  canEditSidebarTabsAtom,
   openSidebarTabAtom,
-  openSidebarTabIdAtom,
   selectSidebarTab,
   sidebarTabsAtom,
+  sidebarTabsBlockAtom,
 } from "../../state/forkSidebarTabs.ts";
 import { ForkTabIcon } from "../../ui/ForkTabIcon.tsx";
 import { Icon } from "../../ui/Icon.tsx";
@@ -35,6 +33,7 @@ type Tab = Omit<DescribedSidebarTab<never>, "openThreads">;
 
 /** The threads that Up next lists, or null while it is off. */
 const waitingAtom = Atom.map(upNextAtom, ({ snapshot }) => snapshot?.waiting ?? null);
+const openTabIdAtom = Atom.map(openSidebarTabAtom, ({ tabId }) => tabId);
 const heldAtom = Atom.map(openSidebarTabAtom, ({ held }) => held);
 
 const sameTabs = (left: ReadonlyArray<Tab>, right: ReadonlyArray<Tab>) =>
@@ -59,7 +58,7 @@ const tabItemsAtom = Atom.make((get): ReadonlyArray<Tab> => {
     compiled,
     now: context.now,
     showsThread: (tabId, thread) =>
-      openTabShowsThread({ tabId, held, followed: null }, thread, { compiled, context }),
+      openTabShowsThread({ tabId, held }, thread, { compiled, context }),
   }).map(({ openThreads, waitingCount, ...tab }) => ({
     ...tab,
     waitingCount:
@@ -141,28 +140,36 @@ function TabChip(props: { readonly tab: Tab; readonly isOpen: boolean }) {
   );
 }
 
-const NO_TABS: SidebarTabs["tabs"] = [];
-
 /** Opens on a tap, or with `onPress` when the tab is held. */
 function TabMenu(props: {
   readonly tab: Tab;
   readonly accessibilityTitle: string;
   readonly onPress?: () => void;
 }) {
-  const { id, name } = props.tab;
   const m = useMessages();
-  const saved = useAtomValue(sidebarTabsAtom)?.settings.tabs ?? NO_TABS;
-  const canEdit = useAtomValue(canEditSidebarTabsAtom);
+  const tabs = useAtomValue(sidebarTabsAtom);
+  return tabs === null ? null : <SourceTabMenu {...props} tabs={tabs} m={m} />;
+}
+
+function SourceTabMenu(
+  props: Parameters<typeof TabMenu>[0] & {
+    readonly tabs: NonNullable<Atom.Type<typeof sidebarTabsAtom>>;
+    readonly m: MessageResolver;
+  },
+) {
+  const { id, name } = props.tab;
+  const { environmentId, settings } = props.tabs;
+  const block = useAtomValue(sidebarTabsBlockAtom(environmentId));
   return (
     <MenuOverlay
-      items={tabMenu(id, saved, canEdit, m).map((entry) => ({
+      items={tabMenu(id, settings.tabs, block, props.m).map((entry) => ({
         subtitle: "",
         group: "",
         on: false,
         ...entry,
       }))}
       accessibilityTitle={props.accessibilityTitle}
-      onSelect={(action) => handleTabMenu(id, name, action)}
+      onSelect={(action) => handleTabMenu(environmentId, { id, name }, action)}
       {...(props.onPress === undefined ? {} : { onPress: props.onPress })}
     />
   );
@@ -173,7 +180,7 @@ export function ForkTabBar(props: { readonly visible: boolean }) {
   const theme = useTheme();
   const m = useMessages();
   const tabs = useAtomValueWhileVisible(tabItemsAtom, props.visible);
-  const openId = useAtomValueWhileVisible(openSidebarTabIdAtom, props.visible);
+  const openId = useAtomValueWhileVisible(openTabIdAtom, props.visible);
   // The header of iOS lies over the page. On Android it stands above it.
   const { top } = useSafeArea(...(Platform.OS === "ios" ? ["top" as const] : []));
   const open = tabs.find((tab) => tab.id === openId);

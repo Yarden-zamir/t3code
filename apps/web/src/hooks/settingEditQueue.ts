@@ -1,4 +1,3 @@
-// oxlint-disable effecttsgo/global-timers -- The queue runs in clients, outside an Effect runtime.
 import * as Equal from "effect/Equal";
 
 export type SettingEdit<Value> = (current: Value) => Value;

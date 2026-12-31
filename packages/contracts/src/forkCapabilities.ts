@@ -18,6 +18,8 @@ export const ForkCapabilities = Schema.Struct({
   pairingExchangeChallenge: Schema.optionalKey(Schema.Boolean),
   /** Has `machineMap.saveForAll`. */
   saveForAll: Schema.optionalKey(Schema.Boolean),
+  /** Has `sidebarTabs.edit`. */
+  sidebarTabEdits: Schema.optionalKey(Schema.Boolean),
   /** Honors the `providerTypeIcons` setting; older servers drop it. */
   providerTypeIcons: Schema.optionalKey(Schema.Boolean),
   /** Honors `onlyIfIdle` of `thread.archive` and `thread.settle`; older servers drop it. */

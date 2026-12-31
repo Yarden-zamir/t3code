@@ -4,9 +4,9 @@ import {
   buildUpNextListRows,
   type UpNextListLayout,
 } from "@t3tools/client-runtime/fork/upNextList";
-import {
+import type {
   buildThreadListItems,
-  type ThreadListLayout,
+  ThreadListLayout,
 } from "@t3tools/client-runtime/state/thread-list";
 import { msg } from "gt-i18n";
 import { useMemo } from "react";
@@ -62,9 +62,10 @@ type List = ReturnType<typeof useUpNextList>;
 
 export const upNextLayout = (
   list: List,
+  plain: typeof buildThreadListItems,
   input: Parameters<typeof buildThreadListItems>[0],
 ): ThreadListLayout | UpNextListLayout =>
-  list === null ? buildThreadListItems(input) : buildUpNextListLayout(input, list);
+  list === null ? plain(input) : buildUpNextListLayout(input, list);
 
 /** What the header row of a shelf that only Up next has says and does. */
 export function upNextShelf(list: List, type: string) {

@@ -41,6 +41,7 @@ import * as MachinePeers from "./machineMap/MachinePeers.ts";
 import * as PreviewServerGroups from "./PreviewServerGroups.ts";
 import * as TerminalThreadMove from "./TerminalThreadMove.ts";
 import * as ForkWorktreeRecreate from "./ForkWorktreeRecreate.ts";
+import { editSidebarTabs } from "./sidebarTabEdit.ts";
 import * as WebPush from "./webPush/WebPush.ts";
 import * as NativePush from "./nativePush/NativePush.ts";
 import * as BrowserExtensionService from "./extension/BrowserExtensionService.ts";
@@ -199,6 +200,7 @@ export const layerForkWsRpc = (currentSession: EnvironmentAuth.AuthenticatedSess
           };
         }),
         [FORK_WS_METHODS.machineMapReadableEnvironments]: (_input) => readableEnvironments(),
+        [FORK_WS_METHODS.sidebarTabsEdit]: editSidebarTabs(serverSettings, settingsSync),
         [FORK_WS_METHODS.webPushPublicKey]: (_input) =>
           webPush.publicKey.pipe(Effect.map((publicKey) => ({ publicKey }))),
         [FORK_WS_METHODS.webPushSubscribe]: (input) => webPush.subscribe(input).pipe(Effect.as({})),

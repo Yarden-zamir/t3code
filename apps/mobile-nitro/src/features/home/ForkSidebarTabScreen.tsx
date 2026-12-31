@@ -3,9 +3,8 @@ import { SIDEBAR_TAB_ICON_IDS } from "@t3tools/client-runtime/fork/sidebarTabIco
 import {
   DEFAULT_SIDEBAR_TAB_ID,
   DEFAULT_SIDEBAR_TAB_NAME,
-  updateSidebarDefaultTab,
-  updateSidebarTab,
 } from "@t3tools/client-runtime/state/sidebarTabs";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { SidebarTab } from "@t3tools/contracts/sidebarTabs";
 import { msg, part, plural } from "gt-i18n";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
@@ -15,7 +14,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useMessages } from "../../i18n/messages.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import {
-  canEditSidebarTabsAtom,
+  sidebarTabsBlockAtom,
   editSidebarTabs,
   sidebarTabsAtom,
 } from "../../state/forkSidebarTabs.ts";
@@ -32,14 +31,16 @@ import { deleteTab } from "./forkTabActions.ts";
 const TILE = { width: 44, height: 44, justifyContent: "center", alignItems: "center" } as const;
 const SAVE_NAME_AFTER_MS = 600;
 
-type Look = Pick<SidebarTab, "icon" | "showName">;
+type Look = { readonly icon?: string; readonly showName?: boolean };
 
 /** Fork: the name and the icon of a sidebar tab. Each change saves at once, as on the desktop. */
 export function ForkSidebarTabScreen() {
-  const { tabId } = useRoute().params as DetailRoutes["ForkSidebarTab"];
+  const { environmentId, tabId } = useRoute().params as DetailRoutes["ForkSidebarTab"];
   const m = useMessages();
   const theme = useTheme();
-  const settings = useAtomValue(sidebarTabsAtom)?.settings;
+  const tabs = useAtomValue(sidebarTabsAtom);
+  // Another machine can keep the tabs now. This page is about the ones that it opened with.
+  const settings = tabs?.environmentId === environmentId ? tabs.settings : undefined;
   const tab = settings?.tabs.find(({ id }) => id === tabId);
   if (settings === undefined || (tab === undefined && tabId !== DEFAULT_SIDEBAR_TAB_ID)) {
     return (
@@ -50,38 +51,38 @@ export function ForkSidebarTabScreen() {
       </ScrollPage>
     );
   }
-  return <TabEditor key={tabId} tab={tab ?? null} look={tab ?? settings.defaultTab} />;
+  return (
+    <TabEditor
+      key={tabId}
+      environmentId={environmentId}
+      tabId={tabId}
+      tab={tab ?? null}
+      look={tab ?? settings.defaultTab}
+    />
+  );
 }
 
 /** `tab` is null for the first tab, which has no rules and stays. */
 function TabEditor(props: {
+  readonly environmentId: EnvironmentId;
+  readonly tabId: string;
   readonly tab: SidebarTab | null;
-  readonly look: Look & { readonly name?: string | undefined };
+  readonly look: Partial<Pick<SidebarTab, "name" | "icon" | "showName">>;
 }) {
-  const { tab, look } = props;
+  const { environmentId, tabId, tab, look } = props;
   const m = useMessages();
   const theme = useTheme();
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
-  const canEdit = useAtomValue(canEditSidebarTabsAtom);
+  const block = useAtomValue(sidebarTabsBlockAtom(environmentId));
+  const canEdit = block === null;
   const [savedName] = useState(look.name ?? "");
-  const change = (patch: Look) =>
-    void editSidebarTabs((current) =>
-      tab === null
-        ? updateSidebarDefaultTab(current, (first) => ({ ...first, ...patch }))
-        : updateSidebarTab(current, tab.id, (saved) => ({ ...saved, ...patch })),
-    );
+  const change = (look: Look) =>
+    void editSidebarTabs(environmentId, { type: "look", tabId, ...look });
   const rename = (text: string) => {
-    const name = text.trim();
-    void editSidebarTabs((current) => {
-      if (tab !== null)
-        return name === ""
-          ? current
-          : updateSidebarTab(current, tab.id, (saved) => ({ ...saved, name }));
-      // Without a name, the first tab has its usual one.
-      return updateSidebarDefaultTab(current, ({ name: _, ...first }) =>
-        name === "" ? first : { ...first, name },
-      );
-    });
+    const name = text.trim() || null;
+    // Without a name, the first tab has its usual one. Another tab keeps the one it has.
+    if (name === null && tab !== null) return;
+    void editSidebarTabs(environmentId, { type: "rename", tabId, name });
   };
   const queueName = useSaveLater(rename);
   const picked = look.icon ?? "dot";
@@ -136,13 +137,9 @@ function TabEditor(props: {
           onChange={(showName) => change({ showName })}
         />
       </GroupedSection>
-      {canEdit ? null : (
+      {block === null ? null : (
         <Text fontSize={14} color={theme.muted} numberOfLines={0}>
-          {m(
-            msg(
-              "The machine that keeps the tabs is not connected, or this phone may not change it.",
-            ),
-          )}
+          {m(block)}
         </Text>
       )}
       {tab === null ? null : (
@@ -152,7 +149,7 @@ function TabEditor(props: {
           label={m(msg("Delete tab"))}
           disabled={!canEdit}
           onPress={() =>
-            void deleteTab(tab.id, tab.name).then((deleted) => {
+            void deleteTab(environmentId, tab.id, tab.name).then((deleted) => {
               if (deleted) navigation.goBack();
             })
           }

@@ -274,7 +274,7 @@ export type DetailRoutes = AddProjectRoutes & {
   NativeChildWork: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
   ThreadGroupEdit: ThreadGroup;
   /** Fork: the name and the icon of a sidebar tab. */
-  ForkSidebarTab: { readonly tabId: string };
+  ForkSidebarTab: { readonly environmentId: EnvironmentId; readonly tabId: string };
   /** Fork: the pinned messages of one thread, or of every machine. */
   ForkPinnedMessages: ScopedThreadRef | undefined;
   ThreadArrangement: undefined;

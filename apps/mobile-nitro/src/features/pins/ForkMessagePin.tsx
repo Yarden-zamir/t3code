@@ -20,10 +20,12 @@ import {
 } from "@t3tools/shared/messagePins";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
+import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import { memo } from "react";
 
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import { openTabDetail } from "../../navigation/rootNavigation.ts";
+import type { DetailRoutes } from "../../routes.ts";
 import { environmentCatalog } from "../../state/environments.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { readEnvironmentScope, serverEnvironment } from "../../state/server.ts";
@@ -147,6 +149,7 @@ const isPinOf = (threadId: ThreadId) => (pin: MessagePin) => pin.threadId === th
 /** "Pinned messages" in the menu of a thread that has some. */
 export function useForkPinsEntry({ environmentId, threadId }: ScopedThreadRef) {
   const m = useMessages();
+  const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const count = useAtomValue(
     pinsAtom(environmentId),
     (pins) => Object.values(pins ?? {}).filter(isPinOf(threadId)).length,
@@ -157,7 +160,8 @@ export function useForkPinsEntry({ environmentId, threadId }: ScopedThreadRef) {
       id: "fork-pins",
       title: m(msg("Pinned messages")),
       icon: "pin",
-      onPress: () => openTabDetail("Chats", "ForkPinnedMessages", { environmentId, threadId }),
+      // On the stack of this thread, which is not always the one of Chats.
+      onPress: () => navigation.push("ForkPinnedMessages", { environmentId, threadId }),
     },
   ];
 }

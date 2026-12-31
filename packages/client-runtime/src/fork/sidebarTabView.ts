@@ -11,7 +11,9 @@ import {
   DEFAULT_SIDEBAR_TAB_ID,
   type HeldThread,
   heldTabsKey,
+  endHold,
   holdOpenThread,
+  mostUrgentStatus,
   resolveSidebarTabStatus,
   resolveSidebarThreadTabId,
   sidebarDefaultTabName,
@@ -63,7 +65,7 @@ export function describeSidebarTabs<Thread extends EnvironmentThreadShell>(input
       !settled &&
       (lastVisitedAt == null || Date.parse(lastVisitedAt) < Date.parse(wokeAt));
     const status = asleep ? null : resolveSidebarTabStatus([{ thread, isWoke }]);
-    return { thread, settled, asleep, isWoke, waits: status !== null && !RESTING.has(status) };
+    return { thread, settled, status };
   });
   const describe = (id: string, name: string, look: SidebarTabs["defaultTab"]) => {
     const shown = states.filter(({ thread }) => showsThread(id, thread));
@@ -76,8 +78,8 @@ export function describeSidebarTabs<Thread extends EnvironmentThreadShell>(input
       showName: look.showName !== false,
       mutesOtherTabs: look.mutesOtherTabs === true,
       openThreads: shown.flatMap(({ settled, thread }) => (settled ? [] : [thread])),
-      status: resolveSidebarTabStatus(shown.filter(({ asleep }) => !asleep)),
-      waitingCount: shown.filter(({ waits }) => waits).length,
+      status: mostUrgentStatus(shown.map(({ status }) => status)),
+      waitingCount: shown.filter(({ status }) => status !== null && !RESTING.has(status)).length,
     };
   };
   return [
@@ -85,10 +87,6 @@ export function describeSidebarTabs<Thread extends EnvironmentThreadShell>(input
     ...settings.tabs.map((tab) => describe(tab.id, tab.name, tab)),
   ];
 }
-
-/** The tab, or the first one when another device deleted it. */
-export const existingTabId = (tabId: string, compiled: CompiledTabs) =>
-  compiled.byId.has(tabId) ? tabId : DEFAULT_SIDEBAR_TAB_ID;
 
 /** The open tab of a client that keeps it outside React. */
 export interface OpenSidebarTab {
@@ -98,6 +96,19 @@ export interface OpenSidebarTab {
   /** The row that the open tab keeps, also when the rules give it to another tab. */
   readonly held: HeldThread | null;
 }
+
+/** The state, with the first tab open when another device deleted the open one. */
+export const existingOpenTab = (state: OpenSidebarTab, compiled: CompiledTabs): OpenSidebarTab =>
+  state.tabId === DEFAULT_SIDEBAR_TAB_ID || compiled.byId.has(state.tabId)
+    ? state
+    : { ...state, tabId: DEFAULT_SIDEBAR_TAB_ID };
+
+/** The user picked a tab. Then the tab before it no longer keeps the open thread. */
+export const pickSidebarTab = (state: OpenSidebarTab, tabId: string): OpenSidebarTab => ({
+  ...state,
+  tabId,
+  held: state.held === null || state.tabId === tabId ? state.held : endHold(state.held),
+});
 
 /**
  * The open tab after the open thread or the tabs changed. A thread that opens from a link, a
@@ -125,7 +136,7 @@ export function followOpenThread(
   const threadTabId = resolveSidebarThreadTabId(thread, compiled, context);
   const shows = (tabId: string) =>
     sidebarTabShowsThread({ tabId, thread, threadTabId, compiled, context });
-  const openTabId = existingTabId(state.tabId, compiled);
+  const openTabId = existingOpenTab(state, compiled).tabId;
   const tabId = state.followed === threadKey || shows(openTabId) ? openTabId : threadTabId;
   const held = holdOpenThread(state.held, {
     threadKey,
@@ -164,21 +175,18 @@ function threadTabIdOf(
   return tabId;
 }
 
-/** Whether a tab shows a thread, with the row that the open tab keeps. */
+/**
+ * Whether a tab shows a thread. The tab that the open thread was opened in keeps it, also when the
+ * rules give it to another tab. Until then it lives in no other one, but views can show it.
+ */
 export function openTabShowsThread(
-  { tabId, held }: OpenSidebarTab,
+  { tabId, held }: Pick<OpenSidebarTab, "tabId" | "held">,
   thread: EnvironmentThreadShell,
   tabs: { readonly compiled: CompiledTabs; readonly context: ThreadRuleContext },
 ): boolean {
-  return (
-    (held?.phase === "held" &&
-      held.tabId === tabId &&
-      held.threadKey === sidebarTabThreadKey(thread)) ||
-    sidebarTabShowsThread({
-      ...tabs,
-      tabId,
-      thread,
-      threadTabId: threadTabIdOf(thread, tabs.compiled, tabs.context),
-    })
-  );
+  const isHeld = held?.phase === "held" && held.threadKey === sidebarTabThreadKey(thread);
+  if (isHeld && held.tabId === tabId) return true;
+  const threadTabId =
+    isHeld && held.isHome ? held.tabId : threadTabIdOf(thread, tabs.compiled, tabs.context);
+  return sidebarTabShowsThread({ ...tabs, tabId, thread, threadTabId });
 }

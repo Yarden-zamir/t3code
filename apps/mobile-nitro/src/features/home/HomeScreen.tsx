@@ -7,7 +7,9 @@ import type {
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
 import {
+  buildThreadListItems,
   canLeadThreadList,
+  buildThreadListRowItems,
   getThreadListOrderedSection,
   resolveOlderSettledScopes,
   THREAD_LIST_SETTLED_INITIAL_COUNT,
@@ -889,7 +891,8 @@ function ChatsContent() {
 
   const [settledVisibleCount, setSettledVisibleCount] = useState(THREAD_LIST_SETTLED_INITIAL_COUNT);
   const [selection, setSelection] = useState<ThreadSelectionState>(IDLE_THREAD_SELECTION);
-  const settledResetKey = `${environmentFilter}:${projectFilter}:${searchQuery}`;
+  const forkList = Fork.useForkList(focused, searching);
+  const settledResetKey = `${environmentFilter}:${projectFilter}:${searchQuery}:${forkList.tabId}`;
   const [lastSettledResetKey, setLastSettledResetKey] = useState(settledResetKey);
   const resetSelection = lastSettledResetKey !== settledResetKey;
   if (resetSelection) {
@@ -1016,10 +1019,9 @@ function ChatsContent() {
       ),
     [countUnloadedSettled, threads, olderSettledScopes],
   );
-  const forkList = Fork.useForkList(focused, searching);
   const layout = useMemo(
     () =>
-      Fork.layoutOf(forkList, {
+      Fork.layoutOf(forkList, buildThreadListItems, {
         pendingOrder,
         threads,
         environmentId: environmentFilter === "all" ? null : environmentFilter,
@@ -1089,7 +1091,7 @@ function ChatsContent() {
   const snoozeLabelNow = `${now.slice(0, 16)}:00.000Z`;
   const items = useMemo(
     () =>
-      Fork.rowsOf(layout, {
+      Fork.rowsOf(layout, buildThreadListRowItems, {
         items: layout.items,
         pendingTasks,
         projectFolders: layout.projectFolders,
