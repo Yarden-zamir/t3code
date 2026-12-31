@@ -12,6 +12,7 @@ import {
 } from "@t3tools/contracts/forkTerminalThreads";
 
 import type { CreateThreadInput } from "../operations/commands.ts";
+import type { VcsRef } from "./vcs.ts";
 
 /**
  * The shells with the hook that reports exit codes and output to agents (`shellIntegration.ts` on
@@ -105,3 +106,27 @@ export function terminalThreadCreateInput(input: {
     createdAt: input.createdAt,
   };
 }
+
+/** An existing worktree of a project, as a client offers it for a new terminal thread. */
+export interface ExistingWorktree {
+  readonly worktreePath: string;
+  readonly branch: string;
+}
+
+/** The worktrees of a project, one per folder, from its local branches. The project root is not one. */
+export function existingTerminalWorktrees(
+  refs: ReadonlyArray<VcsRef>,
+  workspaceRoot: string,
+): ReadonlyArray<ExistingWorktree> {
+  const byPath = new Map<string, ExistingWorktree>();
+  for (const ref of refs) {
+    // The current branch is the project folder, also when a symlink spells its path differently.
+    if (ref.isRemote === true || ref.current || ref.worktreePath === null) continue;
+    if (ref.worktreePath === workspaceRoot || byPath.has(ref.worktreePath)) continue;
+    byPath.set(ref.worktreePath, { worktreePath: ref.worktreePath, branch: ref.name });
+  }
+  return [...byPath.values()];
+}
+
+/** The base of a project folder without Git: each tracked repository starts from its default branch. */
+export const REPOSITORY_DEFAULTS_BASE = "HEAD";

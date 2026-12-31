@@ -7,7 +7,7 @@ import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navi
 import { Text, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
-import { openAppLink } from "../../navigation/rootNavigation.ts";
+import { openForkThread } from "../../navigation/forkThreadLink.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import { workspaceConnections } from "../../state/threadList.ts";
 import { environmentThreadShells } from "../../state/threads.ts";
@@ -35,14 +35,15 @@ export function ForkPinnedMessagesScreen() {
             environmentId === from.environmentId && pin.threadId === from.threadId,
         );
   const open = ({ environmentId, pin }: EnvironmentMessagePin) => {
-    const { threadId } = pin;
-    requestThreadMessageJump(
-      scopedThreadKey(scopeThreadRef(environmentId, threadId)),
-      pin.messageId,
-    );
+    const { threadId, messageId } = pin;
+    if (from === undefined) {
+      // It also says why nothing shows, such as a deleted thread or a machine that is away.
+      openForkThread({ environmentId, threadId }, { fragment: messageId });
+      return;
+    }
     // The thread is right below this page.
-    if (from !== undefined) navigation.goBack();
-    else openAppLink({ kind: "thread", environmentId, threadId });
+    requestThreadMessageJump(scopedThreadKey(scopeThreadRef(environmentId, threadId)), messageId);
+    navigation.goBack();
   };
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
@@ -114,11 +115,6 @@ function PinRow(props: {
           </Text>
           <RelativeTimeText timestamp={pin.pinnedAt} fontSize={13} color={theme.muted} />
         </View>
-        {shell === null ? (
-          <Text fontSize={13} color={theme.muted} numberOfLines={1}>
-            {m(msg("Not in the thread list. It can be archived or deleted."))}
-          </Text>
-        ) : null}
       </View>
       <Pressable
         onPress={() => writePins(environmentId, unpinMessagePatch(pin))}

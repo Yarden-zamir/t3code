@@ -24,7 +24,7 @@ import {
 import { appAtomRegistry } from "../../state/registry.ts";
 import type { MenuEntry } from "../../ui/ContextMenu.tsx";
 import { confirm, prompt, showToast } from "../../ui/uikit.ts";
-import { handleThreadSkillEntry, threadSkillEntries } from "../thread/forkPinnedSkills.tsx";
+import { handleThreadSkillEntry, withThreadSkills } from "../thread/forkPinnedSkills.tsx";
 
 /** Asks for the name first, so that a cancel leaves nothing behind. */
 async function newTab(thread?: EnvironmentThreadShell): Promise<void> {
@@ -105,34 +105,37 @@ const NEW = `${ASSIGN}new`;
 const TO = `${ASSIGN}to:`;
 const NOTICE_MS = 4_000;
 
-/** Read when the menu opens, so the rows subscribe to nothing. */
-export function forkThreadEntries(thread: EnvironmentThreadShell): ReadonlyArray<MenuEntry> {
+/** The menu of a thread with its skills and "Assign to tab" above "Select". */
+export function withForkEntries(
+  menu: ReadonlyArray<MenuEntry>,
+  thread: EnvironmentThreadShell,
+): ReadonlyArray<MenuEntry> {
+  const entries = withThreadSkills(menu, thread);
+  // Read when the menu opens, so the rows subscribe to nothing.
   const tabs = appAtomRegistry.get(sidebarTabsAtom);
-  if (tabs === null) return threadSkillEntries(thread);
+  if (tabs === null) return entries;
   const context = appAtomRegistry.get(threadRuleContextAtom);
   const current = resolveSidebarThreadTabId(thread, tabs.compiled, context);
-  const disabled = !appAtomRegistry.get(canEditSidebarTabsAtom);
-  return [
-    ...threadSkillEntries(thread),
-    {
-      id: ASSIGN,
-      title: m(msg("Assign to tab")),
-      systemImage: "folder",
-      disabled,
-      children: [
-        // A view shows the threads of other tabs and holds none.
-        ...[...tabs.names].flatMap(([id, title]) =>
-          tabs.compiled.byId.get(id)?.isView === true
-            ? []
-            : [{ id: `${TO}${id}`, title, on: id === current }],
-        ),
-        { id: NEW, title: m(msg("New tab…")), systemImage: "plus" },
-      ],
-    },
-  ];
+  const assign = {
+    id: ASSIGN,
+    title: m(msg("Assign to tab")),
+    systemImage: "folder",
+    disabled: !appAtomRegistry.get(canEditSidebarTabsAtom),
+    children: [
+      // A view shows the threads of other tabs and holds none.
+      ...[...tabs.names].flatMap(([id, title]) =>
+        tabs.compiled.byId.get(id)?.isView === true
+          ? []
+          : [{ id: `${TO}${id}`, title, on: id === current }],
+      ),
+      { id: NEW, title: m(msg("New tab…")), systemImage: "plus" },
+    ],
+  };
+  const at = entries.findIndex((entry) => entry.id === "select");
+  return [...entries.slice(0, at), assign, ...entries.slice(at)];
 }
 
-/** True for an entry of `forkThreadEntries`. */
+/** True for an entry that `withForkEntries` added. */
 export function handleForkThreadEntry(thread: EnvironmentThreadShell, id: string): boolean {
   if (id === NEW) void newTab(thread);
   else if (id.startsWith(TO)) assign(thread, id.slice(TO.length));

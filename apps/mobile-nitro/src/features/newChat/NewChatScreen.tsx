@@ -63,6 +63,7 @@ import { useTheme } from "../../ui/theme.ts";
 import { alert, dismissKeyboard } from "../../ui/uikit.ts";
 import { changeRequestTermKind } from "../pull-requests/pullRequestPresentation.ts";
 import { Composer } from "../thread/Composer.tsx";
+import { ForkNewTerminalControl } from "./ForkNewTerminal.tsx";
 import { useNewChatContext } from "./newChatContext.ts";
 import { ProjectCloneBanner } from "./ProjectCloneBanner.tsx";
 import { useDraftGitMenu } from "./useDraftGitMenu.ts";
@@ -485,6 +486,9 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
       />
     </View>
   );
+  const terminalControl = (
+    <ForkNewTerminalControl environmentId={environmentId} control={InlineControl} />
+  );
   const workspaceControls = (
     <View layout={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 2 }}>
       <InlineControl
@@ -527,6 +531,7 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
           chevron
         />
       )}
+      {terminalControl}
     </View>
   );
   const accessory =
@@ -536,7 +541,7 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
         {/* The composer stacks this 6pt above the bar; apps/mobile leaves 4. */}
         <View layout={{ paddingLeft: 7, paddingRight: 7, marginBottom: -2 }}>
           {editing ? contextControls : null}
-          {isScratchDraft ? null : workspaceControls}
+          {isScratchDraft ? terminalControl : workspaceControls}
         </View>
       </>
     );

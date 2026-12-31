@@ -441,6 +441,8 @@ export interface TerminalSessionOptions {
   /** Fires when the shell starts or stops accepting input, and on every restart. */
   readonly onLiveChange?: (live: boolean) => void;
   readonly debugLog?: (message: string, data: Record<string, unknown>) => void;
+  /** Fork: an ended shell keeps its output, and only the user starts the next one. */
+  readonly keepEnded?: boolean;
 }
 
 export interface TerminalSession {
@@ -465,7 +467,7 @@ export function createTerminalSession(
   options: TerminalSessionOptions,
 ): TerminalSession {
   const { environmentId, threadId, terminalId } = options.target;
-  let lifecycle = INITIAL_TERMINAL_LIFECYCLE;
+  let lifecycle = { ...INITIAL_TERMINAL_LIFECYCLE, observed: options.keepEnded === true };
   let gridSize = options.gridSize;
   // The seeded grid is a cache or default guess; launch input waits for the surface's own measurement.
   let gridMeasured = false;
@@ -549,6 +551,7 @@ export function createTerminalSession(
     lifecycle = step.state;
     if (step.command === "exit") {
       if (!options.canOperate()) return;
+      if (options.keepEnded) return options.onExit();
       void runAtomCommand(registry, atoms.close, {
         environmentId,
         input: { threadId, terminalId },

@@ -1,5 +1,14 @@
 {
   "e5aebd2ab70f5a8c": "Statt des Rechners hat die Anmeldeseite der Zugangssperre geantwortet. Prüfe das Zugangstoken.",
+  "127301783eae8321": "Neues Terminal",
+  "3cd959bcfe084cd5": "Nachricht nicht gefunden",
+  "53cb6de5fbed59eb": "Sie wurde möglicherweise gelöscht oder gehört nicht zu diesem Thread.",
+  "8420061c2271c29f": [
+    "Diese App ist nicht mit dem Gerät ",
+    ["machine"],
+    " verbunden. Füge es als Umgebung hinzu, um diesen Thread zu öffnen."
+  ],
+  "22a15da06363ff3a": "Dieser Thread wird angezeigt, sobald das Gerät wieder verbunden ist.",
   "0ba8cf328c6de18b": "Cloudflare-Access-Diensttoken",
   "f271b3e7d0024f38": "Für Server hinter Cloudflare Access. Die App sendet dieses Diensttoken nur an diesen Server.",
   "1a548c149b925284": "Client Secret",
@@ -23,8 +32,25 @@
   "743da2c020078364": "Diese App kann auf iPhone und iPad noch keine kitshn-Einladung verwenden.",
   "c1d263153f2c04f0": "Die Kopplung ist fehlgeschlagen, und das gespeicherte Diensttoken konnte nicht entfernt werden.",
   "3015e702db8a4b61": "Diese Ansicht funktioniert nicht durch die Zugangssperre des Rechners. Öffne sie auf dem Rechner oder in der Desktop-App.",
+  "9fd9a9432ac5d331": "In diesem Terminal läuft ein Programm, das durch das Archivieren beendet würde. Beende zuerst das Programm.",
+  "fca78995540d3669": "Im Terminal läuft ein Programm. Durch das Löschen wird es beendet.",
+  "892d439719d62c41": "In einigen dieser Terminals laufen Programme. Durch das Löschen werden sie beendet.",
+  "0b80186ae5f107e2": "In Terminals dieses Projekts laufen Programme. Durch das Entfernen werden sie beendet.",
   "e8bf5760d77ec0f4": "Der Thread hat sich inzwischen geändert, deshalb wurde nichts rückgängig gemacht.",
   "1540ffbf659dfe1f": "Keine passenden Threads.",
+  "2532f5e1a40acfed": "Standard",
+  "abffcec7c5ed728b": ["Nicht gefunden: ", ["reason"]],
+  "cc5fbf67beca3837": "Nur Eingabe, keine Ergebnisse",
+  "8cadd3bfda4a70ff": "Shell",
+  "cf84d1f86ca8e70a": "Der Worktree konnte nicht erstellt werden.",
+  "a8b9e351458cb7a8": "Der Terminal-Thread konnte nicht erstellt werden.",
+  "4acc85b059c03fbb": "Wähle ein Projekt, um ein Terminal zu starten.",
+  "11e479a580dfacaf": "Terminal-Threads sind auf diesem Gerät deaktiviert.",
+  "c31d50e6fbc4feec": "Shells dieses Geräts werden geladen…",
+  "ce739aa1f0638a86": "Ein neuer Worktree ist hier nicht möglich. Wähle einen anderen Ordner.",
+  "be8ac91b994bc5a5": "Ordner",
+  "44ef16f15cee8fc2": "Projektordner",
+  "f13bdf5a69d1823d": "Terminal wird geöffnet…",
   "a1522e0f9c5d5f6f": "Die Konten wurden nicht geändert",
   "da178586128ef414": [
     "Zusätzliche Nutzung ist für ",
@@ -48,7 +74,14 @@
   "6fc9884db98c17aa": "Test gesendet",
   "3c3f9ad3e9ebd711": [
     "Testbenachrichtigung von ",
-    ["count", "plural", { "one": [["count"], " Umgebung"], "other": [["count"], " Umgebungen"] }],
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Umgebung"],
+        "other": [["count"], " Umgebungen"]
+      }
+    ],
     " gesendet."
   ],
   "182b3c77dc557d2a": [
@@ -59,8 +92,19 @@
   "192bb51838a88629": "Keine verbundene Umgebung. Verbinde eine Umgebung und versuche es erneut.",
   "d8f6982757eed755": "Jede verbundene Umgebung benachrichtigt dieses Telefon, wenn ein Thread dich braucht, fertig ist oder fehlschlägt.",
   "a37f38535c1cb889": "Testbenachrichtigung senden",
+  "9874ba802924976e": "Terminal-Threads",
+  "ade5cae49c2a5bef": "Ein neuer Thread bietet „Terminal“ an: einen Thread, dessen Bildschirm eine Live-Shell ist.",
+  "3bf7282a002cdf23": "Thread-Adressierung",
+  "4c9b7bcda090eb3c": "Webadressen von Threads erscheinen im Chat als Thread-Links, und jede Nachricht hat eine Schaltfläche, die einen Link zu ihr kopiert.",
   "957cb1814ba23d25": "Nebenchats in Nebenchats",
   "0f6349be2793c152": "Starte einen Nebenchat aus einem anderen Nebenchat heraus, in beliebiger Tiefe. Jeder öffnet sich über die Nebenchat-Zeile des Chats, aus dem er kam.",
+  "8b2635a79fc3e586": "Shell konnte nicht gestartet werden",
+  "2d437fb911579366": "Thread-Link kopieren",
+  "3e90d7f526f1e998": "Terminal-Threads sind auf diesem Gerät deaktiviert. Du kannst die Ausgabe lesen, aber nichts eingeben.",
+  "6a6938d7a9b03bc6": "Die Shell wurde nicht gestartet. Das Terminal zeigt den Grund.",
+  "0896c35d915e0bdd": "Die Shell wurde beendet.",
+  "f38d1b22de04ae81": "Neue Shell starten",
+  "dd5281883ae7a7ff": "Nachrichtenlink kopieren",
   "2a3d7130f490a515": "Fertig",
   "b5d85352084c87bc": "Später",
   "13ff692dbfe87d65": "Für einen neuen Thread noch einmal tippen",
