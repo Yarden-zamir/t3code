@@ -14,12 +14,11 @@ import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { msg } from "gt-i18n";
-import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
 import { GestureRecognizerState, PanGestureRecognizer, Text, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
-import { goBackInActiveStack } from "../../navigation/rootNavigation.ts";
-import { composerDraftsAtom, isEmptyComposerDraft } from "../../state/composerDrafts.ts";
+import { openChatsList } from "../../navigation/rootNavigation.ts";
 import {
   environmentOperateScopesAtom,
   threadListEnvironmentsAtom,
@@ -33,7 +32,7 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { impactHaptic } from "../../ui/uikit.ts";
 import { chooseCustomSnooze, settleThread, snoozeThread } from "../home/threadListActions.ts";
-import { sendAndGoOn } from "./forkUpNextSend.ts";
+import { sendAndGoOn, useSendsDraft } from "./forkUpNextSend.ts";
 import { upNext, upNextAtom } from "./forkUpNextState.ts";
 
 const HEIGHT = 44;
@@ -71,7 +70,7 @@ function useSwipeLeft(onSwipe: () => void) {
 
 /** Goes on after the open thread was settled or snoozed. After the last one the list shows. */
 function leaveParked(snapshot: UpNextSnapshot, key: string): void {
-  if (upNextThread(snapshot) === null) goBackInActiveStack();
+  if (upNextThread(snapshot) === null) openChatsList();
   else upNext.goOn({ kind: "parked", keys: new Set([key]) });
 }
 
@@ -203,18 +202,10 @@ function Line(props: { readonly snapshot: UpNextSnapshot; readonly threadRef: Sc
   const theme = useTheme();
   const m = useMessages();
   const stop = useAtomValue(upNextAtom, upNext.currentUpNextStop);
-  const isPassing = useAtomValue(upNextAtom, (state) => state.passingDraft === key);
-  const hasDraft = useAtomValue(
-    composerDraftsAtom,
-    (drafts) =>
-      !isEmptyComposerDraft(drafts[key]) || (drafts[key]?.files?.attachments.length ?? 0) > 0,
-  );
-  // A draft that waited here stays unsent until the user changes it.
-  const text = useAtomValue(composerDraftsAtom, (drafts) => drafts[key]?.text ?? "");
-  const [textAtOpen] = useState(text);
+  const sendsDraft = useSendsDraft(key);
   // Sending would decline an approval, so the text waits there too.
   const isAsking = snapshot.open !== null && snapshot.open.waitsFor !== null;
-  const sends = hasDraft && !isAsking && !(isPassing && text === textAtOpen);
+  const sends = sendsDraft && !isAsking;
   const goOn = () => {
     impactHaptic();
     void sendAndGoOn(threadRef, sends);
@@ -240,7 +231,8 @@ function Line(props: { readonly snapshot: UpNextSnapshot; readonly threadRef: Sc
       gestureRecognizers={swipe}
       layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}
     >
-      {open === null ? null : <Decide snapshot={snapshot} open={open} />}
+      {/* A side chat or a delegated task has no place in the list: its parent stands there for it. */}
+      {open === null || open.key !== key ? null : <Decide snapshot={snapshot} open={open} />}
       <Pressable
         onPress={goOn}
         accessibilityTitle={

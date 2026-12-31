@@ -7,35 +7,45 @@ import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime"
 type Result = Parameters<typeof isAtomCommandInterrupted>[0] | { readonly _tag: "Success" } | null;
 
 interface Onward {
-  readonly threadKey: string;
   /** Runs as the message leaves, before the server answers. */
   readonly left: () => void;
   /** The message left and failed later. */
   readonly failed: () => void;
 }
 
-/** By thread: while one server still answers, the user already sends in the next thread. */
-const onwards = new Map<string, Onward>();
+/**
+ * The sends that were started to go on and did not reach `reportSend` yet, by thread, the oldest
+ * first. Each message takes its own entry, so a thread can send again before the server answers.
+ */
+const waiting = new Map<string, Onward[]>();
 
-/** The sends of this thread go on until `run` ends. */
-export async function sendOnward(next: Onward, run: () => Promise<void>): Promise<void> {
-  if (onwards.has(next.threadKey)) return;
-  onwards.set(next.threadKey, next);
+/** Starts a send of the thread that goes on. */
+export async function sendOnward(
+  threadKey: string,
+  next: Onward,
+  run: () => Promise<void>,
+): Promise<void> {
+  const queue = waiting.get(threadKey) ?? [];
+  waiting.set(threadKey, queue);
+  queue.push(next);
   try {
     await run();
   } finally {
-    onwards.delete(next.threadKey);
+    // A send that the composer refused never took it.
+    const at = queue.indexOf(next);
+    if (at !== -1) queue.splice(at, 1);
+    if (queue.length === 0 && waiting.get(threadKey) === queue) waiting.delete(threadKey);
   }
 }
 
-/** What a send of the thread reports: `sent` as it leaves, and `ended` with its result. */
+/** What one message of the thread reports: `sent` as it leaves, and `ended` with its result. */
 export function reportSend(threadKey: string, onSent: (() => void) | undefined) {
-  const next = onwards.get(threadKey);
-  if (next === undefined || onSent === undefined) return { sent: onSent, ended: () => {} };
+  const next = onSent === undefined ? undefined : waiting.get(threadKey)?.shift();
+  if (next === undefined) return { sent: onSent, ended: () => {} };
   let hasLeft = false;
   return {
     sent: () => {
-      onSent();
+      onSent?.();
       hasLeft = true;
       next.left();
     },

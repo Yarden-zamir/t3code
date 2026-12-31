@@ -5,17 +5,17 @@ import { describe, expect, it } from "vite-plus/test";
 import { reportSend, sendOnward } from "./forkOnward.ts";
 
 /** A send of `threadKey` whose server answers when the test says so. */
-function start(threadKey: string, log: string[]) {
+function start(threadKey: string, log: string[], message = threadKey) {
   const server = Promise.withResolvers<void>();
   let report: ReturnType<typeof reportSend> | undefined;
   const done = sendOnward(
+    threadKey,
     {
-      threadKey,
-      left: () => log.push(`${threadKey} left`),
-      failed: () => log.push(`${threadKey} failed`),
+      left: () => log.push(`${message} left`),
+      failed: () => log.push(`${message} failed`),
     },
     () => {
-      report = reportSend(threadKey, () => log.push(`${threadKey} sent`));
+      report = reportSend(threadKey, () => log.push(`${message} sent`));
       return server.promise;
     },
   );
@@ -49,6 +49,30 @@ describe("a send that goes on", () => {
     expect(log).toEqual(["a sent", "a left", "a failed"]);
     late.answer();
     await late.done;
+  });
+
+  it("sends again from the same thread before the server answered", async () => {
+    const log: string[] = [];
+    const first = start("a", log, "first");
+    first.report.sent?.();
+    const second = start("a", log, "second");
+    second.report.sent?.();
+    first.report.ended(failure);
+    expect(log).toEqual(["first sent", "first left", "second sent", "second left", "first failed"]);
+    // A normal send meanwhile has nothing of either.
+    reportSend("a", () => log.push("normal sent")).sent?.();
+    expect(log.at(-1)).toBe("normal sent");
+    first.answer();
+    second.answer();
+    await Promise.all([first.done, second.done]);
+  });
+
+  it("forgets a send that the composer refused", async () => {
+    const log: string[] = [];
+    const next = { left: () => log.push("left"), failed: () => log.push("failed") };
+    await sendOnward("a", next, async () => {});
+    reportSend("a", () => log.push("sent")).sent?.();
+    expect(log).toEqual(["sent"]);
   });
 
   it("leaves a normal send in its thread", () => {

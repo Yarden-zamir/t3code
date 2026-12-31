@@ -4,7 +4,11 @@
  * composer and a send read it from there. The order and the rules are the ones of the desktop.
  */
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { sharedSettingsToApply } from "@t3tools/client-runtime/fork/sharedClientSettings";
+import {
+  createFirstJoinedMachine,
+  type MachineAnswer,
+  sharedSettingsToApply,
+} from "@t3tools/client-runtime/fork/sharedClientSettings";
 import { buildThreadRuleContext } from "@t3tools/client-runtime/fork/threadRules";
 import { createUpNextLiveRequests } from "@t3tools/client-runtime/fork/upNextLiveRequests";
 import {
@@ -35,7 +39,9 @@ import {
   quietThreadShellList,
   resolveListedAncestorThreadRef,
 } from "@t3tools/client-runtime/state/threads";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { SettingValues } from "@t3tools/contracts/machineMap";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type { ServerSettings } from "@t3tools/contracts/settings";
 import { stableStringify } from "@t3tools/shared/relaySigning";
@@ -49,7 +55,9 @@ import {
   openAppLink,
   openNewChatWithDraft,
 } from "../../navigation/rootNavigation.ts";
+import { onAppStateChange } from "../../platform/deviceSignals.ts";
 import { whenLaunchSettled } from "../../platform/startupTrace.ts";
+import { draftAttachmentKeysAtom } from "../../state/composerAttachments.ts";
 import { composerDraftsAtom, isEmptyComposerDraft } from "../../state/composerDrafts.ts";
 import { environmentCatalog } from "../../state/environments.ts";
 import { sharedUpNextSettings } from "../../state/forkUpNextPreferences.ts";
@@ -90,19 +98,21 @@ export const upNext = createUpNext({
 const sameSet = (left: ReadonlySet<string>, right: ReadonlySet<string>) =>
   left.size === right.size && [...left].every((key) => right.has(key));
 
-/** The threads with an unsent message on this phone. Typing on in one changes nothing here. */
-const draftKeysAtom = Atom.map(
-  composerDraftsAtom,
-  (drafts): ReadonlySet<string> =>
-    new Set(
-      Object.entries(drafts).flatMap(([key, draft]) =>
-        draft.newChat === undefined &&
-        (!isEmptyComposerDraft(draft) || (draft.files?.attachments.length ?? 0) > 0)
-          ? [key]
-          : [],
-      ),
+/**
+ * The threads with an unsent message on this phone. Typing on in one changes nothing here. Files
+ * that are on their way out are no draft, although the saved draft still names them.
+ */
+const draftKeysAtom = Atom.make((get): ReadonlySet<string> => {
+  const files = new Set(get(draftAttachmentKeysAtom));
+  const drafts = get(composerDraftsAtom);
+  return new Set(
+    [...new Set([...Object.keys(drafts), ...files])].filter(
+      (key) =>
+        drafts[key]?.newChat === undefined &&
+        (files.has(key) || !isEmptyComposerDraft(drafts[key])),
     ),
-).pipe(Atom.withEquality(sameSet));
+  );
+}).pipe(Atom.withEquality(sameSet));
 
 // Streaming ticks do not reach it.
 const shellsAtom = quietThreadShellList(environmentThreadShells.visibleThreadShellsAtom);
@@ -219,21 +229,30 @@ const machineMapState = createEnvironmentRpcSubscriptionAtomFamily(connectionAto
   idleTtlMs: 0,
 });
 
+const connectedMachinesAtom = Atom.make((get): ReadonlyArray<EnvironmentId> =>
+  [...enabledEnvironmentIds(get(environmentCatalog.catalogValueAtom))].filter(
+    (environmentId) => get(shownConnectionPhaseAtom(environmentId)) === "connected",
+  ),
+).pipe(
+  Atom.withEquality<ReadonlyArray<EnvironmentId>>((left, right) => left.join() === right.join()),
+);
+
 /** The shared client settings of the first machine on kitshn, or null without one. */
-const sharedClientSettingsAtom = Atom.make((get) => {
-  for (const environmentId of enabledEnvironmentIds(get(environmentCatalog.catalogValueAtom))) {
-    if (get(shownConnectionPhaseAtom(environmentId)) !== "connected") continue;
-    const result = get(machineMapState({ environmentId, input: {} }));
-    const state = Option.getOrNull(AsyncResult.value(result));
-    // Wait for this machine, so that one stream is open and not one per machine.
-    if (state === null && !AsyncResult.isFailure(result)) return null;
-    if (state?.joined === true) return state.settings.client;
-  }
-  return null;
-}).pipe(Atom.withLabel("nitro:fork:shared-client-settings"));
+const sharedClientSettings = createFirstJoinedMachine({
+  connectedAtom: connectedMachinesAtom,
+  answerAtom: (environmentId: EnvironmentId) =>
+    Atom.map(
+      machineMapState({ environmentId, input: {} }),
+      (result): MachineAnswer<SettingValues> => {
+        const state = Option.getOrNull(AsyncResult.value(result));
+        if (state === null) return AsyncResult.isFailure(result) ? "notJoined" : null;
+        return state.joined ? { joined: state.settings.client } : "notJoined";
+      },
+    ),
+});
 
 /** A change on this phone stays until the shared value of that setting changes again (MM-416). */
-function applySharedSettings(client: Atom.Type<typeof sharedClientSettingsAtom>): void {
+function applySharedSettings(client: SettingValues | null): void {
   if (client === null) return;
   const before = readPreferences().upNextAppliedSharedSettings;
   const plan = sharedSettingsToApply(sharedUpNextSettings(client), before);
@@ -254,7 +273,13 @@ function publish(snapshot: UpNextSnapshot | null): void {
 export function installUpNext(): void {
   appAtomRegistry.subscribe(snapshotAtom, publish, { immediate: true });
   // One more stream, which can wait until the first rows show.
-  void whenLaunchSettled().then(() =>
-    appAtomRegistry.subscribe(sharedClientSettingsAtom, applySharedSettings, { immediate: true }),
-  );
+  void whenLaunchSettled().then(() => {
+    appAtomRegistry.subscribe(sharedClientSettings.valueAtom, applySharedSettings, {
+      immediate: true,
+    });
+    // A machine can join kitshn while it stays connected.
+    onAppStateChange((state) => {
+      if (state === "active") sharedClientSettings.askAgain(appAtomRegistry);
+    });
+  });
 }
