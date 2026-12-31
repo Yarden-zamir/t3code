@@ -643,7 +643,7 @@ Tabs under the sidebar search hold threads. A thread lives in one tab, so the ta
 - **Use it:**
   - The first tab, "Threads", holds every thread that is in no other tab. It can be renamed, and it can show all threads.
   - Drag a thread onto a tab to assign it to that tab. During a drag, a + shows at the end of the bar. A drop on it makes a new tab.
-  - Right-click the bar outside a tab and pick "New tab" to make an empty tab. Right-click a tab, or click the sliders button of the open tab, to rename it, pick its icon, edit its rules, move it or delete it.
+  - Right-click the bar outside a tab and pick "New tab" to make an empty tab. Right-click a tab, or click the sliders button of the open tab, to rename it, pick its icon, edit its rules, move it or delete it. In the Up next sidebar, point at the tabs to get a + for a new tab.
   - Rules put threads in a tab. A thread matches a tab when it matches every rule. Rules compare the repository, the repository owner, the status, whether the thread is unread or woke up from a snooze, the provider, the creator, the background work and the title. A finished thread that you have not opened has the status "Done" and also "Ready". For a terminal thread, a rule compares the status that its row shows. On web and desktop, the thread that you have open keeps its row in the tab when a rule stops matching, until you open another thread, switch the tab or change the tabs. A repository rule matches on every machine.
   - A thread lives in the tab that you assigned it to. Otherwise it lives in the first tab, from left to right, whose rules match. Otherwise it lives in "Threads".
   - A rule on "Tab" makes a view: a tab that shows the threads of other tabs. Pick Tab > "Any tab" for an "All" tab.

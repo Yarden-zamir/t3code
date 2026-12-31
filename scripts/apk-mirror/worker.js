@@ -144,7 +144,7 @@ async function index(app, env, ctx) {
     rows.length > 0
       ? `<p><a href="/${app.latest}">latest</a></p><ul>${rows.join("")}</ul>`
       : "<p>No APK is available yet. The next release that changes the app adds one.</p>";
-  const html = `<!doctype html><meta charset="utf-8"><title>${app.title}</title><h1>${app.title}</h1>${body}`;
+  const html = `<!doctype html><meta charset="utf-8"><title>${app.title}</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='7' y='7' width='55' height='55' rx='9' fill='%2319191b'/%3E%3Crect x='2.5' y='2.5' width='55' height='55' rx='9' fill='%236EE7A0' stroke='%2319191b' stroke-width='3'/%3E%3Crect x='16' y='24' width='28' height='20' rx='4' fill='%23fff' stroke='%2319191b' stroke-width='3'/%3E%3Cpath d='M16 24A14 13 0 0 1 44 24Z' fill='%23fff' stroke='%2319191b' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/%3E%3Cpath d='M20 13L23 17M40 13L37 17' fill='none' stroke='%2319191b' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/%3E%3Ccircle cx='25' cy='19' r='2.5' fill='%2319191b'/%3E%3Ccircle cx='35' cy='19' r='2.5' fill='%2319191b'/%3E%3Cpath d='M30 28V38M25 34L30 39L35 34' fill='none' stroke='%2319191b' stroke-width='3.5' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E"><h1>${app.title}</h1>${body}`;
   return new Response(html, {
     headers: {
       "content-type": "text/html; charset=utf-8",
