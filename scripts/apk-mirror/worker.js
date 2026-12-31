@@ -1,20 +1,13 @@
-// Fork: the Android APKs of each fork release through Cloudflare's cache (kitshn.recipe.ts). Obtainium
-// reads /index.html and /nitro/index.html as HTML sources; docs/fork/features.md has the link filters.
+// Fork: the Nitro APKs of the fork releases through Cloudflare's cache (kitshn.recipe.ts). Obtainium
+// reads /nitro/index.html as an HTML source; docs/fork/features.md has the link filter.
 // GitHub often answers 403, because its limit counts Cloudflare's shared addresses: the last good list
 // stays 30 days, and a secret KITSHN_GITHUB_TOKEN lifts the limit.
 
-// Each app has its own names, so no list or "latest" address ever offers the other app's APK.
-const MOBILE = {
-  apk: /^t3code-.+-android\.apk$/,
-  title: "T3 Code fork Android builds",
-  latest: "latest/t3code-android.apk",
-};
-const NITRO = {
-  apk: /^t3nitro-.+\.apk$/,
-  title: "T3 Nitro fork Android builds",
-  latest: "nitro/latest/t3nitro.apk",
-};
-const APPS = [MOBILE, NITRO];
+const APK = /^t3nitro-.+\.apk$/;
+const TITLE = "T3 Nitro fork Android builds";
+const LATEST = "nitro/latest/t3nitro.apk";
+// The addresses of the old phone app, which gets no more builds.
+const RETIRED = /^(index\.html|latest(\/t3code-android\.apk)?|t3code-.+-android\.apk)?$/;
 const INDEX_TTL = 300;
 const LIST_KEEP = 30 * 24 * 3600;
 const PAGE_SIZE = 30;
@@ -27,14 +20,14 @@ export default {
       return new Response("GET only", { status: 405 });
     const name = decodeURIComponent(new URL(request.url).pathname.slice(1));
     try {
-      if (name === "" || name === "index.html") return await index(MOBILE, env, ctx);
-      if (name === "nitro" || name === "nitro/index.html") return await index(NITRO, env, ctx);
-      if (name === MOBILE.latest || name === "latest")
-        return await latest(MOBILE, request, env, ctx);
-      if (name === NITRO.latest || name === "nitro/latest")
-        return await latest(NITRO, request, env, ctx);
-      if (!APPS.some((app) => app.apk.test(name)))
-        return new Response("Not found", { status: 404 });
+      if (RETIRED.test(name))
+        return new Response(
+          `The old T3 Code phone app gets no more updates. Install T3 Nitro: ${new URL("/nitro/index.html", request.url)}\n`,
+          { status: 410 },
+        );
+      if (name === "nitro" || name === "nitro/index.html") return await index(env, ctx);
+      if (name === LATEST || name === "nitro/latest") return await latest(request, env, ctx);
+      if (!APK.test(name)) return new Response("Not found", { status: 404 });
       return await apk(name, request, env, ctx);
     } catch (error) {
       if (!(error instanceof NoReleaseList)) throw error;
@@ -64,34 +57,24 @@ async function releasePage(page, env) {
   }
 }
 
-const ofApp = (app, list) => list.filter((asset) => app.apk.test(asset.name));
-
 /** The tag in the download address of an asset, `.../download/<tag>/<name>`. */
 const tagOf = (asset) => decodeURIComponent(asset.url.split("/").at(-2));
 
-/**
- * The APKs of one app, newest first. The kept list holds both apps, and fills in only for an app that
- * GitHub's answer lacks. `unknown` names the apps without an APK whose search GitHub refused.
- */
-async function apksOf(app, env, ctx) {
+/** The APKs, newest first. The kept list fills in only when GitHub's answer has none. */
+async function apks(env, ctx) {
   const key = new Request(`https://releases.invalid/${env.REPO}`);
   let state = await caches.default.match(key).then((hit) => hit?.json());
   const fresh = state && Date.now() - state.fetchedAt < INDEX_TTL * 1000;
-  if (!fresh || state.unknown?.includes(app.title)) {
+  if (!fresh || state.refused) {
     const { found, tags, refused, ended } = await search(env);
-    // An APK is gone when its release answered without it, or when no release is left to ask.
-    const kept = (state?.list ?? []).filter((asset) => !ended && !tags.has(tagOf(asset)));
-    const lists = APPS.map((entry) => {
-      const own = ofApp(entry, found);
-      return own.length > 0 ? own : ofApp(entry, kept);
-    });
-    state = {
-      fetchedAt: Date.now(),
-      list: lists.flat().sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)),
-      unknown: refused
-        ? APPS.filter((_, index) => lists[index].length === 0).map((entry) => entry.title)
-        : [],
-    };
+    // An APK is gone when its release answered without it, or when no release is left to ask. A list
+    // that an older version of this Worker kept also holds the APKs of the old phone app.
+    const kept = (state?.list ?? []).filter(
+      (asset) => APK.test(asset.name) && !ended && !tags.has(tagOf(asset)),
+    );
+    const list = found.length > 0 ? found : kept;
+    // `refused` marks an empty list whose search GitHub refused.
+    state = { fetchedAt: Date.now(), list, refused: refused && list.length === 0 };
     // Without any answer there is nothing new to keep.
     if (tags.size > 0 || !refused)
       ctx.waitUntil(
@@ -103,12 +86,12 @@ async function apksOf(app, env, ctx) {
         ),
       );
   }
-  if (state.unknown?.includes(app.title))
+  if (state.refused)
     throw new NoReleaseList("GitHub refused the release list, and no list is kept yet");
-  return ofApp(app, state.list);
+  return state.list.filter((asset) => APK.test(asset.name));
 }
 
-/** Reads releases, newest first, until each app has an APK, GitHub refuses or the limit is reached. */
+/** Reads releases, newest first, until one has an APK, GitHub refuses or the limit is reached. */
 async function search(env) {
   const found = [];
   const tags = new Set();
@@ -120,7 +103,7 @@ async function search(env) {
       for (const asset of release.assets) {
         // An interrupted upload leaves an empty asset that is not "uploaded".
         if (asset.state !== "uploaded" || !(asset.size > 0)) continue;
-        if (!APPS.some((app) => app.apk.test(asset.name))) continue;
+        if (!APK.test(asset.name)) continue;
         found.push({
           name: asset.name,
           size: asset.size,
@@ -130,21 +113,21 @@ async function search(env) {
       }
     }
     if (batch.length < PAGE_SIZE) return { found, tags, refused: false, ended: true };
-    if (APPS.every((app) => ofApp(app, found).length > 0)) break;
+    if (found.length > 0) break;
   }
   return { found, tags, refused: false, ended: false };
 }
 
-async function index(app, env, ctx) {
-  const rows = (await apksOf(app, env, ctx)).map(
+async function index(env, ctx) {
+  const rows = (await apks(env, ctx)).map(
     (asset) =>
       `<li><a href="/${asset.name}">${asset.name}</a> ${(asset.size / 1e6).toFixed(0)} MB ${asset.publishedAt}</li>`,
   );
   const body =
     rows.length > 0
-      ? `<p><a href="/${app.latest}">latest</a></p><ul>${rows.join("")}</ul>`
+      ? `<p><a href="/${LATEST}">latest</a></p><ul>${rows.join("")}</ul>`
       : "<p>No APK is available yet. The next release that changes the app adds one.</p>";
-  const html = `<!doctype html><meta charset="utf-8"><title>${app.title}</title><h1>${app.title}</h1>${body}`;
+  const html = `<!doctype html><meta charset="utf-8"><title>${TITLE}</title><h1>${TITLE}</h1>${body}`;
   return new Response(html, {
     headers: {
       "content-type": "text/html; charset=utf-8",
@@ -153,8 +136,8 @@ async function index(app, env, ctx) {
   });
 }
 
-async function latest(app, request, env, ctx) {
-  const [newest] = await apksOf(app, env, ctx);
+async function latest(request, env, ctx) {
+  const [newest] = await apks(env, ctx);
   if (!newest) return new Response("No release", { status: 404 });
   return Response.redirect(new URL(`/${newest.name}`, request.url).toString(), 302);
 }
@@ -167,8 +150,7 @@ async function apk(name, request, env, ctx) {
     ignoreMethod: true,
   });
   if (hit) return hit;
-  const app = APPS.find((entry) => entry.apk.test(name));
-  const asset = (await apksOf(app, env, ctx)).find((item) => item.name === name);
+  const asset = (await apks(env, ctx)).find((item) => item.name === name);
   if (!asset) return new Response("Not found", { status: 404 });
   const upstream = await fetch(asset.url, { headers: { "user-agent": "t3-apk-mirror" } });
   if (!upstream.ok || !upstream.body)

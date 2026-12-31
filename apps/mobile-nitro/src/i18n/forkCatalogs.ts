@@ -4,7 +4,7 @@ type Load = () => Promise<{ readonly default: unknown }>;
  * Fork: the texts of fork code. Upstream's catalogs in apps/mobile stay unchanged, so these files
  * hold what they lack. `vp run i18n:generate` in apps/mobile-nitro keeps their keys.
  */
-const FORK_CATALOGS: Readonly<Record<string, Load>> = {
+export const FORK_CATALOGS: Readonly<Record<string, Load>> = {
   es: () => import("./forkTranslations/es.json", { with: { type: "json" } }),
   zh: () => import("./forkTranslations/zh.json", { with: { type: "json" } }),
   "pt-BR": () => import("./forkTranslations/pt-BR.json", { with: { type: "json" } }),

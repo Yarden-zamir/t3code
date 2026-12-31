@@ -5,8 +5,8 @@
 //
 //   node scripts/fork-check-mobile-upstream.ts
 //
-// It reads the working tree, so uncommitted and untracked files count. While a merge of upstream is
-// not committed yet, it compares with the commit that is being merged.
+// It reads the working tree, so uncommitted and untracked files count. While a merge is not
+// committed yet, the upstream commits that it brings count too.
 
 import * as NodeChildProcess from "node:child_process";
 
@@ -26,17 +26,16 @@ function git(cwd: string, ...args: ReadonlyArray<string>): string {
 
 const paths = (output: string) => output.split("\0").filter((path) => path !== "");
 
-/** The newest upstream commit that the working tree holds. */
+/** The newest upstream commit that the working tree holds, also through a merge in progress. */
 export function upstreamBase(repoRoot: string): string {
-  let head = "HEAD";
+  let merging: ReadonlyArray<string> = [];
   try {
-    const merging = git(repoRoot, "rev-parse", "--verify", "-q", "MERGE_HEAD").trim();
-    git(repoRoot, "merge-base", "--is-ancestor", merging, "upstream/main");
-    head = merging;
+    merging = [git(repoRoot, "rev-parse", "--verify", "-q", "MERGE_HEAD").trim()];
   } catch {
-    // No merge runs, or it merges something else than upstream.
+    // No merge runs.
   }
-  return git(repoRoot, "merge-base", "upstream/main", head).trim();
+  // With several commits, git takes the base of upstream/main and a merge of all the others.
+  return git(repoRoot, "merge-base", "upstream/main", "HEAD", ...merging).trim();
 }
 
 /** The files under apps/mobile that are not as the upstream commit has them. */

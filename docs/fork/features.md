@@ -236,7 +236,7 @@ Nightly desktop builds for macOS (Apple silicon), Windows and Linux, plus Linux 
 The APK of the old phone app, `t3code-<version>-android.apk`, gets no more updates. The [Nitro APK](#nitro-apk) replaces it.
 
 - An installed copy keeps working until the protocol between app and server changes. The fork does not test it any more.
-- Older releases and the first list of the [mirror](#nitro-apk) still offer the last APKs. Remove the old entry from Obtainium.
+- Older releases on GitHub still hold its APKs. The [mirror](#nitro-apk) offers only Nitro: the old address answers with status 410 and names the new one. Remove the old entry from Obtainium.
 - Its fork features are not all in Nitro yet. The old code is at commit `2dc430984e6`.
 
 ### Nitro APK
@@ -244,7 +244,7 @@ The APK of the old phone app, `t3code-<version>-android.apk`, gets no more updat
 "T3 Nitro", the fork's phone app: a signed Android APK of fork main, built from `apps/mobile-nitro`. It installs next to the store app and next to the [old Android APK](#old-android-apk), because each has its own package, name, icon and links. Only a release that changed the app has an APK.
 
 - **Install:** add the app in Obtainium from `https://apk.yarden-zamir.com/nitro/index.html` (HTML source) with the link filter `t3nitro-.*\.apk`. `https://apk.yarden-zamir.com/nitro/latest/t3nitro.apk` leads to the newest APK. Install a newer APK over it to update by hand.
-- **Mirror:** `apk.yarden-zamir.com` is a kitshn Worker app (`kitshn.recipe.ts`, `scripts/apk-mirror/worker.js`). It lists the release APKs and serves each one from Cloudflare's cache. The list refreshes within 5 minutes of a release. It holds only finished uploads. For an app without an APK on the newest 30 releases, it looks through up to 120, and then offers the last APK that it knows, unless its release no longer has it. When GitHub refuses the Worker's call, the last good list stays in use for 30 days.
+- **Mirror:** `apk.yarden-zamir.com` is a kitshn Worker app (`kitshn.recipe.ts`, `scripts/apk-mirror/worker.js`). It lists the Nitro APKs and serves each one from Cloudflare's cache. The list refreshes within 5 minutes of a release. It holds only finished uploads. Without an APK on the newest 30 releases, it looks through up to 120, and then offers the last APK that it knows, unless its release no longer has it. When GitHub refuses the Worker's call, the last good list stays in use for 30 days.
 - **Links:** the app opens `t3nitro-fork://` links. `t3-thread://` links are planned for Nitro. `t3nitro://` links open upstream's Nitro app, and `https://app.t3.codes` links open neither fork app by themselves.
 - **Limits:**
   - No data moves from the old app. Connect the machines again.

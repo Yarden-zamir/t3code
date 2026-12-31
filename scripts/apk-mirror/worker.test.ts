@@ -1,6 +1,6 @@
 // oxlint-disable effecttsgo/node-builtin-import -- reads the workflow files that name the APKs.
-// Fork: older releases still hold the APK of the old app next to the one of Nitro. No update filter
-// may offer the APK of one app to the other.
+// Fork: older releases still hold the APK of the old phone app next to the one of Nitro. Neither the
+// mirror nor the update filter may offer it.
 import * as NodeFS from "node:fs";
 
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -87,7 +87,14 @@ function mirror(releases: ReadonlyArray<Release>) {
     await Promise.all(writes);
     return response;
   };
-  return { get, github, latest: async (path: string) => (await get(path)).headers.get("location") };
+  const keep = (state: unknown) =>
+    cache.set("https://releases.invalid/owner/repo", JSON.stringify(state));
+  return {
+    get,
+    github,
+    keep,
+    latest: async (path: string) => (await get(path)).headers.get("location"),
+  };
 }
 
 const release = (tag: string, ...assets: ReadonlyArray<string | Asset>): Release => ({
@@ -102,45 +109,57 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("the APKs of the two fork apps", () => {
+describe("the APKs of Nitro", () => {
   it("are named by the workflow as the filters expect", () => {
     const version = "${{ needs.plan.outputs.version }}";
     expect(workflow("fork-android-nitro")).toContain(`file: t3nitro-${version}.apk\n`);
   });
 
   it.each([
-    ["the plan of Fork Android Nitro", planPattern("fork-android-nitro"), NITRO, MOBILE],
-    // The filters that docs/fork/features.md gives for Obtainium.
-    ["the old app's Obtainium filter", /t3code-.*-android\.apk/, MOBILE, NITRO],
-    ["the old app's GitHub filter", /android\.apk$/, MOBILE, NITRO],
-    ["the Nitro app's Obtainium filter", /t3nitro-.*\.apk/, NITRO, MOBILE],
-  ])("%s takes only its own APK", (_name, pattern, own, other) => {
-    expect(pattern.test(own)).toBe(true);
-    expect(pattern.test(other)).toBe(false);
+    ["the plan of Fork Android Nitro", planPattern("fork-android-nitro")],
+    // The filter that docs/fork/features.md gives for Obtainium.
+    ["the Obtainium filter", /t3nitro-.*\.apk/],
+  ])("%s takes only Nitro's APK", (_name, pattern) => {
+    expect(pattern.test(NITRO)).toBe(true);
+    expect(pattern.test(MOBILE)).toBe(false);
   });
 
-  it.each([
-    ["index.html", MOBILE, NITRO],
-    ["nitro/index.html", NITRO, MOBILE],
-  ])("the mirror's %s lists only its own APK", async (path, own, other) => {
-    const html = await (await mirror([release("v1", NITRO, MOBILE)]).get(path)).text();
-    expect(html).toContain(`href="/${own}"`);
-    expect(html).not.toContain(other);
+  it("come from one GitHub page on a cold cache, although 120 releases lack the old app", async () => {
+    const { get, github } = mirror([release("v2", NITRO), ...noAssets(130), release("v1", MOBILE)]);
+    const html = await (await get("nitro/index.html")).text();
+    expect(html).toContain(`href="/${NITRO}"`);
+    expect(github.pages).toEqual([1]);
   });
 
-  it("the mirror's latest addresses never lead to the other app", async () => {
-    const both = mirror([release("v1", NITRO, MOBILE)]);
-    expect(await both.latest("latest/t3code-android.apk")).toMatch(MOBILE);
-    expect(await both.latest("nitro/latest/t3nitro.apk")).toMatch(NITRO);
-    expect((await mirror([release("v1", NITRO)]).get("latest")).status).toBe(404);
-    expect((await mirror([release("v1", MOBILE)]).get("nitro/latest")).status).toBe(404);
+  it("leaves the old app out of a list that the version for both apps kept", async () => {
+    const now = 1_800_000_000_000;
+    vi.useFakeTimers({ toFake: ["Date"], now });
+    const { get, latest, keep } = mirror([]);
+    const asset = (name: string) => ({
+      name,
+      size: 1,
+      url: `https://x.test/download/v1/${name}`,
+      publishedAt: publishedAt(0),
+    });
+    keep({ fetchedAt: now, list: [asset(MOBILE), asset(NITRO)], unknown: [] });
+    expect(await latest("nitro/latest")).toMatch(NITRO);
+    expect(await (await get("nitro/index.html")).text()).not.toContain(MOBILE);
   });
 });
 
-describe.each([
-  ["old app", "index.html", "latest", "nitro/latest", MOBILE, NITRO],
-  ["Nitro app", "nitro/index.html", "nitro/latest", "latest", NITRO, MOBILE],
-])("the mirror's list of the %s", (_app, index, latest, otherLatest, own, other) => {
+it.each(["", "index.html", "latest", "latest/t3code-android.apk", MOBILE])(
+  "the old app's address /%s names Nitro's, without a GitHub request",
+  async (path) => {
+    const { get, github } = mirror([release("v1", NITRO, MOBILE)]);
+    const response = await get(path);
+    expect(response.status).toBe(410);
+    expect(await response.text()).toContain("https://apk.test/nitro/index.html");
+    expect(github.pages).toEqual([]);
+  },
+);
+
+describe("the mirror's list", () => {
+  const [index, latest, own, other] = ["nitro/index.html", "nitro/latest", NITRO, MOBILE];
   const older = own.replace("9350000", "9340000");
   const newer = (name: string) => name.replace("9350000", "9360000");
 
@@ -237,23 +256,11 @@ describe.each([
     }
   });
 
-  it("answers 503 only for the app that a refused page may hold", async () => {
-    onFakeTime();
-    const {
-      get,
-      latest: location,
-      github,
-    } = mirror([release("v2", other), ...noAssets(40), release("v1", own)]);
+  it("answers 503 while a refused page may hold the APK", async () => {
+    const { get, latest: location, github } = mirror([...noAssets(40), release("v1", own)]);
     github.refuseFromPage = 2;
     expect((await get(index)).status).toBe(503);
     expect((await get(latest)).status).toBe(503);
-    // The other app stays available when GitHub then refuses everything.
-    github.refuseFromPage = 1;
-    for (const wait of [() => {}, later]) {
-      wait();
-      expect(await location(otherLatest)).toMatch(other);
-      expect((await get(latest)).status).toBe(503);
-    }
     github.refuseFromPage = Infinity;
     expect(await location(latest)).toMatch(own);
   });

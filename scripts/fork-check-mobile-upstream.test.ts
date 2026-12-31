@@ -83,3 +83,21 @@ it("passes before, during and after a merge of upstream, and still finds a fork 
   commit("merge upstream");
   assert.deepStrictEqual(problems(), []);
 });
+
+it("passes while a branch that is behind merges a fork main with newer upstream work", () => {
+  git("switch", "-q", "-c", "feature");
+  write("feature.ts", "1");
+  commit("feature");
+  git("switch", "-q", "-c", "upstream-work", "upstream/main");
+  write("apps/mobile/a.ts", "2");
+  commit("upstream 2");
+  git("update-ref", "refs/remotes/upstream/main", "HEAD");
+  git("switch", "-q", "main");
+  git("merge", "-q", "--no-ff", "-m", "merge upstream", "upstream/main");
+  git("switch", "-q", "feature");
+
+  git("merge", "-q", "--no-ff", "--no-commit", "main");
+  assert.deepStrictEqual(problems(), []);
+  write("apps/mobile/a.ts", "fork");
+  assert.deepStrictEqual(problems(), ["apps/mobile/a.ts"]);
+});
