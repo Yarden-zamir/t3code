@@ -201,7 +201,6 @@ import {
 import { CompactBeforeSendControl, useCompactBeforeSend } from "./CompactBeforeSend.tsx";
 import { composerChips } from "./composerChips.ts";
 import { PinnedSkillRow, pinnedSkillPrompt } from "./forkPinnedSkills.tsx";
-import { upNextOnSent, upNextSendEnded, useUpNextSend } from "../upNext/forkUpNextSend.ts";
 import { nextComposerTextSize } from "./composerTextSize.logic.ts";
 import {
   ComposerCommandMenu,
@@ -1584,7 +1583,7 @@ export const Composer = memo(function Composer(props: {
       ...(freshContext ? { freshContext: true } : {}),
       ...(compactFirst ? { compactFirst: true } : {}),
       modelSelection: picks.selection,
-      onSent: upNextOnSent(composerKey, messageSent),
+      onSent: messageSent,
     });
     const failure =
       result === null
@@ -1611,7 +1610,6 @@ export const Composer = memo(function Composer(props: {
       );
     }
     settle(failure, failure !== null ? reviewComments.restore : undefined);
-    upNextSendEnded(composerKey, failure);
   };
   const canSendSkill = sendOpen && !dictating && !redirectsApproval;
   const send = async (followUp?: ActiveTurnComposerAction, skill?: string) => {
@@ -1649,8 +1647,6 @@ export const Composer = memo(function Composer(props: {
       }
     }
   };
-
-  useUpNextSend(props.run === undefined ? null : composerKey, send);
 
   const queuedFollowUp = useRef<{
     readonly draftKey: string;
@@ -2064,10 +2060,10 @@ export const Composer = memo(function Composer(props: {
       {recording || transcribing ? <DictationLevelPill levels={dictation.levels} /> : null}
       {queuedEdit !== null || redirectsApproval || props.run?.userInput ? null : (
         <PinnedSkillRow
-          {...{ environmentId, cwd }}
+          {...{ threadRef: props.threadRef, cwd }}
           provider={local.provider}
           enabled={canSendSkill}
-          onSend={(name) => void send("queue", name)}
+          onSend={send}
         />
       )}
       {props.accessory}

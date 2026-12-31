@@ -3,6 +3,7 @@
  * the composer, and entries in the menu of a thread. Web and desktop pin and unpin them.
  */
 import { useAtomValue } from "@effect/atom-react";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   createThreadSkills,
   resolvePinnedSkills,
@@ -11,7 +12,8 @@ import {
 import { resolveProviderSkillsForCwd } from "@t3tools/client-runtime/providerSkills";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { atomCommandFailureMessage } from "@t3tools/client-runtime/state/runtime";
-import { type EnvironmentId, MessageId } from "@t3tools/contracts/baseSchemas";
+import { MessageId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import { View } from "nitro-ui-renderer";
@@ -29,6 +31,7 @@ import {
 } from "../../state/threads.ts";
 import { MenuChips } from "../../ui/MenuChips.tsx";
 import { showToast } from "../../ui/uikit.ts";
+import { useUpNextSend } from "../upNext/forkUpNextSend.ts";
 
 export { pinnedSkillPrompt } from "@t3tools/client-runtime/fork/pinnedSkills";
 
@@ -78,16 +81,18 @@ export function handleThreadSkillEntry(thread: EnvironmentThreadShell, id: strin
 }
 
 export function PinnedSkillRow(props: {
-  readonly environmentId: EnvironmentId;
+  readonly threadRef: ScopedThreadRef;
   readonly provider: ServerProvider | null | undefined;
   readonly cwd: string | null;
   readonly enabled: boolean;
-  readonly onSend: (name: string) => void;
+  /** The send of the composer. Without a skill it sends the message as it is. */
+  readonly onSend: (followUp?: "queue", skill?: string) => Promise<void>;
 }) {
   const { provider, cwd, enabled, onSend } = props;
+  useUpNextSend(scopedThreadKey(props.threadRef), onSend);
   const pins = useAtomValue(
     environmentServerConfigsAtom,
-    (configs) => configs.get(props.environmentId)?.settings.pinnedSkills ?? NO_PINS,
+    (configs) => configs.get(props.threadRef.environmentId)?.settings.pinnedSkills ?? NO_PINS,
   );
   const skills = resolvePinnedSkills(
     pins,
@@ -98,7 +103,7 @@ export function PinnedSkillRow(props: {
     id: skill.name,
     label: formatProviderSkillDisplayName(skill),
     icon: "cube",
-    onPress: () => enabled && onSend(skill.name),
+    onPress: () => enabled && void onSend("queue", skill.name),
   }));
   return (
     <View style={{ opacity: enabled ? 1 : 0.45 }}>

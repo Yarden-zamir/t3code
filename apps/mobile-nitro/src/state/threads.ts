@@ -48,6 +48,7 @@ import { connectionAtomRuntime } from "../connection/runtime.ts";
 import { currentAppState, onAppStateChange } from "../platform/deviceSignals.ts";
 import { randomUUID } from "../platform/native.ts";
 import { environmentCatalog, environmentPresentations, environmentShell } from "./environments.ts";
+import { reportSend } from "./forkOnward.ts";
 import { readPreferences } from "./preferences.ts";
 import { appAtomRegistry } from "./registry.ts";
 import { environmentSession, serverEnvironment } from "./server.ts";
@@ -475,6 +476,7 @@ export function sendMessage(
         },
       })
     : null;
+  const report = reportSend(scopedThreadKey(input), input.onSent);
   const send = () =>
     runAtomCommand(appAtomRegistry, threadEnvironment.startTurn, {
       environmentId: input.environmentId,
@@ -495,7 +497,7 @@ export function sendMessage(
         interactionMode,
         dispatchMode,
         ...(input.freshContext ? { freshContext: true } : {}),
-        ...(input.onSent ? { waitForSession: true, onSent: input.onSent } : {}),
+        ...(report.sent ? { waitForSession: true, onSent: report.sent } : {}),
       },
     });
   const inFlight = threadSendsInFlightAtom(scopedThreadKey(input));
@@ -506,6 +508,7 @@ export function sendMessage(
       : compaction.then((result) => (result._tag === "Success" ? send() : result))
   )
     .then((result) => {
+      report.ended(result);
       if (result._tag === "Success" && pick !== undefined) {
         updateComposerSettings(input, ({ modelSelection: current, ...rest }) =>
           current === pick ? rest : { ...rest, ...(current ? { modelSelection: current } : {}) },

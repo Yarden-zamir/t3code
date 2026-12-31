@@ -212,7 +212,9 @@ function Line(props: { readonly snapshot: UpNextSnapshot; readonly threadRef: Sc
   // A draft that waited here stays unsent until the user changes it.
   const text = useAtomValue(composerDraftsAtom, (drafts) => drafts[key]?.text ?? "");
   const [textAtOpen] = useState(text);
-  const sends = hasDraft && !(isPassing && text === textAtOpen);
+  // Sending would decline an approval, so the text waits there too.
+  const isAsking = snapshot.open !== null && snapshot.open.waitsFor !== null;
+  const sends = hasDraft && !isAsking && !(isPassing && text === textAtOpen);
   const goOn = () => {
     impactHaptic();
     void sendAndGoOn(threadRef, sends);
@@ -220,7 +222,6 @@ function Line(props: { readonly snapshot: UpNextSnapshot; readonly threadRef: Sc
   const swipe = useSwipeLeft(goOn);
   const { open, entries, workingCount } = snapshot;
   const next = upNextThread(snapshot);
-  const isAsking = open !== null && open.waitsFor !== null;
   const endLabel =
     stop !== null
       ? m(msg("Tap again for a new thread"))
