@@ -1,4 +1,3 @@
-import { withAppTokenRepair } from "@t3tools/client-runtime/fork/appTokenRepairErrors";
 import { useAtomValue } from "@effect/atom-react";
 import type {
   EnvironmentConnectionPresentation,
@@ -18,8 +17,7 @@ import { createThreadListEnvironmentsAtom } from "./thread-list-environments";
 
 export const environmentPresentations = createEnvironmentPresentationAtoms({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
-  // Fork: the message of the app token repair (client-runtime fork/appTokenRepairErrors.ts).
-  stateAtom: withAppTokenRepair(environmentCatalog.stateAtom),
+  stateAtom: environmentCatalog.stateAtom,
   serverConfigValueAtom: serverEnvironment.configValueAtom,
 });
 

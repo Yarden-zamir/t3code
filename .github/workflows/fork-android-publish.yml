@@ -1,6 +1,6 @@
 name: Fork Android publish
 
-# Fork Android and Fork Android Nitro call this. It signs the APK of their build job with the fork key
+# Fork Android Nitro calls this. It signs the APK of their build job with the fork key
 # and adds it to the release. It runs on a fresh runner and treats the APK as data, so no code of a
 # build or of its dependencies ever runs beside the signing key or a token that can write.
 

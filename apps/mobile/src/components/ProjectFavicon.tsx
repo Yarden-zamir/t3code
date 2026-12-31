@@ -33,7 +33,6 @@ import {
   markProjectFaviconFailed,
   markProjectFaviconLoaded,
 } from "../lib/projectFaviconRequests";
-import { withRequestHeaders } from "../connection/requestHeaders";
 
 const EMPTY_FAVICON_URL = Atom.make<string | null>(null);
 
@@ -69,8 +68,19 @@ export const ProjectFavicon = memo(function ProjectFavicon(props: {
         : getProjectFaviconCacheKey(props.environmentId, props.workspaceRoot, renderableFaviconUrl)
       : null;
 
-  if (symbol !== null || glyph !== null) {
-    return <ProjectIconOverrideView symbol={symbol} glyph={glyph} size={size} />;
+  if (symbol !== null) {
+    return (
+      <SymbolView
+        name={symbol.name}
+        size={size}
+        tintColorClassName={projectIconColorClassNames(symbol.color).tint}
+        type="monochrome"
+      />
+    );
+  }
+
+  if (glyph !== null) {
+    return <ProjectIconGlyphView glyph={glyph} size={size} />;
   }
 
   if (renderableFaviconUrl === null && props.fallbackProjects?.length) {
@@ -120,41 +130,6 @@ function FallbackProjectFavicon(props: {
       fallbackProjects={laterProjects}
       {...(props.open === undefined ? {} : { open: props.open })}
     />
-  );
-}
-
-/** A chosen project icon. Fork: provider instances reuse it for their custom icon. */
-export function ChosenIconView(props: {
-  readonly icon: ProjectIconOverride;
-  readonly title: string;
-  readonly size: number;
-}) {
-  return (
-    <ProjectIconOverrideView
-      symbol={resolveProjectIconSymbol(props.icon)}
-      glyph={resolveProjectIconGlyph(props.icon, props.title)}
-      size={props.size}
-    />
-  );
-}
-
-function ProjectIconOverrideView(props: {
-  readonly symbol: ReturnType<typeof resolveProjectIconSymbol>;
-  readonly glyph: ProjectIconGlyph | null;
-  readonly size: number;
-}) {
-  if (props.symbol !== null) {
-    return (
-      <SymbolView
-        name={props.symbol.name}
-        size={props.size}
-        tintColorClassName={projectIconColorClassNames(props.symbol.color).tint}
-        type="monochrome"
-      />
-    );
-  }
-  return props.glyph === null ? null : (
-    <ProjectIconGlyphView glyph={props.glyph} size={props.size} />
   );
 }
 
@@ -273,10 +248,7 @@ function ProjectFaviconImage(props: {
           source={
             inlineFaviconUrl !== null
               ? { uri: inlineFaviconUrl }
-              : withRequestHeaders({
-                  uri: faviconRequest.faviconUrl,
-                  cacheKey: faviconRequest.cacheKey,
-                })
+              : { uri: faviconRequest.faviconUrl, cacheKey: faviconRequest.cacheKey }
           }
           cachePolicy={inlineFaviconUrl !== null ? "memory" : "memory-disk"}
           recyclingKey={faviconRequest.cacheKey}

@@ -17,7 +17,6 @@ import * as Runtime from "../lib/runtime";
 import * as NativeWebSocket from "../native/nativeWebSocket";
 import { appAtomRegistry } from "../state/atom-registry";
 import * as BackgroundActivity from "./background-activity";
-import * as ForkAppTokenRepair from "./forkAppTokenRepair";
 import * as ConnectionPlatform from "./platform";
 
 declare const module: { readonly hot?: FoundationHotModule } | undefined;
@@ -36,8 +35,6 @@ const layerSnapshotLoader = Layer.mergeAll(
 const serverConfigOptions = {
   omitKeybindings: true,
   sparseSettings: true,
-  // Fork: published themes for `mobilePublishedThemes` (state/forkPublishedThemes.ts).
-  environmentThemes: true,
   usageLimitSources: true,
   hostPressure: true,
   usageLimitsCommand: true,
@@ -56,8 +53,7 @@ type ConnectionLayerSource =
   | typeof Runtime.layer
   | typeof ConnectionPlatform.layer
   | typeof BackgroundActivity.layerObserver
-  | typeof BackgroundActivity.layerReporter
-  | typeof ForkAppTokenRepair.layer;
+  | typeof BackgroundActivity.layerReporter;
 
 const layerProvidedClientConnection = layerClientState.pipe(
   Layer.provideMerge(layerSnapshotLoader),
@@ -65,14 +61,8 @@ const layerProvidedClientConnection = layerClientState.pipe(
     Connection.layerWithOptions({
       routeOrder: Platform.OS === "android" ? "saved" : "responsive",
       ...serverConfigOptions,
-      // Fork: on Android, bearer pairings skip the ticket round trip too. OkHttp sends handshake
-      // headers with permessage-deflate. Elsewhere they keep tickets, which also work through
-      // proxies that drop upgrade headers.
-      ...(Platform.OS === "android"
-        ? { directWebSocketHeaders: true }
-        : NativeWebSocket.supportsHeaders
-          ? { directWebSocketHeaders: "dpop" as const }
-          : {}),
+      // Bearer pairings keep tickets: they connect today through proxies that drop upgrade headers.
+      ...(NativeWebSocket.supportsHeaders ? { directWebSocketHeaders: "dpop" as const } : {}),
       // Halves idle pings.
       pingInterval: "10 seconds",
       // The default 15 s leaves a ping 5 s for its reply, too short on a weak mobile signal.
@@ -88,11 +78,9 @@ const layerProvidedClientConnection = layerClientState.pipe(
   ),
 );
 
-const layerConnection = Layer.mergeAll(
-  BackgroundActivity.layerReporter,
-  // Fork: MM-921, an app token client pairs again by itself.
-  ForkAppTokenRepair.layer,
-).pipe(Layer.provideMerge(layerProvidedClientConnection));
+const layerConnection = BackgroundActivity.layerReporter.pipe(
+  Layer.provideMerge(layerProvidedClientConnection),
+);
 
 export const connectionAtomRuntime: Atom.AtomRuntime<
   Layer.Success<ConnectionLayerSource>,

@@ -231,15 +231,14 @@ function HandoffEndpoint(props: {
         )
       }
     >
-      {provider !== undefined && (showBadge || provider.customIcon) ? (
+      {showBadge && provider !== undefined ? (
         <ProviderInstanceIcon
           provider={provider.driver}
           iconUrl={provider.iconUrl}
           size={14}
           displayName={resolveProviderInstanceDisplayName(provider)}
           accentColor={provider.accentColor}
-          customIcon={provider.customIcon}
-          showBadge={showBadge}
+          showBadge
           surfaceColor={props.surfaceColor}
         />
       ) : (

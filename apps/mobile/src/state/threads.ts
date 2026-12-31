@@ -10,7 +10,6 @@ import {
   createThreadEnvironmentAtoms,
   createThreadFamilyAtoms,
 } from "@t3tools/client-runtime/state/threads";
-import { createTerminalThreadStatesAtom } from "@t3tools/client-runtime/state/fork-terminal-threads";
 import {
   createAppReturningAtom,
   createShownConnectionPhaseAtom,
@@ -23,15 +22,13 @@ import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { scopedThreadKey } from "../lib/scopedEntities";
 import { appAtomRegistry } from "./atom-registry";
-import { environmentSession } from "./session";
-import { environmentShell } from "./shell";
-import { terminalEnvironment } from "./terminal";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   pendingThreadCreationOutcomesAtom,
   selectThreadCreationDetail,
 } from "./pending-thread-creation";
 import { serverEnvironment } from "./server";
+import { environmentShell } from "./shell";
 import { environmentPresentations } from "./presentation";
 import { threadOutboxManager } from "./thread-outbox";
 
@@ -52,11 +49,6 @@ export const environmentThreads = createEnvironmentThreadStateAtoms(connectionAt
 export const environmentThreadDetails = createEnvironmentThreadDetailAtoms(
   environmentThreads.stateAtom,
 );
-// Fork: every shell atom set gets the terminal states, or lists miss the terminal thread rules.
-const terminalThreadStatesAtom = createTerminalThreadStatesAtom({
-  metadata: terminalEnvironment.metadata,
-  sessionState: environmentSession.sessionStateAtom,
-});
 /** When the app was last opened: null in the background, 0 since its launch. `App.tsx` sets it. */
 export const appOpenedAtAtom = Atom.make<number | null>(0).pipe(
   Atom.keepAlive,
@@ -71,7 +63,6 @@ export const environmentThreadShells = createEnvironmentThreadShellAtoms({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   connectionPhaseAtom: shownConnectionPhaseAtom,
   snapshotAtom: threadEnvironment.snapshotAtom,
-  terminalThreadStatesAtom,
   shellStateAtom: environmentShell.stateValueAtom,
   threadFamilyAtom: threadFamilies.familyAtom,
   subagentsSourceAtom: environmentThreadDetails.subagentsSourceAtom,
@@ -151,7 +142,6 @@ const steadyNavigationShells = createEnvironmentThreadShellAtoms({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   connectionPhaseAtom: shownConnectionPhaseAtom,
   snapshotAtom: steadyShells.snapshotAtom,
-  terminalThreadStatesAtom,
   shellStateAtom: environmentShell.stateValueAtom,
   threadFamilyAtom: threadFamilies.familyAtom,
   hiddenThreadTagsAtom: serverEnvironment.hiddenThreadTagsAtom,

@@ -31,7 +31,6 @@ import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { SettingsScreen } from "./components/SettingsScreen";
-import * as ForkAccounts from "./ForkAccounts";
 import { planAutoSettleSettingsSync, type AutoSettleSettings } from "./autoSettleSettingsSync";
 import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import { useHiddenSettingsState } from "./useHiddenSettings";
@@ -102,13 +101,6 @@ export function SettingsLabsRouteScreen() {
           capability="threadGroups"
           setting="threadGroupsEnabled"
           description={gt`Group related threads together by long-pressing any thread.`}
-        />
-        <MachineBetaSection
-          title={gt`Side chats in side chats`}
-          icon="bubble.left.and.bubble.right"
-          capability="nestedSideChats"
-          setting="nestedSideChatsEnabled"
-          description={gt`Start a side chat from inside another side chat, at any depth. Each one opens from the side chats row of the chat it came from.`}
         />
         <MachineBetaSection
           title={gt`Delete old tool calls`}
@@ -250,7 +242,6 @@ export function AutoSettleSettingsRows(props: {
             gt`Snooze threads`,
             gt`Until their limits reset`,
           )}
-          <ForkAccounts.LinkRow />
         </SettingsSection>
       ) : null}
       <SettingsSection separated title={gt`Auto-settle`}>
@@ -343,9 +334,9 @@ export function SidebarSettings() {
       </SettingsSection>
       <Text className="px-2 text-sm text-foreground-muted">
         <T>
-          Fold working threads into a Working section, and threads that wait on other threads or
-          background work into a Waiting section. They return to the top of the list when they need
-          you. While this is on, active threads are ordered by time and cannot be moved.
+          Fold working and monitoring threads into a Working section. They return to the top of the
+          list when they need you. While this is on, active threads are ordered by time and cannot
+          be moved.
         </T>
       </Text>
       <SettingsSection>
@@ -390,7 +381,6 @@ export function NewThreadSettingsSection() {
 type MachineBetaSetting =
   | "deleteOldToolCalls"
   | "threadGroupsEnabled"
-  | "nestedSideChatsEnabled"
   | "backgroundCompactionEnabled";
 
 /** One switch per connected machine that offers the beta, since each machine's own setting decides. */
@@ -403,7 +393,7 @@ function MachineBetaSection({
 }: {
   readonly title: string;
   readonly icon: ComponentProps<typeof SettingsSwitchRow>["icon"];
-  readonly capability?: ForkAccounts.MachineBetaCapability;
+  readonly capability?: "deleteOldToolCalls" | "threadGroups";
   readonly setting: MachineBetaSetting;
   readonly description: string;
 }) {

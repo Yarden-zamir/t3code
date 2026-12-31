@@ -33,7 +33,6 @@ import {
 } from "./composerImages";
 import { imageMimeType } from "@t3tools/shared/image";
 import { uuidv4 } from "./uuid";
-import { requestHeadersRecord } from "../connection/requestHeaders";
 import {
   attachmentUploadAdvice,
   attachmentUploadError,
@@ -254,10 +253,7 @@ async function uploadFileBytes(
       result = await file.upload(url, {
         httpMethod: "POST",
         uploadType: UploadType.BINARY_CONTENT,
-        headers: {
-          "Content-Type": composerAttachmentWireMimeType(attachment),
-          ...requestHeadersRecord(url),
-        },
+        headers: { "Content-Type": composerAttachmentWireMimeType(attachment) },
         signal,
         // Native events carry Int64 counts, which expo-modules-jsi delivers as BigInt despite the `number` type.
         onProgress: ({ bytesSent, totalBytes }) => {

@@ -26,6 +26,10 @@ export interface UpNextListLayout extends ThreadListLayout {
     readonly count: number;
     /** The idle threads that are not in the list, closed or open. */
     readonly quietCount: number;
+    /** The threads that wait for other work. They come after the working ones. */
+    readonly waitingCount: number;
+    /** Where the first of them is, or would be, among the items. */
+    readonly waitingIndex: number;
     readonly quietExpanded: boolean;
     readonly waitingExpanded: boolean;
     /** Read and unread mean nothing: a thread waits until the user decides. */
@@ -33,9 +37,9 @@ export interface UpNextListLayout extends ThreadListLayout {
   };
 }
 
-/** The header of the idle threads that Up next leaves out. The other shelves have rows upstream. */
-export interface UpNextQuietShelf {
-  readonly type: "list-quiet-shelf";
+/** The header of a shelf that only Up next has. The other shelves have rows upstream. */
+export interface UpNextShelfRow {
+  readonly type: "list-quiet-shelf" | "list-waiting-shelf";
   readonly key: string;
   readonly count: number;
   readonly expanded: boolean;
@@ -121,7 +125,7 @@ export function buildUpNextListLayout(
   push(shown(groups.quiet, upNext.quietExpanded), card);
   const workingShelfHeaderIndex = headerIndex(shelves.workingCount);
   push(shelves.visibleWorkingThreads, card);
-  const waitingShelfHeaderIndex = headerIndex(groups.waiting.length);
+  const waitingIndex = items.length;
   push(shown(groups.waiting, upNext.waitingExpanded), card);
   const snoozedShelfHeaderIndex = headerIndex(shelves.snoozedCount);
   push(shelves.visibleSnoozedThreads, { variant: "slim", snoozed: true });
@@ -135,8 +139,6 @@ export function buildUpNextListLayout(
     listedSettledThreads: shelves.listedSettledThreads,
     workingCount: shelves.workingCount,
     workingShelfHeaderIndex,
-    waitingCount: groups.waiting.length,
-    waitingShelfHeaderIndex,
     snoozedCount: shelves.snoozedCount,
     snoozedShelfHeaderIndex,
     settledCount: shelves.settledCount,
@@ -146,6 +148,8 @@ export function buildUpNextListLayout(
     upNext: {
       count: queue.length,
       quietCount: groups.quiet.length,
+      waitingCount: groups.waiting.length,
+      waitingIndex,
       quietExpanded: upNext.quietExpanded,
       waitingExpanded: upNext.waitingExpanded,
       ignoresRead: upNext.ignoresRead,
@@ -157,21 +161,15 @@ export function buildUpNextListLayout(
 export function buildUpNextListRows<P extends ThreadListPendingTask>(
   layout: ThreadListLayout | UpNextListLayout,
   input: Parameters<typeof buildThreadListRowItems<P>>[0],
-): ReadonlyArray<ThreadListRowItem<P> | UpNextQuietShelf> {
+): ReadonlyArray<ThreadListRowItem<P> | UpNextShelfRow> {
   if (!("upNext" in layout)) return buildThreadListRowItems(input);
-  const { count, quietCount, quietExpanded, waitingExpanded, ignoresRead } = layout.upNext;
+  const { upNext } = layout;
   const resolve = input.resolve ?? mSource;
   // The rules make this order, so no row can move in it.
   const { moveAvailability: _, ...rest } = input;
-  const rows = buildThreadListRowItems({
-    ...rest,
-    resolve,
-    waitingCount: layout.waitingCount,
-    waitingShelfExpanded: waitingExpanded,
-    waitingShelfHeaderIndex: layout.waitingShelfHeaderIndex,
-  }).map((row) => {
+  const rows = buildThreadListRowItems({ ...rest, resolve }).map((row) => {
     // Upstream leaves the time to the Done label, which a list without read and unread has not.
-    if (!ignoresRead || row.type !== "list-thread" || row.timeLabel !== "") return row;
+    if (!upNext.ignoresRead || row.type !== "list-thread" || row.timeLabel !== "") return row;
     const { thread, variant, wokeAt } = row.item;
     if (variant !== "card" || wokeAt !== null || resolveThreadListRowStatus(thread) !== "ready")
       return row;
@@ -181,22 +179,32 @@ export function buildUpNextListRows<P extends ThreadListPendingTask>(
       ? row
       : { ...row, timeLabel: formatCompactRelativeElapsed(elapsedMs, resolve) };
   });
-  if (quietCount === 0) return rows;
-  const at = input.pendingTasks.length + count;
-  return [
-    ...rows
-      .slice(0, at)
-      .map((row, index) =>
-        index === at - 1 && (row.type === "list-thread" || row.type === "list-pending")
-          ? { ...row, showTrailingDivider: false }
-          : row,
-      ),
+  const firstRow = input.pendingTasks.length;
+  const hasWorkingHeader = layout.workingShelfHeaderIndex !== null;
+  const shelves = [
     {
-      type: "list-quiet-shelf",
-      key: "list-quiet-shelf",
-      count: quietCount,
-      expanded: quietExpanded,
+      at: firstRow + upNext.waitingIndex + (hasWorkingHeader ? 1 : 0),
+      type: "list-waiting-shelf",
+      count: upNext.waitingCount,
+      expanded: upNext.waitingExpanded,
     },
-    ...rows.slice(at),
-  ];
+    {
+      at: firstRow + upNext.count,
+      type: "list-quiet-shelf",
+      count: upNext.quietCount,
+      expanded: upNext.quietExpanded,
+    },
+  ] as const;
+  // From the last one up, so that each place still counts.
+  return shelves.reduce<ReadonlyArray<ThreadListRowItem<P> | UpNextShelfRow>>(
+    (list, { at, ...shelf }) => {
+      if (shelf.count === 0) return list;
+      const before = list.slice(0, at);
+      const last = before.at(-1);
+      if (last?.type === "list-thread" || last?.type === "list-pending")
+        before[before.length - 1] = { ...last, showTrailingDivider: false };
+      return [...before, { ...shelf, key: shelf.type }, ...list.slice(at)];
+    },
+    rows,
+  );
 }

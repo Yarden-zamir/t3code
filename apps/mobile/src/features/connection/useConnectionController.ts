@@ -11,7 +11,6 @@ import type {
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useMessages } from "gt-react-native";
 import * as Option from "effect/Option";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useMemo } from "react";
 
 import { environmentCatalog } from "../../connection/catalog";
@@ -23,7 +22,6 @@ import { useWorkspaceEnvironments } from "../../state/workspace";
 import { relayEnvironmentDiscovery } from "../../state/relay";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { relayManagedEnvironmentIds } from "./environmentSections";
-import { useRequestHeadersFollowAddress } from "./useRequestHeadersFollowAddress";
 
 export interface RelayEnvironmentView {
   readonly environment: RelayClientEnvironmentRecord;
@@ -41,7 +39,6 @@ export function useConnectionController() {
     reportFailure: false,
   });
   const updateBearer = useAtomCommand(updateBearerConnection, { reportFailure: false });
-  const headersFollowAddress = useRequestHeadersFollowAddress(connectedEnvironments);
   const registerEnvironment = useAtomCommand(environmentCatalog.register, "environment register");
   const removeEnvironmentMutation = useAtomCommand(environmentCatalog.remove, "environment remove");
   const setEnvironmentEnabledMutation = useAtomCommand(
@@ -97,18 +94,14 @@ export function useConnectionController() {
     setEnvironmentEnabledMutation({ environmentId, enabled });
   const setEnvironmentPinned = (environmentId: EnvironmentId, pinned: boolean) =>
     setEnvironmentPinnedMutation({ environmentId, pinned });
-  const updateEnvironment = async (
+  const updateEnvironment = (
     environmentId: EnvironmentId,
     updates: { readonly displayUrl: string },
-  ) => {
-    const result = await updateBearer({
+  ) =>
+    updateBearer({
       environmentId,
       httpBaseUrl: updates.displayUrl,
     });
-    if (AsyncResult.isSuccess(result))
-      await headersFollowAddress(environmentId, updates.displayUrl);
-    return result;
-  };
 
   return {
     connectedEnvironments,

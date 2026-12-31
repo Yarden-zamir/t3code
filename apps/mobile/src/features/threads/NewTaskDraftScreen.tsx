@@ -27,12 +27,7 @@ import * as Atom from "effect/reactivity/Atom";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
-import { availableScratchWorkspaceRoot } from "@t3tools/client-runtime/operations/projects";
-import {
-  isAtomCommandInterrupted,
-  settlePromise,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
   CommonActions,
   StackActions,
@@ -44,11 +39,6 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
-import { useRememberNewThreadProject } from "./forkNewThreadStart";
-import {
-  ForkNewTerminalThreadControl,
-  ForkNewTerminalThreadRow,
-} from "./ForkNewTerminalThreadControl";
 import { KeyboardController, KeyboardStickyView } from "react-native-keyboard-controller";
 
 import { ComposerEditor, type ComposerEditorHandle } from "../../components/ComposerEditor";
@@ -285,9 +275,6 @@ export function NewTaskDraftScreen(props: {
     }
   };
   const deleteProject = useAtomCommand(projectEnvironment.delete, { reportFailure: false });
-  const openScratch = useAtomCommand(projectEnvironment.openScratch, { reportFailure: false });
-  const clearingProject = useRef(false);
-  const [isClearingProject, setIsClearingProject] = useState(false);
   const removeClonedProject = async () => {
     if (!selectedProject) return;
     const removed = selectedProject;
@@ -505,8 +492,6 @@ export function NewTaskDraftScreen(props: {
     props.incomingShareId,
     hasProject,
   ]);
-
-  const rememberNewThreadProject = useRememberNewThreadProject();
 
   const lastInitialProjectRefRef = useRef(props.initialProjectRef);
   const initialPickerRef = useRef<"open" | "dismissed" | null>(null);
@@ -776,8 +761,8 @@ export function NewTaskDraftScreen(props: {
       Dialog.alert(
         gt`Attached thread unavailable`,
         owner === undefined
-          ? gt`"${{ title: strandedThread.title }}" is on another machine, and this machine has no arrow with agent tools to it in the machine map. Switch back to its machine or remove it from the draft.`
-          : gt`"${{ title: strandedThread.title }}" is on ${{ owner }}, and this machine has no arrow with agent tools to it in the machine map. Switch back to ${{ owner }} or remove it from the draft.`,
+          ? gt`"${{ title: strandedThread.title }}" is on another machine. Switch back to its machine or remove it from the draft.`
+          : gt`"${{ title: strandedThread.title }}" is on another machine. Switch back to ${{ owner }} or remove it from the draft.`,
       );
       return null;
     }
@@ -800,7 +785,6 @@ export function NewTaskDraftScreen(props: {
       );
       return null;
     }
-    rememberNewThreadProject(selectedProject, flow.isScratchDraft);
     promptInputRef.current?.blur();
     navigation.dispatch(
       CommonActions.setParams(
@@ -841,39 +825,6 @@ export function NewTaskDraftScreen(props: {
             ? gt`Choose a base branch before creating a worktree.`
             : null
       : gt`Wait for shared content to finish importing.`;
-  // As in the project picker: a share bound for one project keeps its project.
-  const offersNoProject =
-    !flow.isScratchDraft &&
-    !incomingShare?.destination &&
-    (selectedEnvironmentServerConfig?.scratchWorkspaceRoot ?? null) !== null;
-  const canClearProject =
-    offersNoProject &&
-    canOperate &&
-    !isComposerInteractionLocked &&
-    !isClearingProject &&
-    availableScratchWorkspaceRoot(connectionState, selectedEnvironmentServerConfig) !== null;
-  const clearProject = async () => {
-    if (!canClearProject || !selectedProject || clearingProject.current) return;
-    clearingProject.current = true;
-    const projectKey = flow.getSelectedProjectKey();
-    setIsClearingProject(true);
-    const result = await openScratch({ environmentId: selectedProject.environmentId, input: {} });
-    clearingProject.current = false;
-    setIsClearingProject(false);
-    if (result._tag === "Failure") {
-      if (!isAtomCommandInterrupted(result)) {
-        Dialog.alert(
-          gt`Could not start without a project`,
-          errorDisplayMessage(squashAtomCommandFailure(result), m) ??
-            gt`The folder for threads without a project could not be created.`,
-        );
-      }
-      return;
-    }
-    // A project picked while this waited stands.
-    if (flow.getSelectedProjectKey() !== projectKey) return;
-    setProject(result.value);
-  };
   const chooseProject = () => {
     if (isComposerInteractionLocked) {
       return;
@@ -971,24 +922,6 @@ export function NewTaskDraftScreen(props: {
           <Text className="text-2xl font-t3-medium tracking-tight text-foreground">
             {headingAfter}
           </Text>
-          {offersNoProject ? (
-            <Pressable
-              accessibilityLabel={gt`Start without a project`}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: !canClearProject, busy: isClearingProject }}
-              disabled={!canClearProject}
-              onPress={() => void clearProject()}
-              className="size-[44px] items-center justify-center active:opacity-60 android:size-[48px]"
-              style={{ opacity: canClearProject ? 1 : 0.4 }}
-              testID="new-task-clear-project"
-            >
-              <SymbolView
-                name="xmark.circle.fill"
-                size={20}
-                tintColorClassName="accent-icon-subtle"
-              />
-            </Pressable>
-          ) : null}
         </View>
       </View>
 
@@ -1155,7 +1088,6 @@ export function NewTaskDraftScreen(props: {
           />
         </View>
       )}
-      <ForkNewTerminalThreadControl disabled={isComposerInteractionLocked} />
     </View>
   );
 
@@ -1186,11 +1118,7 @@ export function NewTaskDraftScreen(props: {
         </View>
       ) : null}
       {viewportHeight < SHORT_DRAFT_VIEWPORT_HEIGHT ? contextControls : null}
-      {flow.canChooseWorkspace ? (
-        workspaceControls
-      ) : (
-        <ForkNewTerminalThreadRow disabled={isComposerInteractionLocked} />
-      )}
+      {flow.canChooseWorkspace ? workspaceControls : null}
     </View>
   );
 

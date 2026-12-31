@@ -87,12 +87,6 @@ export class MobileDatabase extends Context.Service<
     readonly listCache: (
       kind: ClientCacheKind,
     ) => Effect.Effect<ReadonlyArray<string>, MobileDatabaseError>;
-    /** The save time of each record of one kind matching any readable schema version, without its payload. */
-    readonly listCacheSavedAt: (
-      environmentId: EnvironmentId,
-      kind: ClientCacheKind,
-      schemaVersions: ReadonlyArray<number>,
-    ) => Effect.Effect<ReadonlyMap<string, number>, MobileDatabaseError>;
     readonly saveCache: (
       environmentId: EnvironmentId,
       kind: ClientCacheKind,
@@ -248,23 +242,6 @@ const makeLazy = Effect.gen(function* () {
             kind,
           ),
         ).pipe(Effect.map((rows) => rows.map((row) => row.payload))),
-      ),
-      listCacheSavedAt: Effect.fn("MobileDatabase.listCacheSavedAt")(
-        (environmentId, kind, schemaVersions) => {
-          if (schemaVersions.length === 0) {
-            return Effect.succeed(new Map<string, number>());
-          }
-          const placeholders = schemaVersions.map(() => "?").join(", ");
-          return withDatabase("list-cache", (database) =>
-            database.getAllAsync<{ readonly cache_key: string; readonly updated_at: number }>(
-              `SELECT cache_key, updated_at FROM client_cache
-               WHERE environment_id = ? AND kind = ? AND schema_version IN (${placeholders})`,
-              environmentId,
-              kind,
-              ...schemaVersions,
-            ),
-          ).pipe(Effect.map((rows) => new Map(rows.map((row) => [row.cache_key, row.updated_at]))));
-        },
       ),
       saveCache: Effect.fn("MobileDatabase.saveCache")(
         (environmentId, kind, cacheKey, schemaVersion, payload) =>

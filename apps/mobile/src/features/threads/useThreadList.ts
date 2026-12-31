@@ -27,7 +27,6 @@ import { useLocale, useMessages } from "gt-react-native";
 import { useMemo, useState, useSyncExternalStore } from "react";
 
 import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
-import { forkThreadIsWorking } from "@t3tools/client-runtime/state/fork-terminal-threads";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../../state/olderSettledShelf";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import { resolveThreadListSnoozePresetsByEnvironment } from "./threadList";
@@ -183,13 +182,10 @@ export function useThreadList(input: {
   readonly toggledGroupKeys?: ReadonlySet<string>;
   readonly workingShelfEnabled: boolean;
   readonly workingShelfExpanded: boolean;
-  readonly waitingShelfExpanded: boolean;
   readonly projectFolders?: ThreadListProjectFolders | null;
   readonly snoozedShelfExpanded: boolean;
   readonly settledShelfExpanded: boolean;
   readonly selectedThreadKey: string | null;
-  /** Fork: the open sidebar tab's filter; it narrows the listed threads only, not move menus. */
-  readonly filterListThreads?: (threads: LayoutInput["threads"]) => LayoutInput["threads"];
 }) {
   // Rows hold resolved text, so two builds of an unchanged row compare equal; a language switch rebuilds them.
   const messages = useMessages();
@@ -286,17 +282,13 @@ export function useThreadList(input: {
     expanded: input.settledShelfExpanded,
     // A search lists only matches, so the shelf would page forever; loaded pages stay.
     visibleCount: input.searchQuery.trim().length === 0 ? input.settledLimit : 0,
-    filtered: input.filterListThreads !== undefined,
   });
   const { isListed, unloadedCount } = olderSettledShelf;
-  const inboxIsWorking = inbox.isWorking;
   const layout = useMemo(
     () =>
       buildThreadListItems({
         pendingOrder: input.pendingOrder,
-        threads: (input.filterListThreads ?? ((all) => all))(
-          threads.filter((thread) => thread.archivedAt === null),
-        ),
+        threads: threads.filter((thread) => thread.archivedAt === null),
         environmentId: input.environmentId,
         projectRefs: input.projectRefs,
         searchQuery: input.searchQuery,
@@ -312,11 +304,9 @@ export function useThreadList(input: {
         now: layoutTime,
         workingShelfEnabled,
         workingShelfExpanded: input.workingShelfExpanded,
-        waitingShelfExpanded: input.waitingShelfExpanded,
         projectFolders,
         inboxReturnAt: inbox.returnedAt,
-        // Fork: a terminal thread also works while a program runs in its shell.
-        isWorking: (thread) => forkThreadIsWorking(thread) || inboxIsWorking(thread),
+        isWorking: inbox.isWorking,
         snoozedShelfExpanded: input.snoozedShelfExpanded,
         settledShelfExpanded: input.settledShelfExpanded,
         selectedThreadKey: input.selectedThreadKey,
@@ -337,7 +327,6 @@ export function useThreadList(input: {
     [
       input.pendingOrder,
       threads,
-      input.filterListThreads,
       input.environmentId,
       input.projectRefs,
       input.searchQuery,
@@ -349,10 +338,9 @@ export function useThreadList(input: {
       layoutTime,
       workingShelfEnabled,
       input.workingShelfExpanded,
-      input.waitingShelfExpanded,
       projectFolders,
       inbox.returnedAt,
-      inboxIsWorking,
+      inbox.isWorking,
       input.snoozedShelfExpanded,
       input.settledShelfExpanded,
       input.selectedThreadKey,
@@ -403,9 +391,6 @@ export function useThreadList(input: {
       workingCount: layout.workingCount,
       workingShelfExpanded: input.workingShelfExpanded,
       workingShelfHeaderIndex: layout.workingShelfHeaderIndex,
-      waitingCount: layout.waitingCount,
-      waitingShelfExpanded: input.waitingShelfExpanded,
-      waitingShelfHeaderIndex: layout.waitingShelfHeaderIndex,
       snoozedCount: layout.snoozedCount,
       snoozedShelfExpanded: input.snoozedShelfExpanded,
       snoozedShelfHeaderIndex: layout.snoozedShelfHeaderIndex,
@@ -426,7 +411,6 @@ export function useThreadList(input: {
     layout,
     pendingTasks,
     input.workingShelfExpanded,
-    input.waitingShelfExpanded,
     input.snoozedShelfExpanded,
     input.settledShelfExpanded,
     input.now,

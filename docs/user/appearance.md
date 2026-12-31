@@ -5,7 +5,6 @@ In **Settings → Appearance** choose light, dark or system mode and a theme for
 - Enable **Composer context** on web or desktop to keep branch controls after the first message.
 - Enable **Render math** for LaTeX in replies and Markdown previews. Escape literal dollar signs with `\$`.
 - Set **Panel animations** to zero for instant transitions.
-- When the server turns on **Themes on mobile** in **Settings → Appearance → Mobile app**, the phone also offers the published themes under **From your servers**, and takes the server default theme once.
 
 ## Thread cards
 

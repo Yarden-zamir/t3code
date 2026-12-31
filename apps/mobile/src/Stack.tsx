@@ -70,8 +70,6 @@ import { GitCommitSheet } from "./features/threads/git/GitCommitSheet";
 import { GitConfirmSheet } from "./features/threads/git/GitConfirmSheet";
 import { GitOverviewSheet } from "./features/threads/git/GitOverviewSheet";
 import { ThreadPullRequestsSheet } from "./features/threads/ThreadPullRequestsSheet";
-import { ThreadIssuesSheet } from "./features/threads/ThreadIssuesSheet";
-import { ThreadUsageSheet } from "./features/threads/ThreadUsageSheet";
 import { ThreadGroupEditSheet } from "./features/threads/ThreadGroupEditSheet";
 import { ThreadAgentsSheet } from "./features/threads/ThreadAgentsSheet";
 import { LinkedThreadSheet } from "./features/threads/LinkedThreadSheet";
@@ -107,17 +105,11 @@ import {
   NewTaskThreadSettingsRouteScreen,
 } from "./features/threads/ThreadSettingsSheet";
 import { NewTaskFlowProvider } from "./features/threads/new-task-flow-provider";
-import { ForkNewTerminalThreadSheet } from "./features/threads/ForkNewTerminalThreadSheet";
 import { newTaskFlowKey } from "./features/threads/new-task-flow-state";
 import { NewTaskRouteScreen } from "./features/threads/NewTaskRouteScreen";
 import { SettingsNavigationRouteScreen } from "./features/settings/SettingsNavigationRouteScreen";
 import { SettingsThreadRowsRouteScreen } from "./features/settings/SettingsThreadRowsRouteScreen";
 import { SettingsAppearanceRouteScreen } from "./features/settings/SettingsAppearanceRouteScreen";
-import { SettingsForkRouteScreen } from "./features/settings/SettingsForkRouteScreen";
-import { SettingsAssistantRouteScreen } from "./features/settings/SettingsAssistantRouteScreen";
-import { SettingsForkPinsRouteScreen } from "./features/settings/SettingsForkPinsRouteScreen";
-import { SettingsAssistantProjectRouteScreen } from "./features/settings/SettingsAssistantProjectRouteScreen";
-import { SettingsSidebarTabRouteScreen } from "./features/settings/forkSidebarTabEditor";
 import { SettingsClientStorageRouteScreen } from "./features/settings/SettingsClientStorageRouteScreen";
 import { SettingsDiagnosticsRouteScreen } from "./features/diagnostics/SettingsDiagnosticsRouteScreen";
 import { SettingsProviderEnvironmentsRouteScreen } from "./features/settings/SettingsProviderEnvironmentsRouteScreen";
@@ -207,9 +199,6 @@ import { deriveLayout } from "./lib/layout";
 import { useNativeLayoutMetrics } from "./native/native-layout-metrics";
 import { isPresentedRoute } from "./native/workspace-stack-projection";
 import { workspaceDetailRouter } from "./features/layout/workspace/workspace-detail-selection";
-// Fork: runs once across the app and the Android assistant panel.
-import { AppServicesHost } from "./state/app-services-host";
-import { ReadAloudWorker } from "./features/read-aloud/ReadAloudWorker";
 
 const settingsPage = () => pageRoute({ itemStyle: "standard" });
 
@@ -281,12 +270,6 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsOpenSourceLicenses: msg("Open source licenses"),
   SettingsOpenSourceLicense: msg("License notice"),
   SettingsUsage: msg("Usage"),
-  // Fork: the fork settings pages.
-  SettingsFork: msg({ context: "settings page for the fork of T3 Code" })`Fork`,
-  SettingsForkPins: msg("Pinned messages"),
-  SettingsAssistant: msg("Assistant"),
-  SettingsAssistantProject: msg({ context: "settings page of one project" })`Project`,
-  SettingsSidebarTab: msg({ context: "settings page of one sidebar tab" })`Tab`,
   ComponentCatalog: msg("UI components"),
   NewTaskProject: msg("Choose project"),
   NewTaskEnvironment: msg("Environment"),
@@ -483,31 +466,6 @@ const SETTINGS_SCREENS = {
   SettingsNavigation: createNativeStackScreen({
     screen: SettingsNavigationRouteScreen,
     linking: "settings/navigation-tabs",
-    options: settingsPage(),
-  }),
-  // Fork: the fork settings pages.
-  SettingsFork: createNativeStackScreen({
-    screen: SettingsForkRouteScreen,
-    linking: "settings/fork",
-    options: settingsPage(),
-  }),
-  SettingsForkPins: createNativeStackScreen({
-    screen: SettingsForkPinsRouteScreen,
-    linking: "settings/fork/pins",
-    options: settingsPage(),
-  }),
-  SettingsAssistant: createNativeStackScreen({
-    screen: SettingsAssistantRouteScreen,
-    linking: "settings/assistant",
-    options: settingsPage(),
-  }),
-  SettingsAssistantProject: createNativeStackScreen({
-    screen: SettingsAssistantProjectRouteScreen,
-    linking: "settings/assistant/project",
-    options: settingsPage(),
-  }),
-  SettingsSidebarTab: createNativeStackScreen({
-    screen: SettingsSidebarTabRouteScreen,
     options: settingsPage(),
   }),
   SettingsThreadRows: createNativeStackScreen({
@@ -711,8 +669,6 @@ function RootStackLayout(props: {
       routeDraftId={routeDraftId}
     >
       <HardwareKeyboardCommandProvider pathname={pathname}>
-        <AppServicesHost />
-        <ReadAloudWorker />
         <ShowcaseReadyMarker />
         <SettingsEnvironmentFilterProvider open={settingsOpen}>
           <WorkspaceConnectionStatusProvider>
@@ -1018,16 +974,6 @@ const RootStackConfig = createWorkspaceStackNavigator({
       screen: ThreadBackgroundWorkSheet,
       options: sheetRoute({ detent: 0.82, androidMaxDetent: 0.95 }),
     }),
-    // Fork: the shell and the folder of a new terminal thread (`ForkNewTerminalThreadControl`).
-    // On Android a form sheet clips the end of a long list and its scroll view never scrolls, so
-    // the sheet is a card there, like ThreadSettingsSheet.
-    ForkNewTerminalThread: createNativeStackScreen({
-      screen: ForkNewTerminalThreadSheet,
-      options: {
-        ...sheetRoute({ detent: 0.6, maxDetent: 0.9, android: "card" }),
-        headerShown: false,
-      },
-    }),
     ThreadGroupEdit: createNativeStackScreen({
       screen: ThreadGroupEditSheet,
       options: sheetRoute({ detent: 0.82, itemStyle: "editor" }),
@@ -1070,16 +1016,6 @@ const RootStackConfig = createWorkspaceStackNavigator({
       screen: ThreadPullRequestsSheet,
       linking: `${THREAD_LINKING_PREFIX}/pull-requests`,
       options: sheetRoute({ detent: 0.55 }),
-    }),
-    ThreadIssues: createNativeStackScreen({
-      screen: ThreadIssuesSheet,
-      linking: `${THREAD_LINKING_PREFIX}/issues`,
-      options: sheetRoute({ detent: 0.55 }),
-    }),
-    ThreadUsage: createNativeStackScreen({
-      screen: ThreadUsageSheet,
-      linking: `${THREAD_LINKING_PREFIX}/usage`,
-      options: sheetRoute({ detent: 0.62, androidMaxDetent: 0.9 }),
     }),
     GitCommit: createNativeStackScreen({
       screen: GitCommitSheet,

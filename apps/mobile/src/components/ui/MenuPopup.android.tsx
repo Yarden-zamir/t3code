@@ -158,20 +158,13 @@ export function MenuPopupItems(
 
 export function MenuPopup(props: MenuPopupProps) {
   const { themeVariables: colors } = useAppearancePreferences();
-  const { menuItemHeight } = useAndroidControlSizing();
   const items = <MenuPopupItems {...props} />;
   if (props.inline) {
     return (
       <NativeThemeHost
         ignoreSafeAreaKeyboardInsets
         matchContents
-        // The measured content height leaves out each row's minimum height, which cut the menu
-        // off over an open keyboard. One row per action, plus the back or title row.
-        style={{
-          width: props.menuWidth,
-          minHeight:
-            (props.actions.length + (props.parent || props.title ? 1 : 0)) * menuItemHeight,
-        }}
+        style={{ width: props.menuWidth }}
       >
         <Column>{items}</Column>
       </NativeThemeHost>

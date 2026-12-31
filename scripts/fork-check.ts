@@ -20,7 +20,7 @@ const NOT_COVERED = [
   "the full test suites of the Test, Test Web and Test Server jobs (only the tests below run)",
   "the desktop build (Build job) and the Rust crates (Rust job)",
   "the i18n catalog check of the Lint job (`vp run i18n:check`)",
-  "the .github/scripts tests and Fork Android and Fork Release",
+  "the .github/scripts tests and Fork Android Nitro and Fork Release",
 ];
 const SCRIPT_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
 const REPAIR_SKILL_SCRIPTS = ".agents/skills/fork-repair/scripts/";
@@ -40,14 +40,10 @@ const TEST_SUFFIXES = [
 const ALWAYS_TESTS = ["apps/web/src/components/settings/forkSettingsRegistration.test.ts"];
 /**
  * Tests that fail on a change anywhere in their app, so they run on any change there: React
- * Compiler coverage, and the mobile import cycle check (about 1.5 s).
+ * Compiler coverage.
  */
 const APP_WIDE_TESTS = {
   "apps/web/": ["apps/web/src/reactCompilerCoverage.test.ts"],
-  "apps/mobile/": [
-    "apps/mobile/src/reactCompilerCoverage.test.ts",
-    "apps/mobile/src/dependency-graph.test.ts",
-  ],
 };
 
 type Step =
@@ -152,8 +148,11 @@ function testSteps(): ReadonlyArray<Step> {
       skipped: `${plural(browserTests.length, "file")}, no Playwright Chromium. Run \`node apps/web/node_modules/playwright/cli.js install --only-shell chromium\``,
     });
   }
-  // CI runs the tests of `.github/scripts` with `node --test`; Vitest passes a failing one.
-  const requested = [...tests].filter((test) => !test.startsWith(".github/scripts/"));
+  // CI runs the tests of `.github/scripts` with `node --test`; Vitest passes a failing one. The
+  // tests of apps/mobile are upstream's, see docs/fork/operations.md "The old phone app".
+  const requested = [...tests].filter(
+    (test) => !test.startsWith(".github/scripts/") && !test.startsWith("apps/mobile/"),
+  );
   if (requested.length === 0) return steps;
   // Vitest passes when it leaves out a file, so ask first which ones its config takes. If the
   // list itself fails, the run gets all files and reports the reason.
@@ -237,6 +236,11 @@ function steps(): ReadonlyArray<Step> {
       name: "upstream edits",
       detail: "fork lines in upstream files",
       command: ["node", NodePath.join(import.meta.dirname, "fork-check-upstream-edits.ts")],
+    },
+    {
+      name: "old phone app",
+      detail: "apps/mobile equals upstream",
+      command: ["node", NodePath.join(import.meta.dirname, "fork-check-mobile-upstream.ts")],
     },
     {
       name: "adopted PRs",

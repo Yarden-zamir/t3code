@@ -1,8 +1,9 @@
 name: Fork Android Nitro
 
 # Builds the signed fork Nitro APK (apps/mobile-nitro) and adds it to the release that Fork Release
-# published for the same commit, like fork-android.yml does for apps/mobile. Each app has its own
-# package, file name and check of what changed. See docs/fork/operations.md "Nitro APK build".
+# published for the same commit. It runs after Fork Release, outside its concurrency group, so the
+# slow build never delays the next release. It never creates a release, and a failure only marks this
+# workflow. See docs/fork/operations.md "Nitro APK build".
 
 on:
   workflow_run:
@@ -100,9 +101,8 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "native=$(node apps/mobile-nitro/scripts/native-fingerprint.ts android)" >> "$GITHUB_OUTPUT"
         id: native
-      # Not setup-gradle: its entries share a key prefix with Fork Android's, and
-      # fork-actions-cache-prune.ts keeps only the newest entry of a prefix. Only
-      # compiler results, because all caches of the repository share 10 GB.
+      # Not setup-gradle: it also keeps downloads, and all caches of the repository
+      # share 10 GB. These are only compiler results.
       - name: Restore the build cache
         id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

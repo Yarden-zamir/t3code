@@ -29,7 +29,7 @@ import {
   settlePromise,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { isForkApk, supportsAgentAwarenessPush } from "../agent-awareness/capabilities";
+import { supportsAgentAwarenessPush } from "../agent-awareness/capabilities";
 import {
   openAndroidLiveUpdateSettings,
   supportsAndroidLiveUpdateSettings,
@@ -64,7 +64,6 @@ import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { resolveAgentAwarenessPlatformPresentation } from "./SettingsRouteScreen.logic";
-import { ForkNativePushSettingsScreen } from "./ForkNativePushSettings";
 import { openAccount } from "../layout/account-presentation";
 
 const updateLiveActivityPreference = createEnvironmentCommand(connectionAtomRuntime, {
@@ -189,12 +188,6 @@ function useNotificationsReady(): boolean {
 }
 
 export function SettingsNotificationsRouteScreen() {
-  // Fork: the fork APK gets pushes from its servers, without T3 Connect.
-  if (isForkApk()) return <ForkNativePushSettingsScreen />;
-  return <UpstreamSettingsNotificationsRouteScreen />;
-}
-
-function UpstreamSettingsNotificationsRouteScreen() {
   const gt = useGT();
   if (!hasCloudPublicConfig()) {
     return (

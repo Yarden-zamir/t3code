@@ -46,7 +46,7 @@ const settled = { settledOverride: "settled", settledAt: NOW } as Partial<Enviro
 function rowsOf(
   threads: ReadonlyArray<EnvironmentThreadShell>,
   order: ReadonlyArray<string>,
-  expanded: { quiet?: boolean; working?: boolean; settled?: boolean } = {},
+  expanded: { quiet?: boolean; working?: boolean; waiting?: boolean; settled?: boolean } = {},
 ) {
   const layout = buildUpNextListLayout(
     {
@@ -59,7 +59,7 @@ function rowsOf(
     {
       order: order.map((id) => `mac:${id}`),
       quietExpanded: expanded.quiet === true,
-      waitingExpanded: false,
+      waitingExpanded: expanded.waiting === true,
       ignoresRead: true,
     },
   );
@@ -106,6 +106,28 @@ describe("Up next as a phone list", () => {
       "busy",
       "list-settled-shelf:1",
       "old",
+    ]);
+  });
+
+  it("puts the waiting threads below the working ones, with or without those", () => {
+    const waits = thread("waits", { ...working, blockedOnThreadWait: true } as never);
+    const all = [...threads, waits];
+    const open = { working: true, waiting: true };
+    expect(rowsOf(all, ["b", "a"], open)).toEqual([
+      "b",
+      "a",
+      "list-quiet-shelf:1",
+      "list-working-shelf:1",
+      "busy",
+      "list-waiting-shelf:1",
+      "waits",
+      "list-settled-shelf:1",
+    ]);
+    expect(rowsOf([thread("a"), waits, thread("old", settled)], ["a"], open)).toEqual([
+      "a",
+      "list-waiting-shelf:1",
+      "waits",
+      "list-settled-shelf:1",
     ]);
   });
 

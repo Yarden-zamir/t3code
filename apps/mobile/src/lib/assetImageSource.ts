@@ -3,8 +3,6 @@ import type { AssetResource } from "@t3tools/contracts/assets";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ImageSource } from "expo-image";
 
-import { withRequestHeaders } from "../connection/requestHeaders";
-
 export function assetImageSource(
   environmentId: EnvironmentId,
   resource: AssetResource,
@@ -12,5 +10,5 @@ export function assetImageSource(
   fileRevision?: string,
 ): ImageSource {
   const cacheKey = assetImageCacheKey(environmentId, resource, fileRevision);
-  return withRequestHeaders(cacheKey === undefined ? { uri } : { uri, cacheKey });
+  return cacheKey === undefined ? { uri } : { uri, cacheKey };
 }

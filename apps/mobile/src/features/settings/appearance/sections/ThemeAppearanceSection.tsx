@@ -23,7 +23,6 @@ import { getMobileUniwindThemeName } from "../../../../lib/mobileThemeRuntime";
 import type { MessageResolver } from "../../../../i18n/messages";
 import { cn } from "../../../../lib/cn";
 import { useAppearancePreferences } from "../AppearancePreferencesProvider";
-import { ForkPublishedThemeCards } from "../ForkPublishedThemeCards";
 import { AddThemeCard, CustomThemeMenu, ThemeEditorSheet } from "../components/CustomThemes";
 import { ThemePreviewPane } from "../components/ThemePreviewPane";
 
@@ -373,11 +372,6 @@ export function ThemeAppearanceSection() {
           <AddThemeCard disabled={!isReady} onCreate={() => setEditing({ theme: null })} />
         </View>
       </View>
-
-      <ForkPublishedThemeCards
-        renderLabel={(text) => <SectionLabel>{text}</SectionLabel>}
-        renderCard={(card) => <ThemeCard {...card} />}
-      />
       {editing === null ? null : (
         <ThemeEditorSheet theme={editing.theme} onClose={() => setEditing(null)} />
       )}
