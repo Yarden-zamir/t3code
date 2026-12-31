@@ -1,1 +1,7 @@
-[]
+[
+  {
+    "path": "apps/mobile-nitro/src/features/thread/ThreadScreen.tsx",
+    "lines": 25,
+    "reason": "Bug fix: five of the lines delete upstream's visit on open, which the shared visit tracker in ForkThreadScreen.tsx replaces. Remove this entry when upstream's Nitro app uses the tracker itself."
+  }
+]

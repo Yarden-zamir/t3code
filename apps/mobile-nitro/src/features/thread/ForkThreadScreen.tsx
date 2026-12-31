@@ -6,6 +6,7 @@ import type { DetailRoutes } from "../../routes.ts";
 import { useIsTerminalThread } from "../terminal/forkTerminalThread.tsx";
 import { ForkTerminalScreen } from "../terminal/ForkTerminalScreen.tsx";
 import { ThreadTerminalScreen } from "../terminal/ThreadTerminalScreen.tsx";
+import { useForkThreadVisits } from "./forkThreadVisits.ts";
 import { type ThreadInspectorPreviewProps, ThreadScreen } from "./ThreadScreen.tsx";
 
 /**
@@ -19,7 +20,9 @@ export function ForkThreadScreen(props?: {
   const route = useRoute().params as DetailRoutes["Thread"];
   const preview = props?.inspectorPreview;
   const { environmentId, threadId } = preview ?? route;
-  const terminal = useIsTerminalThread({ environmentId, threadId });
+  const threadRef = { environmentId, threadId };
+  const terminal = useIsTerminalThread(threadRef);
+  useForkThreadVisits(threadRef);
   const [terminalId, setTerminalId] = useState<string>();
   if (!terminal) return <ThreadScreen {...(preview ? { inspectorPreview: preview } : {})} />;
   if (preview === undefined) return <ForkTerminalScreen />;

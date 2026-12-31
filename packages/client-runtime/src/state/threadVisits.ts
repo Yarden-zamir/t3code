@@ -318,6 +318,12 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
       lastDispatchedUpdatedAt === null ? -Infinity : Date.parse(lastDispatchedUpdatedAt),
     );
     const hasUnseenWake = !Number.isNaN(wokeAtMs) && wokeAtMs > wakeSeenAtMs;
+    // Fork: a result seen here and marked unread since stays unread, whatever still waits or failed.
+    const seenBefore = Date.parse(lastAcceptedUpdatedAt ?? "") > lastVisitedAtMs;
+    if (seenBefore && markedUnread(shell) && !hasUnseenWake) {
+      retryPending = false;
+      return;
+    }
     if (
       retryPending ||
       hasUnseenCompletion ||

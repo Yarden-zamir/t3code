@@ -118,6 +118,7 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
 
   override fun onActivityDetached() {
     AndroidHitchMonitor.detach()
+    dismissActiveSheet() // Fork: a recreated Activity closes it without a report.
   }
   override fun dismiss() {
     mainHandler.post {
@@ -141,7 +142,7 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
   ) {
     val controller = content as? HybridViewController ?: return
     mainHandler.post {
-      val activity = runCatching { AndroidHost.activity }.getOrNull() ?: return@post
+      val activity = runCatching { AndroidHost.activity }.getOrNull() ?: return@post onDismiss.callAndForget()
       dismissActiveSheet()
 
       val density = activity.resources.displayMetrics.density
