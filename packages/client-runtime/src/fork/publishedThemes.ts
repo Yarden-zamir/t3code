@@ -1,16 +1,17 @@
 /**
- * Fork: the themes that servers publish, on the phone (`mobilePublishedThemes`). A published theme
- * is kept as one more added theme, so everything that draws an added theme draws it too, also at
- * the next start and without a connection.
+ * Fork: the themes that servers publish, on the phone (`mobilePublishedThemes`). They are kept
+ * apart from the themes and the choice of the owner. `withPublishedThemes` puts them together when
+ * the app reads its preferences, so everything that draws an added theme draws a published one too.
  */
 import type { EnvironmentTheme } from "@t3tools/contracts/server";
 import {
   customMobileThemeId,
+  DEFAULT_MOBILE_THEME_ID,
   flattenThemeColor,
-  isMobileThemeId,
+  getCustomMobileThemeVariables,
   isDarkThemeColor,
+  isMobileThemeId,
   mobileThemeAppearances,
-  resolveMobileThemeIds,
   themeColorContrastRatio,
   themeColorWithContrast,
   type MobileThemeId,
@@ -33,267 +34,362 @@ import * as Equal from "effect/Equal";
 
 // No theme file can have this id: a file name with a colon is not a theme id.
 const PREFIX = "published:";
-const APPEARANCES = ["light", "dark"] as const;
-const COLOR_ROLES: ReadonlySet<string> = new Set(THEME_COLOR_ROLES);
 
 export function isPublishedTheme(theme: { readonly id: string }): boolean {
   return theme.id.startsWith(PREFIX);
 }
 
-const readableOn = (surfaces: ReadonlyArray<ThemeColorRole>, minimum = 4.5) => ({
-  surfaces,
-  minimum,
-});
+/** Nitro draws the text color on all of these. On Android it swaps some of them. */
+const PAGE_SURFACES = [
+  "chrome",
+  "toolbar",
+  "toolbarControlHover",
+  "surface",
+  "surfaceRaised",
+  "surfaceOverlay",
+  "muted",
+  "secondary",
+  "codeBackground",
+  "sidebar",
+  "sidebarRowHover",
+  "sidebarRowActive",
+] as const satisfies ReadonlyArray<ThemeColorRole>;
+/** Android lifts a dark card off the page and the bars by this much, which costs text contrast. */
+const CARD_LIFT = 1.2;
 
-/** The surfaces that each text color is drawn on. */
-const TEXT_SURFACES: Partial<Record<ThemeColorRole, ReturnType<typeof readableOn>>> = {
-  text: readableOn(["canvas", "surface", "surfaceRaised", "chrome", "muted"]),
-  textMuted: readableOn(["canvas", "surface", "surfaceRaised", "muted"]),
-  mutedForeground: readableOn(["canvas", "surface", "surfaceRaised", "muted"]),
-  secondaryLabel: readableOn(["canvas", "surface", "muted"]),
-  placeholder: readableOn(["canvas", "surface", "muted"]),
-  iconMuted: readableOn(["canvas", "surface", "muted"], 3),
-  toolbarForeground: readableOn(["toolbar"]),
-  toolbarControlForeground: readableOn(["toolbarControl"]),
-  accentForeground: readableOn(["accent"]),
-  secondaryForeground: readableOn(["secondary"]),
-  errorForeground: readableOn(["errorSurface", "canvas", "surface", "muted"]),
-  warningForeground: readableOn(["warningSurface", "canvas", "surface", "muted"]),
-  updateForeground: readableOn(["updateSurface"]),
-  accentSurfaceForeground: readableOn(["accentSurface"]),
-  messageForeground: readableOn(["messageSurface"]),
-  messageActionForeground: readableOn(["messageAction"]),
-  codeForeground: readableOn(["codeBackground"]),
-  sidebarForeground: readableOn(["sidebar", "sidebarRowHover", "sidebarRowActive"]),
-  sidebarMutedForeground: readableOn(["sidebar", "sidebarRowHover"]),
-  terminalForeground: readableOn(["terminalBackground"]),
-};
+/** Text and the surfaces of its own; `card` is the grouped card that Nitro picks. */
+const TEXT_SURFACES: ReadonlyArray<
+  readonly [ThemeColorRole, ReadonlyArray<ThemeColorRole | "card">, number?]
+> = [
+  ["sidebarForeground", ["canvas", "sidebar", "sidebarRowHover", "sidebarRowActive"]],
+  ["toolbarForeground", ["canvas", "toolbar"]],
+  ["textMuted", ["canvas", "surface", "muted", "card"]],
+  ["mutedForeground", ["canvas", "surface", "muted", "card"]],
+  ["placeholder", ["canvas", "surface", "muted", "card"]],
+  ["secondaryLabel", ["canvas", "surface", "muted", "card"]],
+  ["sidebarMutedForeground", ["canvas", "sidebar", "sidebarRowHover"]],
+  ["iconMuted", ["canvas", "surface", "muted", "card"], 3],
+  ["errorForeground", ["canvas", "surface", "card"]],
+  ["warningForeground", ["canvas", "surface", "card"]],
+  ["toolbarControlForeground", ["toolbarControl"]],
+  ["accentForeground", ["accent"]],
+  ["secondaryForeground", ["secondary"]],
+  ["updateForeground", ["updateSurface"]],
+  ["accentSurfaceForeground", ["accentSurface"]],
+  ["messageForeground", ["messageSurface"]],
+  ["messageActionForeground", ["messageAction"]],
+  ["codeForeground", ["codeBackground"]],
+  ["terminalForeground", ["terminalBackground"]],
+];
 
-/** `colors` with readable text, or null when no text color can be read on all of its surfaces. */
-function withReadableText(colors: ThemeColors): ThemeColors | null {
-  const hex = (role: ThemeColorRole) => themeColorToHex(colors[role]) ?? colors[role];
-  const canvas = flattenThemeColor(hex("canvas"), "#000000");
-  const result: Record<ThemeColorRole, string> = { ...colors };
-  for (const [role, rule] of Object.entries(TEXT_SURFACES)) {
-    const surfaces = rule.surfaces.map((surface) => flattenThemeColor(hex(surface), canvas));
-    const contrast = (color: string) =>
-      Math.min(...surfaces.map((surface) => themeColorContrastRatio(color, surface)));
-    const color = flattenThemeColor(hex(role as ThemeColorRole), surfaces[0] ?? canvas);
-    if (contrast(color) >= rule.minimum) continue;
-    const readable = themeColorWithContrast(color, surfaces, rule.minimum);
-    // A light and a dark surface under one text color: the nearest color is readable on neither.
-    if (contrast(readable) < 3) return null;
-    result[role as ThemeColorRole] = toCanonicalThemeColor(readable) ?? readable;
+/**
+ * `colors` as Nitro can draw them. One text color stands on many surfaces, so a surface that it
+ * cannot be read on moves toward the page color, and then each text color moves off its surfaces.
+ */
+function withReadableText(colors: ThemeColors): ThemeColors {
+  const canvas = flattenThemeColor(themeColorToHex(colors.canvas) ?? "#ffffff", "#ffffff");
+  const appearance = isDarkThemeColor(canvas) ? "dark" : "light";
+  const hex = Object.fromEntries(
+    THEME_COLOR_ROLES.map((role) => [
+      role,
+      flattenThemeColor(themeColorToHex(colors[role]) ?? canvas, canvas),
+    ]),
+  ) as Record<ThemeColorRole, string>;
+  const fit = (surface: ThemeColorRole, text: string, minimum: number) => {
+    for (let step = 1; themeColorContrastRatio(text, hex[surface]) < minimum && step <= 10; step++)
+      hex[surface] = flattenThemeColor(rgba(canvas, step / 10), hex[surface]);
+  };
+  hex.text = themeColorWithContrast(hex.text, canvas, 4.5 * CARD_LIFT);
+  const minimum = Math.min(4.5 * CARD_LIFT, themeColorContrastRatio(hex.text, canvas));
+  for (const surface of PAGE_SURFACES) fit(surface, hex.text, minimum);
+  const flat = getCustomMobileThemeVariables(hex, appearance)["--color-grouped-card"];
+  const lifted = themeColorWithContrast(flat, [canvas, hex.sidebar], CARD_LIFT);
+  const cards = appearance === "dark" ? [flat, lifted] : [flat];
+  for (const [text, surfaces, ratio = 4.5] of TEXT_SURFACES) {
+    const behind = surfaces.flatMap((surface) => (surface === "card" ? cards : hex[surface]));
+    hex[text] = themeColorWithContrast(hex[text], behind, ratio);
+  }
+  fit("errorSurface", hex.errorForeground, 4.5);
+  fit("warningSurface", hex.warningForeground, 4.5);
+  const result = { ...colors };
+  const checked = ["text", ...PAGE_SURFACES, ...TEXT_SURFACES.map(([text]) => text)] as const;
+  for (const role of [...checked, "canvas", "errorSurface", "warningSurface"] as const) {
+    // A color that needed no repair keeps the exact value of the theme.
+    if (hex[role] === themeColorToHex(colors[role])) continue;
+    result[role] = toCanonicalThemeColor(hex[role]) ?? colors[role];
   }
   return result;
 }
 
-/** The listed colors that are colors. A theme file can hold any text there. */
+function rgba(color: string, alpha: number): string {
+  return `${color}${Math.round(alpha * 255)
+    .toString(16)
+    .padStart(2, "0")}`;
+}
+
+/** The colors of the roles that the app knows. A theme file can hold any other name and value. */
 function listedColors(colors: Readonly<Record<string, string>> | undefined) {
   const listed: Partial<Record<ThemeColorRole, string>> = {};
-  for (const [role, value] of Object.entries(colors ?? {})) {
-    const color = toCanonicalThemeColor(value);
-    if (color !== null && COLOR_ROLES.has(role)) listed[role as ThemeColorRole] = color;
+  if (colors === undefined) return listed;
+  for (const role of THEME_COLOR_ROLES) {
+    const color = Object.hasOwn(colors, role) ? toCanonicalThemeColor(colors[role]) : null;
+    if (color !== null) listed[role] = color;
   }
   return listed;
 }
 
-function palette(theme: EnvironmentTheme, base: boolean): ThemeColors | null {
+/** One palette of a theme; `undefined` when the theme has none, `null` when it is unusable. */
+function palette(theme: EnvironmentTheme, appearance: ThemeAppearance) {
   const { canvas, accent } = theme;
-  const listed = listedColors(
-    base ? theme.colors : theme.variants?.[theme.appearance === "dark" ? "light" : "dark"],
-  );
-  const seeded = base && canvas !== undefined && accent !== undefined;
+  const isBase = appearance === theme.appearance;
+  const seeded = isBase && canvas !== undefined && accent !== undefined;
+  const source = isBase ? theme.colors : theme.variants?.[appearance];
+  if (!isBase && source === undefined) return undefined;
+  const listed = listedColors(source);
   if (!seeded && Object.keys(listed).length === 0) return null;
-  const appearance = base === (theme.appearance === "dark") ? "dark" : "light";
   // As on web: seeds derive the unlisted colors, and a variant starts from the stock palette.
   const start = seeded
     ? createVividThemeColors(appearance, canvas, accent)
     : getStandardThemeColors(appearance);
-  const colors = { ...start, ...listed };
-  return (
-    withReadableText(colors) ??
-    withReadableText(createVividThemeColors(appearance, colors.canvas, colors.accent))
-  );
+  return withReadableText({ ...start, ...listed });
 }
 
-const definitions = new WeakMap<EnvironmentTheme, ThemeDefinition | null>();
+const palettes = new WeakMap<
+  EnvironmentTheme,
+  Partial<Record<ThemeAppearance, ThemeColors | null>>
+>();
 
-/** A published theme as the phone keeps it, or null when it has no usable colors. */
-export function publishedThemeDefinition(theme: EnvironmentTheme): ThemeDefinition | null {
-  let definition = definitions.get(theme);
-  if (definition === undefined) {
-    definition = makeDefinition(theme);
-    definitions.set(theme, definition);
-  }
-  return definition;
-}
-
-function makeDefinition(theme: EnvironmentTheme): ThemeDefinition | null {
-  if (RESERVED_THEME_IDS.has(theme.id)) return null;
-  const palettes: Partial<Record<ThemeAppearance, ThemeColors>> = {};
-  for (const base of [true, false]) {
-    const colors = palette(theme, base);
-    if (colors === null) continue;
+function palettesOf(theme: EnvironmentTheme) {
+  const known = palettes.get(theme);
+  if (known !== undefined) return known;
+  const result: Partial<Record<ThemeAppearance, ThemeColors | null>> = {};
+  const other = theme.appearance === "dark" ? "light" : "dark";
+  for (const appearance of [theme.appearance, other] as const) {
+    const colors = palette(theme, appearance);
+    if (colors === undefined) continue;
     // The status colors of the app follow the appearance, so a dark page is a dark palette.
-    const canvas = flattenThemeColor(themeColorToHex(colors.canvas) ?? "#ffffff", "#ffffff");
-    palettes[isDarkThemeColor(canvas) ? "dark" : "light"] ??= colors;
+    const drawn =
+      colors === null
+        ? appearance
+        : isDarkThemeColor(themeColorToHex(colors.canvas) ?? "#ffffff")
+          ? "dark"
+          : "light";
+    result[drawn] ??= colors;
   }
-  const appearance = palettes[theme.appearance] === undefined ? otherOf(theme) : theme.appearance;
-  const colors = palettes[appearance];
+  palettes.set(theme, result);
+  return result;
+}
+
+/**
+ * A published theme as the phone keeps it, or null when it has no usable colors. A palette that
+ * became unusable stays as it is in `previous`.
+ */
+export function publishedThemeDefinition(
+  theme: EnvironmentTheme,
+  previous?: ThemeDefinition,
+): ThemeDefinition | null {
+  if (RESERVED_THEME_IDS.has(theme.id)) return null;
+  const published = palettesOf(theme);
+  const colorsOf = (appearance: ThemeAppearance) =>
+    published[appearance] === null
+      ? previous?.appearance === appearance
+        ? previous.colors
+        : previous?.variants?.[appearance]
+      : published[appearance];
+  const other = theme.appearance === "dark" ? "light" : "dark";
+  const appearance = colorsOf(theme.appearance) === undefined ? other : theme.appearance;
+  const colors = colorsOf(appearance);
   if (colors === undefined) return null;
-  const other = appearance === "dark" ? "light" : "dark";
-  const variant = palettes[other];
+  const variant = appearance === other ? undefined : colorsOf(other);
   return {
     id: `${PREFIX}${theme.id}`,
     label: theme.name,
     appearance,
     colors,
     ...(variant === undefined ? {} : { variants: { [other]: variant } }),
+    ...(theme.fonts?.sans === undefined ? {} : { style: { fonts: { sans: theme.fonts.sans } } }),
   };
 }
 
-const otherOf = (theme: EnvironmentTheme) => (theme.appearance === "dark" ? "light" : "dark");
-
-/** What the phone stores of the published themes, beside the added themes. */
-export interface PublishedThemeRecord {
-  /** The CSS family list of the text font that a theme asks for, by the id of the added theme. */
-  readonly publishedThemeFonts: Readonly<Record<string, string>>;
-  /** The default theme of the servers that this phone took last. */
-  readonly publishedThemeFollowed: string;
-  /** What the user had before the phone followed a published theme. */
-  readonly publishedThemeReplaced: Readonly<Partial<Record<ThemeAppearance, string>>>;
+/** The first of `fonts` that a CSS family list names. A theme can name anything there. */
+export function fontOfFamilies<Font extends { readonly name: string }>(
+  families: string | undefined,
+  fonts: ReadonlyArray<Font>,
+): Font | undefined {
+  const names = families?.split(",").map((name) => name.replaceAll(/["']/g, "").trim()) ?? [];
+  return names
+    .map((name) => fonts.find((font) => font.name.toLowerCase() === name.toLowerCase()))
+    .find((font) => font !== undefined);
 }
 
-export interface PublishedThemePreferences extends PublishedThemeRecord {
+/** The newest default theme of the servers. */
+export interface FollowedTheme {
+  readonly server: string;
+  readonly themeId: MobileThemeId;
+  /** `defaultThemeSetAt`; empty when the server names no time. */
+  readonly setAt: string;
+}
+
+/** What the phone stores beside the preferences of the owner. */
+export interface PublishedThemeRecord {
+  /** The offered themes, and the last good version of the ones in use. */
+  readonly publishedThemes: ReadonlyArray<ThemeDefinition>;
+  readonly followedTheme: FollowedTheme | null;
+  /** When the owner last chose a theme on this phone. */
+  readonly ownThemeChosenAt: Readonly<Partial<Record<ThemeAppearance, string>>>;
+}
+
+interface ThemePreferences extends PublishedThemeRecord {
   readonly customThemes: ReadonlyArray<ThemeDefinition>;
   readonly lightThemeId: MobileThemeId;
   readonly darkThemeId: MobileThemeId;
 }
 
-/** What one connected or known server says about its themes. */
+const THEME_KEYS = [
+  ["light", "lightThemeId"],
+  ["dark", "darkThemeId"],
+] as const;
+
+let merged: Pick<ThemePreferences, "customThemes" | "publishedThemes"> & {
+  readonly all: ReadonlyArray<ThemeDefinition>;
+} = { customThemes: [], publishedThemes: [], all: [] };
+
+/** The preferences as the app draws them. What the owner saved stays as it is. */
+export function withPublishedThemes<P extends ThemePreferences>(own: P): P {
+  const { customThemes, publishedThemes, followedTheme, ownThemeChosenAt } = own;
+  if (publishedThemes.length === 0 && followedTheme === null) return own;
+  // The same list for the same themes, so other preferences render no theme again.
+  if (merged.customThemes !== customThemes || merged.publishedThemes !== publishedThemes) {
+    merged = { customThemes, publishedThemes, all: [...customThemes, ...publishedThemes] };
+  }
+  const shown: { -readonly [Key in keyof ThemePreferences]?: ThemePreferences[Key] } = {
+    customThemes: merged.all,
+  };
+  if (followedTheme === null) return { ...own, ...shown };
+  const { themeId, setAt } = followedTheme;
+  const published = publishedThemes.find((theme) => customMobileThemeId(theme) === themeId);
+  for (const [appearance, key] of THEME_KEYS) {
+    const chosenAt = ownThemeChosenAt[appearance];
+    if (chosenAt !== undefined && chosenAt >= setAt) continue;
+    if (published && !mobileThemeAppearances(published).includes(appearance)) continue;
+    shown[key] = themeId;
+  }
+  return { ...own, ...shown };
+}
+
+/** A change that the app saves, as a change of what the owner has. `shown` is what the app drew. */
+export function ownThemeChanges<P extends Partial<ThemePreferences>>(
+  patch: P,
+  shown: ThemePreferences,
+  now: string,
+): P {
+  const own: P & { ownThemeChosenAt?: ThemePreferences["ownThemeChosenAt"] } = { ...patch };
+  if (patch.customThemes) {
+    Object.assign(own, { customThemes: patch.customThemes.filter((t) => !isPublishedTheme(t)) });
+  }
+  for (const [appearance, key] of THEME_KEYS) {
+    if (own[key] === undefined) continue;
+    if (own[key] === shown[key]) {
+      delete own[key];
+      continue;
+    }
+    // Not older than the default that it replaces, when the clock of the server is ahead.
+    const setAt = shown.followedTheme?.setAt ?? "";
+    own.ownThemeChosenAt = {
+      ...(own.ownThemeChosenAt ?? shown.ownThemeChosenAt),
+      [appearance]: setAt > now ? setAt : now,
+    };
+  }
+  return own;
+}
+
+/** What one server of this phone says about its themes. */
 export interface PublishedThemeServer {
-  /** `mobilePublishedThemes` of the server. */
-  readonly enabled: boolean;
+  readonly id: string;
+  /** Undefined until its settings are here. */
+  readonly enabled: boolean | undefined;
+  readonly defaultTheme: string;
+  readonly defaultThemeSetAt: string;
   /** Undefined until the server sent its themes on this connection. */
   readonly themes: ReadonlyArray<EnvironmentTheme> | undefined;
-  readonly defaultTheme: string;
-}
-
-type ThemeIds = Pick<PublishedThemePreferences, "lightThemeId" | "darkThemeId">;
-
-const idKey = (appearance: ThemeAppearance) =>
-  appearance === "dark" ? ("darkThemeId" as const) : ("lightThemeId" as const);
-
-const isPublishedId = (id: MobileThemeId) => id.startsWith(`custom:${PREFIX}`);
-
-function changed(
-  before: PublishedThemePreferences,
-  after: PublishedThemePreferences,
-): Partial<PublishedThemePreferences> | null {
-  const patch = Object.fromEntries(
-    Object.entries(after).filter(
-      ([key, value]) => !Equal.equals(before[key as keyof PublishedThemePreferences], value),
-    ),
-  );
-  return Object.keys(patch).length === 0 ? null : patch;
-}
-
-/** The setting went off: no published theme stays, and the user has their own theme again. */
-function withoutPublishedThemes(before: PublishedThemePreferences): PublishedThemePreferences {
-  const customThemes = before.customThemes.filter((theme) => !isPublishedTheme(theme));
-  const ids: Partial<Record<keyof ThemeIds, MobileThemeId>> = {};
-  for (const appearance of APPEARANCES) {
-    const key = idKey(appearance);
-    if (!isPublishedId(before[key])) continue;
-    const replaced = before.publishedThemeReplaced[appearance];
-    const available = resolveMobileThemeIds({ [key]: replaced, customThemes })[appearance];
-    ids[key] = available;
-  }
-  return {
-    ...before,
-    ...ids,
-    customThemes,
-    publishedThemeFonts: {},
-    publishedThemeFollowed: "",
-    publishedThemeReplaced: {},
-  };
 }
 
 /**
- * What changes on the phone, or null for nothing. A null server is known, but its settings are not
- * here yet. The theme in use stays when no server has it any more, until the user chooses another.
+ * The next record, or null for no change. A server that has not answered changes nothing. The
+ * themes in use stay when no server has them any more.
  */
-export function publishedThemesPatch(
-  before: PublishedThemePreferences,
-  servers: ReadonlyArray<PublishedThemeServer | null>,
-): Partial<PublishedThemePreferences> | null {
-  const known = servers.filter((server) => server !== null);
-  const enabled = known.filter((server) => server.enabled);
-  if (enabled.length === 0) {
-    // A server that did not answer yet can have the setting on.
-    if (known.length === 0 || known.length < servers.length) return null;
-    return changed(before, withoutPublishedThemes(before));
-  }
+export function publishedThemeChanges(
+  before: ThemePreferences,
+  servers: ReadonlyArray<PublishedThemeServer>,
+): Pick<PublishedThemeRecord, "publishedThemes" | "followedTheme"> | null {
+  if (servers.length === 0) return null;
+  const enabled = servers.filter((server) => server.enabled === true);
+  const leader = servers.find((server) => server.id === before.followedTheme?.server);
+  const followed = leader === undefined || leader.enabled === false ? null : before.followedTheme;
 
-  const published = new Map<string, ThemeDefinition>();
-  const fonts: Record<string, string> = {};
-  // Servers normally share their themes. When two differ, the first server in the list wins.
-  for (const theme of enabled.flatMap((server) => server.themes ?? [])) {
-    if (published.has(`${PREFIX}${theme.id}`)) continue;
-    const definition = publishedThemeDefinition(theme);
-    if (definition === null) continue;
-    published.set(definition.id, definition);
-    if (theme.fonts?.sans !== undefined) fonts[definition.id] = theme.fonts.sans;
+  const stored = new Map(before.publishedThemes.map((theme) => [theme.id, theme]));
+  const offered = new Map<string, ThemeDefinition>();
+  for (const server of enabled) {
+    for (const theme of server.themes ?? []) {
+      const id = `${PREFIX}${theme.id}`;
+      // When two servers differ, the followed one decides its theme, and else the first.
+      if (offered.has(id)) continue;
+      if (followed?.themeId === `custom:${id}` && followed.server !== server.id) continue;
+      const definition = publishedThemeDefinition(theme, stored.get(id));
+      if (definition !== null) offered.set(id, definition);
+    }
   }
-  const complete =
-    known.length === servers.length && enabled.every((server) => server.themes !== undefined);
-  const used = new Set<string>([before.lightThemeId, before.darkThemeId]);
-  const kept = before.customThemes.filter((theme) => {
-    if (!isPublishedTheme(theme) || published.has(theme.id)) return true;
-    return !complete || used.has(customMobileThemeId(theme));
-  });
-  const customThemes = [
-    ...kept.map((theme) => {
-      const next = published.get(theme.id);
-      published.delete(theme.id);
-      return next === undefined || Equal.equals(next, theme) ? theme : next;
+  const known = [...before.publishedThemes, ...offered.values()];
+  const followedTheme = newestDefault(enabled, followed, known);
+  const answered = servers.every((server) => server.enabled !== undefined);
+  const complete = answered && enabled.every((server) => server.themes !== undefined);
+  const inUse = new Set<string | undefined>([
+    before.lightThemeId,
+    before.darkThemeId,
+    followedTheme?.themeId,
+  ]);
+  const publishedThemes = [
+    ...before.publishedThemes.flatMap((theme) => {
+      const keeps = !complete || (enabled.length > 0 && inUse.has(customMobileThemeId(theme)));
+      return offered.get(theme.id) ?? (keeps ? theme : []);
     }),
-    ...published.values(),
+    ...[...offered.values()].filter((theme) => !stored.has(theme.id)),
   ];
-  const publishedThemeFonts = Object.fromEntries(
-    customThemes.flatMap((theme) => {
-      const value =
-        fonts[theme.id] ??
-        (kept.includes(theme) ? before.publishedThemeFonts[theme.id] : undefined);
-      return value === undefined ? [] : [[theme.id, value]];
-    }),
-  );
-  const after = { ...before, customThemes, publishedThemeFonts };
-  return changed(before, { ...after, ...followDefaultTheme(after, enabled) });
+  const next = { publishedThemes, followedTheme };
+  const current = {
+    publishedThemes: before.publishedThemes,
+    followedTheme: before.followedTheme,
+  };
+  return Equal.equals(next, current) ? null : next;
 }
 
-function followDefaultTheme(
-  preferences: PublishedThemePreferences,
+function newestDefault(
   enabled: ReadonlyArray<PublishedThemeServer>,
-): Partial<PublishedThemePreferences> {
-  const followed = enabled.find((server) => server.defaultTheme !== "")?.defaultTheme ?? "";
-  if (followed === preferences.publishedThemeFollowed) return {};
-  // Cleared: the phone keeps its theme, and the same default counts as new the next time.
-  if (followed === "") return { publishedThemeFollowed: "" };
-  const theme = preferences.customThemes.find(({ id }) => id === `${PREFIX}${followed}`);
-  // The setting can arrive before the theme that it names.
-  if (theme === undefined && (!isMobileThemeId(followed) || followed.startsWith("custom:"))) {
-    return {};
+  followed: FollowedTheme | null,
+  published: ReadonlyArray<ThemeDefinition>,
+): FollowedTheme | null {
+  let newest = followed;
+  for (const { id: server, defaultTheme, defaultThemeSetAt } of enabled) {
+    const setAt = Number.isNaN(Date.parse(defaultThemeSetAt)) ? "" : defaultThemeSetAt;
+    // Without a time and a theme, no default is set. With a time, it is the stock theme.
+    if (defaultTheme === "" && setAt === "") continue;
+    const theme = published.find(({ id }) => id === `${PREFIX}${defaultTheme}`);
+    const themeId =
+      theme !== undefined
+        ? customMobileThemeId(theme)
+        : defaultTheme === ""
+          ? DEFAULT_MOBILE_THEME_ID
+          : defaultTheme;
+    // The setting can arrive before the theme that it names.
+    if (!isMobileThemeId(themeId) || (theme === undefined && themeId.startsWith("custom:"))) {
+      continue;
+    }
+    if (newest !== null) {
+      if (setAt <= newest.setAt) continue;
+      // Machines that share a default each set it at their own time. That is one default.
+      if (themeId === newest.themeId && server !== newest.server) continue;
+    }
+    newest = { server, themeId, setAt };
   }
-  const id = theme === undefined ? (followed as MobileThemeId) : customMobileThemeId(theme);
-  const ids: Partial<Record<keyof ThemeIds, MobileThemeId>> = {};
-  const replaced = { ...preferences.publishedThemeReplaced };
-  // A theme with one palette changes only that appearance, and light, dark or system mode stays.
-  for (const appearance of theme === undefined ? APPEARANCES : mobileThemeAppearances(theme)) {
-    const key = idKey(appearance);
-    if (!isPublishedId(preferences[key])) replaced[appearance] = preferences[key];
-    ids[key] = id;
-  }
-  return { ...ids, publishedThemeFollowed: followed, publishedThemeReplaced: replaced };
+  return newest;
 }

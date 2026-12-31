@@ -4,7 +4,7 @@
  * user picked in Appearance wins. Limit: like the app's own font, it does not reach the Markdown
  * of messages, the terminal and diffs on Android, whose native views draw system fonts.
  */
-import { isPublishedTheme } from "@t3tools/client-runtime/fork/publishedThemes";
+import { fontOfFamilies } from "@t3tools/client-runtime/fork/publishedThemes";
 import { findCustomMobileTheme } from "@t3tools/shared/mobileTheme";
 import * as Atom from "effect/reactivity/Atom";
 import { Appearance } from "nitro-ui-renderer";
@@ -28,9 +28,9 @@ interface ThemeFont {
   readonly native: NativeFontNames;
 }
 
-/** By the lower-case CSS family. */
-const themeFonts = (): Readonly<Record<string, ThemeFont>> => ({
-  "bricolage grotesque": {
+// A function, because `fonts.ts` is not evaluated yet when this file is.
+const bundledFonts = (): ReadonlyArray<ThemeFont> => [
+  {
     name: "Bricolage Grotesque",
     assets: { regular: bricolageRegular, medium: bricolageMedium, bold: bricolageBold },
     native: {
@@ -39,12 +39,12 @@ const themeFonts = (): Readonly<Record<string, ThemeFont>> => ({
       bold: "BricolageGrotesque-Bold",
     },
   },
-  "dm sans": {
+  {
     name: "DM Sans",
     assets: UI_FONT_ASSETS["dm-sans"],
     native: NATIVE_UI_FONT_NAMES["dm-sans"],
   },
-});
+];
 
 const appearanceAtom = Atom.make((get) => {
   const read = () => (Appearance.getColorScheme() === "dark" ? "dark" : "light");
@@ -54,19 +54,11 @@ const appearanceAtom = Atom.make((get) => {
 }).pipe(Atom.keepAlive, Atom.withLabel("nitro:fork-appearance"));
 
 const themeFontAtom = Atom.make((get): ThemeFont | null => {
-  const preferences = get(preferencesAtom);
-  if (preferences.customThemes.every((theme) => !isPublishedTheme(theme))) return null;
-  const themeId =
-    get(appearanceAtom) === "dark" ? preferences.darkThemeId : preferences.lightThemeId;
-  const theme = findCustomMobileTheme(themeId, preferences.customThemes);
-  const families = theme === undefined ? undefined : preferences.publishedThemeFonts[theme.id];
-  if (families === undefined) return null;
-  const fonts = themeFonts();
-  for (const family of families.split(",")) {
-    const font = fonts[family.replaceAll(/["']/g, "").trim().toLowerCase()];
-    if (font !== undefined) return font;
-  }
-  return null;
+  const { lightThemeId, darkThemeId, publishedThemes, customThemes } = get(preferencesAtom);
+  if (publishedThemes.length === 0) return null;
+  const themeId = get(appearanceAtom) === "dark" ? darkThemeId : lightThemeId;
+  const theme = findCustomMobileTheme(themeId, customThemes);
+  return fontOfFamilies(theme?.style?.fonts?.sans, bundledFonts()) ?? null;
 }).pipe(Atom.withLabel("nitro:fork-theme-font"));
 
 /** Only `fonts.ts` may import this file: the two import each other, and `fonts.ts` must run last. */

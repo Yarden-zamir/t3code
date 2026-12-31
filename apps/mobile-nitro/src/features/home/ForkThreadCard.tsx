@@ -2,7 +2,7 @@
  * Fork: a thread card in the layout of `threadCardLayouts.mobile`. It draws what `threadCardLines`
  * already worked out for the row, so a status, a badge or a title looks and acts the same in it.
  */
-import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
+import { minuteTick } from "@t3tools/client-runtime/clock";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { threadHasUnseenCompletion } from "@t3tools/client-runtime/state/thread-list";
 import { snoozeWakeLabel } from "@t3tools/client-runtime/state/thread-settled";
@@ -21,12 +21,13 @@ import type {
 } from "@t3tools/contracts/slotLayout";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { msg, type Msg } from "gt-i18n";
-import { type ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useSyncExternalStore } from "react";
 import { Text, View } from "nitro-ui-renderer";
 
 import type { MessageResolver } from "../../i18n/messages.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { AccessibilityTitle } from "../../ui/Pressable.tsx";
+import { RelativeTimeText } from "../../ui/RelativeTimeText.tsx";
 import type { Theme } from "../../ui/theme.ts";
 import {
   ThreadHostPressureIcon,
@@ -41,6 +42,8 @@ export interface ThreadCardSource {
   readonly pinned: boolean;
   readonly hasQueuedMessages: boolean;
   readonly context: { readonly yourTurn?: boolean };
+  /** Set in a thread group, whose rows show only what differs, as on web. */
+  readonly outline?: unknown;
   readonly live?: { readonly hostPressure: ThreadHostPressureNote | null };
 }
 
@@ -90,6 +93,18 @@ const ACCESS: Record<RuntimeMode, { readonly icon: string; readonly label: strin
   "full-access": { icon: "lock.open", label: msg("Full access") },
 };
 
+/** The time to a limit reset. It ticks itself, because the row of a limited thread has no clock. */
+function TimeUntil({
+  timestamp,
+  m,
+  ...text
+}: ComponentProps<typeof Text> & { readonly timestamp: string; readonly m: MessageResolver }) {
+  const label = useSyncExternalStore(minuteTick.subscribe, () =>
+    snoozeWakeLabel(timestamp, { now: new Date().toISOString() }, m),
+  );
+  return <Text {...text}>{label}</Text>;
+}
+
 export function ForkThreadCard(props: {
   readonly layout: MobileThreadCardLayout;
   readonly source: ThreadCardSource;
@@ -110,24 +125,24 @@ export function ForkThreadCard(props: {
   const token = (id: SidebarRowItemId, form: SidebarRowItemForm | null) =>
     renderThreadRowToken({ id, form, key: id }, content, theme, m);
 
+  const lineStyle = {
+    fontSize: 13,
+    lineHeight: METADATA_LINE_HEIGHT,
+    numberOfLines: 1,
+    iosRenderer: "core-text",
+    ellipsizeMode: "tail",
+    layout: TEXT_ITEM_LAYOUT,
+    style: fade ? FADE_STYLE : undefined,
+  } as const;
   const line = (text: string, textColor: string) => (
-    <Text
-      fontSize={13}
-      lineHeight={METADATA_LINE_HEIGHT}
-      color={textColor}
-      numberOfLines={1}
-      iosRenderer="core-text"
-      ellipsizeMode="tail"
-      layout={TEXT_ITEM_LAYOUT}
-      style={fade ? FADE_STYLE : undefined}
-    >
+    <Text {...lineStyle} color={textColor}>
       {text}
     </Text>
   );
-  const meta = (icon: string, label: string, text?: string, textColor = color) => (
+  const meta = (icon: string, label: string, text?: ReactNode, textColor = color) => (
     <View layout={META_LAYOUT}>
       <Icon name={icon} size={12} color={textColor} opacity={fade ? FADE_OPACITY : 1} />
-      {text === undefined ? null : line(text, textColor)}
+      {typeof text === "string" ? line(text, textColor) : text}
       <AccessibilityTitle title={label} />
     </View>
   );
@@ -150,8 +165,7 @@ export function ForkThreadCard(props: {
           </>
         );
       case "branch":
-        // A failed or limited thread shows its error here, as the built-in card does.
-        return error === null ? token("branch", "wide") : line(error.text, error.color);
+        return token("branch", "wide");
       case "status":
         return (
           <View layout={STATUS_LAYOUT}>
@@ -214,7 +228,12 @@ export function ForkThreadCard(props: {
           : meta(
               "clock",
               m(msg("Usage limit resets")),
-              snoozeWakeLabel(card.limitResetAt, { now: new Date().toISOString() }, m),
+              <TimeUntil
+                {...lineStyle}
+                timestamp={card.limitResetAt}
+                m={m}
+                color={theme.warningForeground}
+              />,
               theme.warningForeground,
             );
       case "error":
@@ -232,7 +251,7 @@ export function ForkThreadCard(props: {
         return meta(
           "calendar",
           m(msg({ context: "label before how long ago a thread was started" })`Started`),
-          formatCompactRelativeTime(card.createdAt, m),
+          <RelativeTimeText {...lineStyle} timestamp={card.createdAt} color={color} />,
         );
       case "messageCount":
         return card.messageCount === null

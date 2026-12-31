@@ -477,7 +477,7 @@ export function ThreadRowLines(props: {
   readonly status?: ReactNode;
   readonly topTrailing?: ReactNode;
   readonly belowTitle?: ReactNode;
-  /** Fork: draws the card in the layout of the thread's machine, when it has one. */
+  /** Fork: draws the card in the layout of the thread's machine, except in a thread group. */
   readonly source?: ThreadCardSource;
 }) {
   const theme = useTheme();
@@ -485,7 +485,7 @@ export function ThreadRowLines(props: {
   const { content, layout } = props;
   const status = props.status ?? null;
   const cardLayout = useThreadCardLayout(content.environmentId);
-  if (cardLayout !== null && props.source !== undefined) {
+  if (cardLayout !== null && props.source !== undefined && props.source.outline === undefined) {
     return (
       <ForkThreadCard {...props} {...{ source: props.source, layout: cardLayout, theme, m }} />
     );

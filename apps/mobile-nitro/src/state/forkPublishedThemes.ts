@@ -1,6 +1,6 @@
-/** Fork: keeps the themes that the servers publish among the added themes (`mobilePublishedThemes`). */
+/** Fork: keeps the themes and the default theme that the servers publish (`mobilePublishedThemes`). */
 import {
-  publishedThemesPatch,
+  publishedThemeChanges,
   type PublishedThemeServer,
 } from "@t3tools/client-runtime/fork/publishedThemes";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
@@ -8,38 +8,30 @@ import * as Atom from "effect/reactivity/Atom";
 
 import { whenLaunchSettled } from "../platform/startupTrace.ts";
 import { environmentCatalog } from "./environmentCatalog.ts";
-import { readPreferences, savePreferences } from "./preferences.ts";
+import { ownPreferencesAtom, savePreferences } from "./preferences.ts";
 import { appAtomRegistry } from "./registry.ts";
 import { serverEnvironment } from "./server.ts";
 
-type Servers = ReadonlyArray<PublishedThemeServer | null>;
-
-const serversAtom = Atom.make((get): Servers =>
-  [...enabledEnvironmentIds(get(environmentCatalog.catalogValueAtom))].map((environmentId) => {
-    const config = get(serverEnvironment.configValueAtom(environmentId));
-    return config === null
-      ? null
-      : {
-          enabled: config.settings.mobilePublishedThemes,
-          themes: config.environmentThemes,
-          defaultTheme: config.settings.defaultTheme,
-        };
+const serversAtom = Atom.make((get): ReadonlyArray<PublishedThemeServer> =>
+  [...enabledEnvironmentIds(get(environmentCatalog.catalogValueAtom))].map((id) => {
+    const config = get(serverEnvironment.configValueAtom(id));
+    return {
+      id,
+      enabled: config?.settings.mobilePublishedThemes,
+      defaultTheme: config?.settings.defaultTheme ?? "",
+      defaultThemeSetAt: config?.settings.defaultThemeSetAt ?? "",
+      themes: config?.environmentThemes,
+    };
   }),
 ).pipe(
-  Atom.withEquality<Servers>(
+  Atom.withEquality<ReadonlyArray<PublishedThemeServer>>(
     (left, right) =>
       left.length === right.length &&
-      left.every((server, index) => {
-        const other = right[index] ?? null;
-        return (
-          server === other ||
-          (server !== null &&
-            other !== null &&
-            server.enabled === other.enabled &&
-            server.themes === other.themes &&
-            server.defaultTheme === other.defaultTheme)
-        );
-      }),
+      left.every((server, index) =>
+        (Object.keys(server) as Array<keyof PublishedThemeServer>).every(
+          (key) => server[key] === right[index]?.[key],
+        ),
+      ),
   ),
   Atom.withLabel("nitro:fork-published-theme-servers"),
 );
@@ -56,7 +48,7 @@ export function installPublishedThemes(): () => void {
     stop = appAtomRegistry.subscribe(
       serversAtom,
       (servers) => {
-        const patch = publishedThemesPatch(readPreferences(), servers);
+        const patch = publishedThemeChanges(appAtomRegistry.get(ownPreferencesAtom), servers);
         if (patch !== null) void savePreferences(patch).catch(() => undefined);
       },
       { immediate: true },
