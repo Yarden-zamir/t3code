@@ -1,6 +1,7 @@
 import { type LegendListRef } from "@legendapp/list/react";
-import { EnvironmentId, MessageId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { createRef, type ComponentProps } from "react";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -12,6 +13,9 @@ import { __setClientSettingsForTests } from "../../hooks/useSettings";
 import { MessagesTimeline } from "../chat/MessagesTimeline";
 import { setFocusLevelsEnabled } from "./focusLevels";
 import { CLOSED_THREAD_FIND, useThreadFindStore } from "../chat/threadFindStore";
+import { type ThreadPopout, useThreadPopoutStore } from "../../threadPopoutStore";
+import { forgetPage, leavePage } from "./reading/enteredPage";
+import { useSidebarKeyboard } from "./useSidebarKeyboard";
 import { pieceAt } from "./reading/readingCursor";
 import { readMessage } from "./reading/readMessage";
 import { attachFocusLevelKeys, useFocusLevelShortcuts } from "./useFocusLevelShortcuts";
@@ -155,7 +159,7 @@ it("reads blocks and things out of every kind of markup", () => {
       <button type="button" aria-expanded="false"><span class="select-none">Details</span></button>
       <div hidden>Closed text</div>
       <p><img role="button" tabindex="0" alt="Plan"></p>
-      <iframe title="Page"></iframe>
+      <iframe title="Page" src="about:blank?t3-fullscreen"></iframe>
     </div>
     <div data-object-menu-actions><button type="button" aria-label="Copy message"></button><p>5:29 PM</p></div>`;
   document.body.append(row);
@@ -355,10 +359,14 @@ function recordClicks() {
   return clicked;
 }
 
-const numbers = () =>
-  [...document.querySelectorAll("[data-timeline-scroller]")]
-    .flatMap(() => [...document.querySelectorAll("[aria-hidden] > .bg-primary")])
-    .map((badge) => badge.textContent);
+const badges = () =>
+  [...document.querySelectorAll("[aria-hidden] > .bg-primary")].map((badge) => badge.textContent);
+/** Whether the ring is around this element. */
+const isRinged = (element: Element) => {
+  const ring = document.querySelector("[aria-hidden] > .ring-2")?.getBoundingClientRect();
+  const { left, top } = element.getBoundingClientRect();
+  return ring !== undefined && Math.hypot(left - ring.left, top - ring.top) < 10;
+};
 
 /** From here on, frames run only when the test says so. */
 function holdFrames() {
@@ -400,16 +408,19 @@ it("keeps a number on its element when others come and go", async () => {
   one!.before(late);
   await chat.enter();
   await chat.press("{ArrowUp}{Tab}");
-  await vi.waitFor(() => expect(numbers()).toEqual(["1", "2"]));
+  await vi.waitFor(() => expect(badges()).toEqual(["1", "2"]));
   // It comes first in the text, and gets the next number.
   late.disabled = false;
-  await vi.waitFor(() => expect(numbers()).toEqual(["1", "2", "3"]));
+  await vi.waitFor(() => expect(badges()).toEqual(["1", "2", "3"]));
   await chat.press("1");
   expect(clicked).toEqual(["one"]);
+  expect(isRinged(one!)).toBe(true);
   await chat.press("3");
+  expect(isRinged(late)).toBe(true);
   expect(clicked).toEqual(["one", "late"]);
-  // Hidden by a style, which nobody reports.
+  // Hidden by a style, which no change of the text tells. The others keep their numbers.
   two!.style.display = "none";
+  await vi.waitFor(() => expect(badges()).toEqual(["1", "3"]));
   await chat.press("2");
   late.disabled = true;
   await chat.press("3");
@@ -579,14 +590,151 @@ it("lets an open find bar have Escape first", async () => {
   expect(selected()).toBe("First. Last.");
 });
 
-it("tells a screen reader what the cursor is on", async () => {
+it("tells a screen reader where the user went, and of a held key only the end", async () => {
+  const entries = (text: string) => [message("a", "assistant", text, true)];
+  await using chat = await openChat({ entries: entries("One.\n\nTwo.\n\nThree.\n\nFour.\n\nFi") });
+  const said: Array<string | null> = [];
+  const region = document.querySelector("[aria-live].select-none")!;
+  const observer = new MutationObserver(() => said.push(region.textContent));
+  observer.observe(region, { childList: true, characterData: true, subtree: true });
+  onTestFinished(() => observer.disconnect());
+  await chat.enter();
+  await vi.waitFor(() => expect(said).toEqual(["Fi"]));
+  // The selected block grows, and the user did nothing.
+  await chat.screen.rerender(
+    <Chat entries={entries("One.\n\nTwo.\n\nThree.\n\nFour.\n\nFive.")} />,
+  );
+  await vi.waitFor(() => expect(selected()).toBe("Five."));
+  for (let count = 0; count < 4; count += 1) repeatKey("ArrowUp");
+  expect(selected()).toBe("One.");
+  await vi.waitFor(() => expect(said.at(-1)).toBe("One."));
+  expect(said).toEqual(["Fi", "One."]);
+});
+
+/** Puts markup into the text of the first reply, before its second paragraph. */
+function insert(html: string) {
+  const box = document.createElement("div");
+  box.innerHTML = html;
+  const element = box.firstElementChild as HTMLElement;
+  document.querySelectorAll("[data-assistant-citation-source] p")[1]!.before(element);
+  return element;
+}
+
+it("opens a section and enters a page only on a new press", async () => {
+  await using chat = await openChat({
+    entries: [message("a", "assistant", "First.\n\nMiddle.\n\nLast.")],
+  });
+  const clicked = recordClicks();
+  insert('<button type="button" aria-expanded="false">Details</button>');
+  const frame = insert('<iframe title="Page" src="about:blank?t3-fullscreen"></iframe>');
+  onTestFinished(() => forgetPage());
+  await chat.enter();
+  // First, Details, the page, Middle, Last.
+  await chat.press("{ArrowUp}{ArrowUp}{ArrowUp}");
+  expect(selected()).toBe("Details");
+  repeatKey("ArrowRight");
+  expect(isRinged(frame)).toBe(true);
+  repeatKey("Tab");
+  repeatKey("ArrowRight");
+  expect(selected()).toBe("Middle.");
+  expect(frame).not.toHaveFocus();
+  expect(clicked).toEqual([]);
+  await chat.press("{ArrowUp}{ArrowUp}{ArrowRight}");
+  expect(clicked).toEqual(["Details"]);
+  const scroller = document.querySelector("[data-timeline-scroller]");
+  await vi.waitFor(() => expect(scroller).toHaveFocus());
+  await chat.press("{ArrowDown}{ArrowRight}");
+  expect(frame).toHaveFocus();
+  expect(leavePage(frame as HTMLIFrameElement)).toBe(true);
+  expect(scroller).toHaveFocus();
+});
+
+it("does not enter a page that could not give the focus back, and says why", async () => {
   await using chat = await openChat({
     entries: [message("a", "assistant", "First.\n\nLast.")],
   });
+  const frame = insert('<iframe title="Page" src="about:blank"></iframe>');
   await chat.enter();
-  await expect.element(chat.screen.getByText("Last.").last()).toBeInTheDocument();
-  const spoken = () => document.querySelector("[aria-live].select-none")!.textContent;
-  expect(spoken()).toBe("Last.");
   await chat.press("{ArrowUp}");
-  expect(spoken()).toBe("First.");
+  expect(isRinged(frame)).toBe(true);
+  expect(badges()).toEqual([
+    "Use the mouse here: this page opened before keyboard focus levels were on.",
+  ]);
+  const scroller = document.querySelector("[data-timeline-scroller]");
+  await chat.press("{Enter}");
+  expect(scroller).toHaveFocus();
+  await chat.press("{ArrowRight}");
+  expect(scroller).toHaveFocus();
+  expect(selected()).toBe("Last.");
+});
+
+it("runs a thread key of a pop-out on the thread of that pop-out, or not at all", async () => {
+  const environmentId = EnvironmentId.make("environment-local");
+  const mainRef = { environmentId, threadId: ThreadId.make("main") };
+  const threadRef = { environmentId, threadId: ThreadId.make("popped-out") };
+  const runThreadAction = vi.fn();
+  const openFilterMenu = vi.fn();
+  function Sidebar() {
+    useSidebarKeyboard({
+      routeThreadRef: mainRef,
+      searchInputRef: createRef(),
+      openFilterMenu,
+      runThreadAction,
+    });
+    return null;
+  }
+  await using chat = await openChat({ entries: [message("a", "assistant", "Text")] });
+  await using _sidebar = await render(<Sidebar />);
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  onTestFinished(() => frame.remove());
+  const popout = { key: "popout", threadRef, window: frame.contentWindow! } as ThreadPopout;
+  useThreadPopoutStore.setState({ popouts: [popout] });
+  onTestFinished(() => useThreadPopoutStore.setState({ popouts: [] }));
+  onTestFinished(attachFocusLevelKeys(frame.contentWindow!));
+  const timeline = frame.contentDocument!.createElement("div");
+  timeline.dataset.assistantCitationViewport = "true";
+  frame.contentDocument!.body.append(timeline);
+  const mod = isMacPlatform(navigator.platform) ? { metaKey: true } : { ctrlKey: true };
+  const press = (target: Element, key: string, modifiers: KeyboardEventInit = {}) => {
+    const init = { key, ...mod, ...modifiers, bubbles: true, cancelable: true };
+    const event = new KeyboardEvent("keydown", init);
+    target.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const threads = () => runThreadAction.mock.calls.map(([ref, , , preset]) => [ref, preset[0]]);
+
+  expect(press(timeline, "Backspace")).toBe(true);
+  expect(press(timeline, "u", { shiftKey: true })).toBe(true);
+  expect(threads()).toEqual([
+    [threadRef, "archive"],
+    [threadRef, "mark-unread"],
+  ]);
+  // Their menu and field, the sidebar and the settings are in the main window.
+  runThreadAction.mockClear();
+  const elsewhere = [
+    press(timeline, "s", { altKey: true }),
+    press(timeline, "r", { altKey: true }),
+    press(timeline, "[", { altKey: true }),
+    press(timeline, "/"),
+  ];
+  expect(elsewhere).toEqual([false, false, false, false]);
+  expect(threads()).toEqual([]);
+
+  await chat.enter();
+  const scroller = document.querySelector("[data-timeline-scroller]")!;
+  for (const [key, modifiers] of [
+    ["Backspace", {}],
+    ["s", { altKey: true }],
+    ["r", { altKey: true }],
+    ["u", { shiftKey: true }],
+  ] as const) {
+    expect([key, press(scroller, key, modifiers)]).toEqual([key, true]);
+  }
+  expect(threads()).toEqual([
+    [mainRef, "archive"],
+    [mainRef, "snooze"],
+    [mainRef, "rename"],
+    [mainRef, "mark-unread"],
+  ]);
 });

@@ -4,7 +4,11 @@
  * app listen for the keys that always leave it. Upstream chat code imports this module, so it stays
  * small.
  */
-import { htmlRenderLeaveKeysMessage, readHtmlRenderKeyDown } from "@t3tools/shared/htmlRender";
+import {
+  HTML_RENDER_FULLSCREEN_PARAM,
+  htmlRenderLeaveKeysMessage,
+  readHtmlRenderKeyDown,
+} from "@t3tools/shared/htmlRender";
 
 import { registerMenuAction } from "../../../shortcuts/dispatcher";
 
@@ -13,6 +17,11 @@ let page: {
   readonly leave: () => void;
   readonly stop: () => void;
 } | null = null;
+
+/** False for a page that opened while the setting was off. It has no script that gives the focus back. */
+export const canEnterPage = (frame: Element) =>
+  URL.parse((frame as HTMLIFrameElement).src)?.searchParams.has(HTML_RENDER_FULLSCREEN_PARAM) ===
+  true;
 
 export const isEnteredPage = (frame: Element) => page?.frame === frame;
 

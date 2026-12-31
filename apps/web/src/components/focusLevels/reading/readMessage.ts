@@ -1,6 +1,7 @@
 import { MARKDOWN_CHROME_SELECTOR } from "@t3tools/shared/markdownClipboard";
 
 import { isElementOfAnyWindow } from "../../../lib/ownerWindow";
+import { canEnterPage } from "./enteredPage";
 import {
   OBJECT,
   type ReadingBlock,
@@ -153,7 +154,10 @@ export function readMessage(rows: ReadonlyArray<HTMLElement>): DomMessage {
     if (quiet && element.matches(WRITTEN_SELECTOR)) quiet = false;
     const { localName } = element;
     if (localName === "iframe") {
-      wholeBlock("whole", element, () => addThing("page", element, () => append(element, OBJECT)));
+      const read = () => append(element, OBJECT);
+      wholeBlock("whole", element, () =>
+        canEnterPage(element) ? addThing("page", element, read) : read(),
+      );
       return;
     }
     if (localName === "img") {

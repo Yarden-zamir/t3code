@@ -27,6 +27,9 @@ import {
 } from "./useFocusLevelShortcuts";
 
 const PAGE_HINT = msg("Esc: back to the chat. Shift+Esc: always.");
+const CLOSED_PAGE_HINT = msg(
+  "Use the mouse here: this page opened before keyboard focus levels were on.",
+);
 const NOT_CITABLE = msg("Only assistant text can be cited");
 const TOO_LONG = msg("Selection is too long to cite");
 
@@ -84,7 +87,7 @@ export function TimelineCursor(props: {
       mountRow: (index) =>
         void listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: false }),
       stopFollowing: () => latest.current.onNavigate?.(),
-      pageHint: () => latest.current.m(PAGE_HINT),
+      pageHint: (entered) => latest.current.m(entered ? PAGE_HINT : CLOSED_PAGE_HINT),
       announce: (text) => {
         if (announcerRef.current) announcerRef.current.textContent = text;
       },
@@ -121,10 +124,10 @@ export function TimelineCursor(props: {
       "timeline.extendRight": own(() => cursor.extend(1, "word")),
       "timeline.previousMessage": own(() => cursor.message(-1)),
       "timeline.nextMessage": own(() => cursor.message(1)),
-      "timeline.deeper": own(cursor.narrower),
-      "timeline.shallower": own(cursor.wider),
-      "timeline.nextThing": own(() => cursor.thing(1)),
-      "timeline.previousThing": own(() => cursor.thing(-1)),
+      "timeline.deeper": own((event) => cursor.narrower(event.repeat)),
+      "timeline.shallower": own((event) => cursor.wider(event.repeat)),
+      "timeline.nextThing": own((event) => cursor.thing(1, event.repeat)),
+      "timeline.previousThing": own((event) => cursor.thing(-1, event.repeat)),
       "timeline.cite": own(citeWith(cursor, viewport, latest, false)),
       "timeline.citeWithNote": own(citeWith(cursor, viewport, latest, true)),
       "focus.up": (event) => {
@@ -206,7 +209,7 @@ function citeWith(
   };
   function cite(): boolean {
     // Enter on a piece that is one thing uses it, and there is no text to cite.
-    if (withNote && cursor.openSelected()) return true;
+    if (withNote && (cursor.openSelected() || cursor.onClosedPage())) return true;
     const range = cursor.range();
     if (!range) return false;
     const { threadRef, onCite, m } = latest.current;

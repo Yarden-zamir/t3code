@@ -4,7 +4,7 @@ import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "../../chat/composerFocusR
 import { postMessageFrom } from "../../files/BrowserDocumentFrame";
 import { focusLevelOf, isTimelineOfComposer } from "../focusLevels";
 import { setCursorSelection } from "./cursorSelection";
-import { enterPage, forgetPage, isEnteredPage } from "./enteredPage";
+import { canEnterPage, enterPage, forgetPage, isEnteredPage } from "./enteredPage";
 import {
   extendSelection,
   findMark,
@@ -64,8 +64,8 @@ export interface ReadingHost {
   readonly mountRow: (index: number) => void;
   /** Stops the automatic scroll to the newest text. */
   readonly stopFollowing: () => void;
-  /** How to get out of an inline page, while the focus is in it. */
-  readonly pageHint: () => string;
+  /** How to get out of an inline page while the focus is in it, or why no key goes in. */
+  readonly pageHint: (entered: boolean) => string;
   /** Tells a screen reader what the cursor is on. */
   readonly announce: (text: string) => void;
 }
@@ -92,6 +92,8 @@ const PROMPT_SELECTOR = "[data-assistant-selection-menu]";
 const MOUNT_FRAMES = 90;
 const QUEUED_KEYS = 8;
 const ANNOUNCED_LENGTH = 400;
+/** Longer than the pause between two repeats of a held key. */
+const ANNOUNCE_AFTER_MS = 150;
 /** What makes a link or button appear, or stop working, without a new element. */
 const USABLE_ATTRIBUTES = ["disabled", "aria-disabled", "hidden", "inert"];
 
@@ -138,6 +140,7 @@ export function makeReadingController(host: ReadingHost) {
   let usedFromText: HTMLElement | null = null;
   /** The focus moves by this module, which draws afterwards itself. */
   let focusing = false;
+  let announcing: number | undefined;
   let disposed = false;
   /** The key that waits for a message to mount. The keys after it wait too. */
   let running: { frames: number } | null = null;
@@ -254,9 +257,15 @@ export function makeReadingController(host: ReadingHost) {
     document.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) === null;
 
   const observer = new MutationObserver(() => repaint());
+  /** Also tells of a style that hides a numbered thing, and does nothing while all of them show. */
+  const hiding = new view.IntersectionObserver(() => {
+    if (numbered?.some((element) => element && !isUsable(element))) repaint();
+  });
   /** Only the messages at both ends, or all of them with numbers, and only while the cursor shows. */
   const observe = (chat: Chat, selection: ReadingSelection) => {
     observer.disconnect();
+    hiding.disconnect();
+    for (const element of numbered ?? []) if (element) hiding.observe(element);
     const [first, last] = selectionEnds(chat, selection);
     const ids = numbered
       ? chat.ids.slice(chat.ids.indexOf(first.id), chat.ids.indexOf(last.id) + 1)
@@ -362,7 +371,9 @@ export function makeReadingController(host: ReadingHost) {
     }
     ring ??= solidOf(chat, selection)?.element ?? null;
     renumber(chat, selection);
-    const hint = control && isEnteredPage(control) ? host.pageHint() : null;
+    const entered = control !== null && isEnteredPage(control);
+    const closed = !control && ring?.localName === "iframe" && !canEnterPage(ring);
+    const hint = entered || closed ? host.pageHint(entered) : null;
     marks.show({ ring, numbered: numbered ?? [], hint });
     showButtonsOf(numbered ?? []);
   };
@@ -397,19 +408,25 @@ export function makeReadingController(host: ReadingHost) {
     });
   };
 
+  /** Of a held key, only the last stop is said. */
+  const say = (text: string) => {
+    view.clearTimeout(announcing);
+    announcing = view.setTimeout(() => host.announce(text), ANNOUNCE_AFTER_MS);
+  };
   /** The piece at the end that moved. A focused control announces itself. */
   const announce = (chat: Chat, selection: ReadingSelection) => {
     const span = focusedControl() ? null : headSpan(chat, selection);
     const message = span && chat.read(span.id);
-    if (!message) return;
+    if (!message) return say("");
     const { start, end } = span.piece;
     const solid = solidOf(chat, selection)?.element;
     const label = solid?.getAttribute("aria-label") ?? solid?.getAttribute("title") ?? "";
     const text = message.text.slice(start, Math.min(end, start + ANNOUNCED_LENGTH));
-    host.announce(text.replaceAll(OBJECT, label).trim());
+    say(text.replaceAll(OBJECT, label).trim());
   };
 
-  const show = (chat: Chat, selection: ReadingSelection, how: Reveal) => {
+  /** `moved`: by the user. Otherwise the chat changed around the same selection. */
+  const show = (chat: Chat, selection: ReadingSelection, how: Reveal, moved = true) => {
     const [anchorMessage, headMessage] = [
       chat.read(selection.anchor.id),
       chat.read(selection.head.id),
@@ -426,7 +443,7 @@ export function makeReadingController(host: ReadingHost) {
     selectInBrowser(chat, selection);
     drawMarks(chat, selection);
     observe(chat, selection);
-    announce(chat, selection);
+    if (moved) announce(chat, selection);
     if (how !== "none") host.stopFollowing();
     reveal(chat, selection, how);
   };
@@ -436,11 +453,12 @@ export function makeReadingController(host: ReadingHost) {
     if (!place || wholeChat || disposed) return;
     const chat = readChat();
     const found = resolve(chat, place);
-    if (found && "at" in found) show(chat, found.at, "none");
+    if (found && "at" in found) show(chat, found.at, "none", false);
   }
 
   const hide = () => {
     observer.disconnect();
+    hiding.disconnect();
     marks.show(null);
     showButtonsOf([]);
     applied = null;
@@ -455,7 +473,7 @@ export function makeReadingController(host: ReadingHost) {
 
   const showWholeChat = () => {
     cancel();
-    host.announce("");
+    say("");
     wholeChat = true;
     numbered = null;
     hide();
@@ -842,7 +860,11 @@ export function makeReadingController(host: ReadingHost) {
     const chat = readChat();
     const selection = running ? null : selected(chat);
     if (!element || !selection || !isUsable(element)) return true;
-    if (elementsIn(chat, selection).includes(element)) use(focusThing(element));
+    if (!elementsIn(chat, selection).includes(element)) return true;
+    const thing = focusThing(element);
+    // The ring goes along with the focus.
+    repaint();
+    use(thing);
     return true;
   };
 
@@ -881,11 +903,14 @@ export function makeReadingController(host: ReadingHost) {
         );
         return true;
       }, true),
-    narrower: () =>
+    /** A held key reads on: it opens nothing. */
+    narrower: (repeat: boolean) =>
       command(() => {
-        const opened = openSelected((kind, element) =>
-          kind === "section" ? !isOpen(element) : kind === "page",
-        );
+        const opened =
+          !repeat &&
+          openSelected((kind, element) =>
+            kind === "section" ? !isOpen(element) : kind === "page",
+          );
         if (opened) return true;
         withMessage(() =>
           change((now, from) => {
@@ -896,9 +921,10 @@ export function makeReadingController(host: ReadingHost) {
         );
         return true;
       }, true),
-    wider: () =>
+    wider: (repeat: boolean) =>
       command(() => {
-        if (openSelected((kind, element) => kind === "section" && isOpen(element))) return true;
+        if (!repeat && openSelected((kind, element) => kind === "section" && isOpen(element)))
+          return true;
         if (selected(readChat())?.size !== "word") return widen();
         change((now, from) => moveSelection(now, from, -1), "piece-start");
         return true;
@@ -928,7 +954,8 @@ export function makeReadingController(host: ReadingHost) {
       });
       return true;
     },
-    thing: (direction: ReadingDirection) =>
+    /** A held key stops before a page, which would get the next repeats. */
+    thing: (direction: ReadingDirection, repeat: boolean) =>
       command(() => {
         const chat = readChat();
         const control = focusedControl();
@@ -948,6 +975,7 @@ export function makeReadingController(host: ReadingHost) {
           const inside = element && elementsIn(now, selection).includes(element);
           const around = inside ? selection : selectAround(now, selection.size, step.at);
           if (!around || !element) return null;
+          if (repeat && element.localName === "iframe") return null;
           numbered = [];
           const thing = focusThing(element);
           show(now, around, inside ? "none" : "head");
@@ -958,6 +986,12 @@ export function makeReadingController(host: ReadingHost) {
       }),
     openSelected,
     onControl: () => focusedControl() !== null,
+    onClosedPage: () => {
+      const chat = readChat();
+      const selection = selected(chat);
+      const page = selection && isPage(chat, selection) && solidOf(chat, selection)?.element;
+      return page ? !canEnterPage(page) : false;
+    },
     /** The selected text, for a cite. */
     range: (): Range | null => {
       const chat = readChat();
@@ -968,7 +1002,7 @@ export function makeReadingController(host: ReadingHost) {
       const start = from && pointAt(from, first.offset, "start");
       const end = to && pointAt(to, last.offset, "end");
       if (!start || !end) return null;
-      show(chat, selection, "none");
+      show(chat, selection, "none", false);
       const range = document.createRange();
       range.setStart(start.node, start.offset);
       range.setEnd(end.node, end.offset);
@@ -1005,6 +1039,7 @@ export function makeReadingController(host: ReadingHost) {
     },
     dispose: () => {
       disposed = true;
+      view.clearTimeout(announcing);
       cancel();
       forgetPage(viewport);
       // The next thread in this list would take what is left for a selection of the user.

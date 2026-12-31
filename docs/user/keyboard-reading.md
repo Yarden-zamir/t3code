@@ -33,10 +33,17 @@ a space follows; in code it is a line, in a table a cell.
 Tab shows small numbers on the links and buttons of the selection. Press a number to use one at once,
 or Enter for the one with the ring. A number stays with its link or button. If that is gone, the
 number does nothing. Escape goes back to the text. A piece that is only one link,
-image, section or page needs no Tab: Enter uses it. Right opens a closed section, and Left closes it.
+image, section or page needs no Tab: Enter uses it. Right opens a closed section, and Left closes it. A key that you hold down
+reads on and opens nothing.
 
 Enter or Tab goes into an HTML page in the chat. There, all keys belong to the page. Escape comes
 back out. A page that you clicked into keeps Escape too: click outside it. If the page uses Escape itself, press `shift+escape` or `f6`. In a browser on Windows or
 Linux, use `f6`, because the browser keeps `shift+escape`.
+
+A page that opened before you turned the setting on needs the mouse. Open the chat again to enter it
+with the keyboard.
+
+In a thread pop-out, the keys for archive and mark unread act on the thread of that window. Snooze and
+rename work in the main window only, because their menu and field are there.
 
 Change the keys in **Settings → Keybindings**. The commands start with `timeline.`.

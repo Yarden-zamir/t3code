@@ -83,6 +83,19 @@ function isLevelCommand(command: ForkKeybindingCommand): boolean {
   );
 }
 
+/**
+ * What a thread pop-out does itself. The sidebar, the menus and the rename field are in the main
+ * window, so a key for one of those would act where the user does not look.
+ */
+function worksInPopout(command: ForkKeybindingCommand): boolean {
+  return (
+    command.startsWith("focus.") ||
+    command.startsWith("timeline.") ||
+    command === "thread.archive" ||
+    command === "thread.markUnread"
+  );
+}
+
 const DIRECT_FOCUS: Partial<Record<ForkKeybindingCommand, FocusLevel>> = {
   "focus.composer": "composer",
   "focus.timeline": "timeline",
@@ -161,6 +174,7 @@ function resolve(event: KeyboardEvent): ForkKeybindingCommand | null {
   });
   if (command === null || !isForkCommand(command)) return null;
   if (isLevelCommand(command) && !focusLevelsEnabled()) return null;
+  if (eventDocument(event) !== document && !worksInPopout(command)) return null;
   return command;
 }
 
