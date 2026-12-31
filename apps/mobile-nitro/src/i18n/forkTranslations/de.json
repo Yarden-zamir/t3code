@@ -158,7 +158,7 @@
   "446f0b7103a6939d": "Das ist der letzte Thread",
   "c2f5a1ceedd7afea": ["Alles erledigt · ", ["workingCount"], " arbeiten"],
   "1f90c1f2a2c1f766": "Alles erledigt",
-  "0f87f90c16f1cdde": ["Nochmals tippen für den Tab ", ["name"]],
+  "6c70b77eca266481": [["name"], ": nochmals tippen"],
   "3c8a8a84a8f2bb80": ["Senden, dann weiter zu: ", ["title"]],
   "46ffeaaa9ab5eb68": ["Als Nächstes: ", ["title"]],
   "d71e7bb0b23668f4": "Dieser Tab zuerst",

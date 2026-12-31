@@ -228,7 +228,7 @@ function Line(props: { readonly snapshot: UpNextSnapshot; readonly threadRef: Sc
       ? endLabel
       : leavesTo === undefined
         ? next.thread.title
-        : m(msg`Tap again for the tab ${{ name: leavesTo }}`);
+        : m(msg`${{ name: leavesTo }}: tap again`);
   const statusIcon =
     next === null
       ? undefined

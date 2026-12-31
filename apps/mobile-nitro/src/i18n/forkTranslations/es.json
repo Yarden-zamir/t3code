@@ -166,7 +166,7 @@
   "446f0b7103a6939d": "Este es el último hilo",
   "c2f5a1ceedd7afea": ["Al día · ", ["workingCount"], " trabajando"],
   "1f90c1f2a2c1f766": "Al día",
-  "0f87f90c16f1cdde": ["Toca otra vez para ir a la pestaña ", ["name"]],
+  "6c70b77eca266481": [["name"], ": toca otra vez"],
   "3c8a8a84a8f2bb80": ["Enviar y luego ir a: ", ["title"]],
   "46ffeaaa9ab5eb68": ["Siguiente: ", ["title"]],
   "d71e7bb0b23668f4": "Primero esta pestaña",

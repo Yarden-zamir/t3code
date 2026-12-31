@@ -168,7 +168,7 @@
   "446f0b7103a6939d": "This is the last thread",
   "c2f5a1ceedd7afea": ["Caught up · ", ["workingCount"], " working"],
   "1f90c1f2a2c1f766": "Caught up",
-  "0f87f90c16f1cdde": ["Tap again for the tab ", ["name"]],
+  "6c70b77eca266481": [["name"], ": tap again"],
   "3c8a8a84a8f2bb80": ["Send, then go to: ", ["title"]],
   "46ffeaaa9ab5eb68": ["Next: ", ["title"]],
   "d71e7bb0b23668f4": "This tab first",

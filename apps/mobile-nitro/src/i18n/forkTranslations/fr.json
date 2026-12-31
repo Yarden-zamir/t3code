@@ -166,7 +166,7 @@
   "446f0b7103a6939d": "C’est le dernier fil",
   "c2f5a1ceedd7afea": ["À jour · ", ["workingCount"], " en cours"],
   "1f90c1f2a2c1f766": "À jour",
-  "0f87f90c16f1cdde": ["Touchez encore pour l’onglet ", ["name"]],
+  "6c70b77eca266481": [["name"], " : touchez encore"],
   "3c8a8a84a8f2bb80": ["Envoyer, puis aller à : ", ["title"]],
   "46ffeaaa9ab5eb68": ["Suivant : ", ["title"]],
   "d71e7bb0b23668f4": "Cet onglet d’abord",
