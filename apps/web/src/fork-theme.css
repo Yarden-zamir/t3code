@@ -218,14 +218,25 @@
   background-image: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27160%27 height=%27160%27%3E%3Cfilter id=%27n%27%3E%3CfeTurbulence type=%27fractalNoise%27 baseFrequency=%270.8%27 numOctaves=%273%27 stitchTiles=%27stitch%27/%3E%3CfeColorMatrix values=%270 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.12 0%27/%3E%3C/filter%3E%3Crect width=%27100%25%27 height=%27100%25%27 filter=%27url%28%23n%29%27/%3E%3C/svg%3E");
 }
 
-/* Fork: the timeline keyboard cursor (components/focusLevels/TimelineCursor.tsx). A click into
-   the timeline shows no ring; keyboard focus does. */
+/* Fork: the keyboard cursor (components/focusLevels/TimelineCursor.tsx). The ring says that the
+   whole chat is the place, where the arrows scroll. A selection inside it shows itself. */
 [data-timeline-scroller]:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
-::highlight(timeline-cursor) {
-  background-color: color-mix(in srgb, var(--primary) 24%, transparent);
+[data-timeline-scroller][data-reading-cursor]:focus,
+[data-workspace-area="conversation"]:has(
+  .messages-timeline-scroll[data-timeline-scroller][data-reading-cursor]:focus
+) {
+  outline: none;
+}
+/* The cursor draws its own ring around the link that has the focus. */
+[data-reading-cursor] a:focus-visible {
+  outline: none;
+}
+/* The buttons of a message show only under the pointer, but a number needs its button. */
+[data-reading-numbers] :has(> [data-slot="button"], > span > [data-slot="button"]) {
+  opacity: 1;
 }
 
 /* Settings find (ForkSettingsFind.tsx): the rows and sections of the open page that do not

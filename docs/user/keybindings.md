@@ -34,7 +34,7 @@ Set **Settings → Chat → Send shortcut** for Enter. Shift+Enter inserts a new
 Turn on **Settings → Keybindings → Keyboard focus levels** to move focus between the composer,
 the timeline, the right panel and the sidebar with the keyboard. It is off by default.
 
-- Escape moves one level up: from the composer to the timeline, then to the sidebar.
+- Escape moves one level up: from the composer into the chat, then to the sidebar.
   An open menu, dialog, find bar or sidebar selection takes Escape first. On the Pull Requests
   page, Escape still goes back.
 - In the desktop app, `mod+alt+left` and `mod+alt+right` move between the sidebar, the chat and
@@ -48,21 +48,9 @@ In the sidebar, Up and Down move between threads, and Enter opens one and focuse
 Up from the first thread reaches the sidebar tabs. Left and Right, or `1` to `9`, switch tabs.
 `mod+f` focuses sidebar search, and `mod+alt+f` does so from anywhere. `mod+shift+f` opens the
 sidebar Filter menu. `mod+alt+1` to `mod+alt+4` focus the sidebar, the timeline, the composer and
-the right panel. In the timeline, `p` pins the focused message and `l` copies its link.
+the right panel. In the timeline, `p` pins the message at the cursor and `l` copies its link.
 
-In the timeline, Up and Down move a cursor between messages. Right goes one level deeper:
-blocks such as paragraphs and list items, then sentences or code lines. A sentence also
-splits after a colon that a space follows. Left goes back up.
-Up and Down stay at the depth that Right and Left chose. At the end of a list they continue
-with the next item one level up, then go back down: 1.1, 1.2, 1.3, 2, 2.1.
-After you select text or click in the timeline with the mouse, the next arrow key starts
-from there, and Enter cites exactly the selected text.
-Shift with Up or Down extends the selection within one list. Enter cites the selection with a note, and
-`alt+enter` cites it without one. Only assistant text can be cited. `mod+down` jumps to the
-latest message. PageUp and PageDown still scroll.
-Inside a message, Up and Down also stop on each link, section header and button, after the text
-that holds it. Enter clicks it. Right opens a closed section, and Left closes an open one. Escape
-goes back to the text, and Escape on a link that has focus returns to the cursor.
+In the timeline, the keyboard [reads, selects, cites and opens links](./keyboard-reading.md).
 
 These keys work with the setting off too:
 

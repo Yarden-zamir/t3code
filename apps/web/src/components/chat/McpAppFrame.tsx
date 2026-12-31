@@ -45,6 +45,9 @@ import { useTurnItemDetail } from "~/state/queries";
 import { mcpAppEnvironment } from "~/state/mcpApps";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { observeResize } from "~/lib/observeResize";
+import { HTML_RENDER_FULLSCREEN_PARAM } from "@t3tools/shared/htmlRender";
+import { focusLevelsEnabled } from "../focusLevels/focusLevels";
+import { leavesPage } from "../focusLevels/reading/enteredPage";
 import { attachMcpAppDocumentLink } from "./mcpAppDocumentLink";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
 import { buildThreadRouteParams } from "~/threadRoutes";
@@ -147,6 +150,7 @@ export function McpAppFrame(props: {
     // The app paints before `ui/initialize`, so it reads the initial scheme from its URL.
     const url = new URL(asset.url);
     url.searchParams.set(MCP_APP_COLOR_SCHEME_PARAM, theme.appearance);
+    if (focusLevelsEnabled()) url.searchParams.set(HTML_RENDER_FULLSCREEN_PARAM, "");
     setAppDocument({ src: url.toString(), proof: asset.mcpAppDocumentProof });
   }
 
@@ -286,7 +290,7 @@ export function McpAppFrame(props: {
     const documentLink = attachMcpAppDocumentLink(
       frame,
       appDocument.proof,
-      (data) => host.receive(data),
+      (data) => leavesPage(frame, data) || host.receive(data),
       (reason) => {
         hostRef.current = null;
         host.dispose();

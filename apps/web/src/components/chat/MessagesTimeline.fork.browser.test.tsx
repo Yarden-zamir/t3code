@@ -214,10 +214,9 @@ it("cites the mouse selection with Enter while the reply has focus", async () =>
     expect.objectContaining({ source }),
   );
   expect(getSelection()?.isCollapsed).toBe(true);
-  scroller.focus();
-  expect(Array.from(CSS.highlights.get("timeline-cursor") ?? [], String).join("")).toContain(
-    "selected",
-  );
+  // Back in the chat, the cursor is where the quote was.
+  await act(() => scroller.focus());
+  expect(getSelection()?.toString()).toBe("Before selected");
 });
 
 it("uses a rebound timeline cite shortcut and keeps the selection when the composer declines", async () => {

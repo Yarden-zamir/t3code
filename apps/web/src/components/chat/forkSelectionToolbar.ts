@@ -1,5 +1,6 @@
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import { resolveShortcutCommand, type ShortcutMatchContext } from "~/keybindings";
+import { allowCitePrompt } from "~/components/focusLevels/reading/cursorSelection";
 import { isEditableFocused } from "~/lib/editableFocus";
 import { isSelectionRectVisible } from "~/lib/selectionActions";
 
@@ -59,5 +60,8 @@ export function pressesCite(
 ): boolean {
   if (event.isComposing || event.defaultPrevented) return false;
   const context = getContext?.(event.target) ?? { editableFocus: isEditableFocused(event.target) };
-  return resolveShortcutCommand(event, keybindings, { context }) === "chat.citeSelection";
+  if (resolveShortcutCommand(event, keybindings, { context }) !== "chat.citeSelection")
+    return false;
+  allowCitePrompt();
+  return true;
 }

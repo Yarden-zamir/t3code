@@ -7,6 +7,8 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { THREAD_ACTION_KEYBINDINGS, type ThreadActionMenuId } from "../threadActionMenu.logic";
+import { eventDocument } from "../../lib/ownerWindow";
+import { useThreadPopoutStore } from "../../threadPopoutStore";
 import { showThreadMenu, type ThreadMenuTarget } from "../sidebar/threadSkillMenu";
 import {
   focusLevel,
@@ -128,8 +130,8 @@ function stepTab(direction: 1 | -1): boolean {
 
 /**
  * Fork: keyboard control of the sidebar. Up and Down move between thread rows, and Up from the
- * first row reaches the sidebar tabs. Thread action keys act on the focused row in the sidebar, and
- * on the open thread elsewhere.
+ * first row reaches the sidebar tabs. Thread action keys act on the focused row in the sidebar, on
+ * its own thread in a pop-out, and on the open thread elsewhere.
  */
 export function useSidebarKeyboard(input: {
   readonly routeThreadRef: ScopedThreadRef | null;
@@ -178,11 +180,16 @@ export function useSidebarKeyboard(input: {
         const threadKey = inSidebar
           ? focusedRow()?.closest<HTMLElement>("[data-thread-item]")?.dataset.threadItem
           : undefined;
+        const doc = eventDocument(event);
         const threadRef = inSidebar
           ? threadKey
             ? parseScopedThreadKey(threadKey)
             : null
-          : latest.current.routeThreadRef;
+          : doc === document
+            ? latest.current.routeThreadRef
+            : useThreadPopoutStore
+                .getState()
+                .popouts.find((popout) => popout.window.document === doc)?.threadRef;
         if (!threadRef) return false;
         latest.current.runThreadAction(
           threadRef,

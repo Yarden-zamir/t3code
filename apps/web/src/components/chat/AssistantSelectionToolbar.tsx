@@ -6,7 +6,6 @@ import {
 import { MessageId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
-  type RefObject,
   type MouseEvent,
   use,
   useEffect,
@@ -36,7 +35,6 @@ import { usePortalContainer } from "../ui/portal-container";
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
 
 export function AssistantSelectionToolbar({
-  citeButtonRef,
   viewport,
   isWorking,
   threadRef,
@@ -45,7 +43,6 @@ export function AssistantSelectionToolbar({
   onAskInSideChat,
   readFromHere,
 }: {
-  citeButtonRef: RefObject<HTMLButtonElement | null>;
   viewport: HTMLElement | null;
   isWorking: boolean;
   threadRef: ScopedThreadRef;
@@ -68,6 +65,7 @@ export function AssistantSelectionToolbar({
     sourceAnchor: AssistantCitationSourceAnchor & { range: Range };
   } | null>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
+  const citeButtonRef = useRef<HTMLButtonElement>(null);
   const actionsRef = useRef<ReturnType<typeof observeSelectionActions> | null>(null);
   const backgroundThread = use(BackgroundThreadContext);
   const hiddenThread = use(HiddenThreadContext);

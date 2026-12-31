@@ -877,13 +877,17 @@ Global keys that show and hide the desktop app.
 
 ### Keyboard focus levels
 
-Escape moves focus from the composer to the timeline, then to the sidebar. Arrow keys move a cursor there to open threads, switch tabs and cite parts of messages. Inside a message, the cursor also stops on links, section headers and buttons, and Enter clicks them.
+Escape moves from the composer into the chat, then to the sidebar. In the chat, the keyboard selects text in sizes (message, block, sentence, word), extends the selection over lists and messages, cites it, and scrolls along. Tab reaches every link, button and field, also inside an inline HTML page. In the sidebar, arrow keys open threads and switch tabs. [All keys](../user/keyboard-reading.md).
 
 - **Setting:** client settings `keyboardFocusLevels` (off by default) and `focusLevelHighlight` (on by default). Settings > Keybindings > Keyboard > "Keyboard focus levels" and "Focus highlight". Change the keys in Settings > Keybindings (`focus.*`, `sidebar.*` and `timeline.*` commands).
-- **Works on:** web, desktop.
+- **Works on:** web, desktop, side chats and thread pop-outs.
+- The rules are in `focusLevels/reading/readingCursor.ts`, which knows no DOM. `readMessage.ts` turns the DOM of a message into its text, blocks and things to use. The place is a message and the text around an offset, so it survives a render, a stream and the virtual list.
+- The Cite prompt shows for a mouse selection only. For a key selection it would cover the next lines.
+- An inline page can only say "Escape was pressed and I did not use it", and the chat listens to that only for a page entered with the keyboard. While it is entered, T3's script in the page reports Shift+Escape and F6 before the page sees them, and the desktop app catches them before the page gets any key.
+- While a turn runs, Escape in an empty composer stops it, unless your keybindings say otherwise.
 - Keys for thread actions, approvals and right panel tabs, and `mod+,` on web, work with the setting off.
 - `focusLevelHighlight` outlines the area that takes focus from a key.
-- **Limits:** the setting is off by default because it changes existing keys. Escape in the timeline and the right panel moves focus. A click into the timeline makes Up and Down move the cursor instead of scrolling. `mod+f` in the sidebar focuses sidebar search. Letters typed in the sidebar no longer go to the composer, and digits switch tabs.
+- **Limits:** the setting is off by default because it changes existing keys. Escape in the timeline and the right panel moves focus. A click into the timeline makes Up and Down move the cursor instead of scrolling. In a browser, a page that hangs keeps the keys until you click outside it. "Ask in side chat" and "Read from here" need a mouse selection. `mod+f` in the sidebar focuses sidebar search. Letters typed in the sidebar no longer go to the composer, and digits switch tabs.
 
 ### Shortcuts in tooltips
 

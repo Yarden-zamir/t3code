@@ -2,10 +2,12 @@ import { DesktopUpdateInstallCheckSchema } from "@t3tools/contracts/forkTerminal
 import { DesktopUpdateActionResultSchema } from "@t3tools/contracts/ipc";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as Electron from "electron";
 
 import * as DesktopConnectionCatalogStore from "../../app/DesktopConnectionCatalogStore.ts";
 import * as DesktopLifecycle from "../../app/DesktopLifecycle.ts";
 import * as DesktopUpdates from "../../updates/DesktopUpdates.ts";
+import { listenForPageLeave } from "../../window/ForkLeaveInlinePage.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 
@@ -48,12 +50,28 @@ const recoverSavedConnections = DesktopIpc.makeIpcMethod({
   }),
 });
 
+/** Fork: see apps/desktop/src/window/ForkLeaveInlinePage.ts. */
+const setInlinePageEntered = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.FORK_INLINE_PAGE_CHANNEL,
+  payload: Schema.Boolean,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.window.setInlinePageEntered")(function* (entered, event) {
+    yield* Effect.sync(() =>
+      listenForPageLeave(
+        event && Electron.webContents.fromId(event.sender.id),
+        entered ? Electron.BrowserWindow.getFocusedWindow()?.webContents : undefined,
+      ),
+    );
+  }),
+});
+
 export const handleForkUpdates = (ipc: DesktopIpc.DesktopIpc["Service"]) =>
   Effect.all(
     [
       ipc.handle(checkBeforeUpdateInstall),
       ipc.handle(installUpdateUnattended),
       ipc.handle(recoverSavedConnections),
+      ipc.handle(setInlinePageEntered),
     ],
     { discard: true },
   );

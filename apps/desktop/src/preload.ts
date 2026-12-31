@@ -1,4 +1,4 @@
-import { forkCapture } from "./forkBrowserCapturePreload.ts";
+import { forkCapture, forkSetInlinePageEntered } from "./forkBrowserCapturePreload.ts";
 import type {
   DesktopBridge,
   DesktopPreviewAnnotationVoiceEvent,
@@ -460,6 +460,7 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     },
   },
   preview: {
+    forkSetInlinePageEntered,
     forkCapture, // Fork: native snapshot rendering activity and presentation.
     setForwardedShortcuts: (shortcuts) =>
       ipcRenderer.invoke(IpcChannels.PREVIEW_SET_FORWARDED_SHORTCUTS_CHANNEL, shortcuts),

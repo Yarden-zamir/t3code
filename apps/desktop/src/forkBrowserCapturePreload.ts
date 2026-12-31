@@ -7,6 +7,7 @@ import type {
 import {
   FORK_BROWSER_CAPTURE_CHANNEL,
   FORK_BROWSER_CAPTURE_REPORT_CHANNEL,
+  FORK_INLINE_PAGE_CHANNEL,
 } from "./ipc/channels.ts";
 
 // Fork: keep this optional so a newer web client can still use an older desktop host.
@@ -19,3 +20,8 @@ export const forkCapture = {
     return () => ipcRenderer.removeListener(FORK_BROWSER_CAPTURE_CHANNEL, handle);
   },
 } satisfies NonNullable<ForkBrowserCaptureBridge["forkCapture"]>;
+
+export const forkSetInlinePageEntered = ((entered) =>
+  ipcRenderer.invoke(FORK_INLINE_PAGE_CHANNEL, entered)) satisfies NonNullable<
+  ForkBrowserCaptureBridge["forkSetInlinePageEntered"]
+>;

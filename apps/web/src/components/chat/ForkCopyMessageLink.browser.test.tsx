@@ -55,7 +55,9 @@ it("copies only the chosen cursor message, including after focus moves to the pa
   ];
   const element = (ref = threadRef) => (
     <>
-      <div data-timeline-row-id="work-row">Tool activity</div>
+      <div data-timeline-row-id="work-row">
+        <button type="button">Tool activity</button>
+      </div>
       <div data-timeline-row-id="user-row">
         <p data-user-message-body>Question</p>
       </div>
@@ -74,29 +76,27 @@ it("copies only the chosen cursor message, including after focus moves to the pa
   await using screen = await render(element(), { container: viewport });
   using clipboard = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
   expect(runRegisteredFocusLevelCommand("timeline.copyMessageLink")).toBe(false);
-  await act(() => {
-    viewport.focus();
-    runRegisteredFocusLevelCommand("timeline.previous");
-  });
+  const press = (command: Parameters<typeof runRegisteredFocusLevelCommand>[0]) =>
+    act(() => {
+      viewport.focus();
+      runRegisteredFocusLevelCommand(command);
+    });
+  // From the whole chat into its largest message on screen, then to the last one.
+  await press("timeline.deeper");
+  await press("timeline.nextMessage");
+  await press("timeline.nextMessage");
   await act(() => {
     viewport.blur();
     runRegisteredFocusLevelCommand("timeline.copyMessageLink");
   });
   expect(clipboard).toHaveBeenLastCalledWith("<t3-thread://v2/local/thread:1#assistant:2>");
-  await act(() => {
-    viewport.focus();
-    runRegisteredFocusLevelCommand("timeline.previous");
-    runRegisteredFocusLevelCommand("timeline.copyMessageLink");
-  });
+  await press("timeline.previous");
+  await act(() => void runRegisteredFocusLevelCommand("timeline.copyMessageLink"));
   expect(clipboard).toHaveBeenLastCalledWith("<t3-thread://v2/local/thread:1#user:1>");
-  await act(() => {
-    runRegisteredFocusLevelCommand("timeline.previous");
-  });
+  await press("timeline.previous");
   expect(runRegisteredFocusLevelCommand("timeline.copyMessageLink")).toBe(false);
   expect(clipboard).toHaveBeenCalledTimes(2);
-  await act(() => {
-    runRegisteredFocusLevelCommand("timeline.next");
-  });
+  await press("timeline.next");
   state.enabled = false;
   await screen.rerender(element());
   expect(runRegisteredFocusLevelCommand("timeline.copyMessageLink")).toBe(false);
