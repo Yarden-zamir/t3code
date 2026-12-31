@@ -30,7 +30,7 @@ A desktop server that listens on loopback makes pairing links with its tunnel UR
 
 ### Guest links over the tunnel
 
-Upstream guest links ([Guest links](../user/guest-links.md)) need T3 Connect, and fork builds have no T3 Connect. Without T3 Connect, a guest link uses the host of the server's Cloudflare tunnel.
+Upstream guest links ([Guest links](../user/remote-access.md#guest-links)) need T3 Connect, and fork builds have no T3 Connect. Without T3 Connect, a guest link uses the host of the server's Cloudflare tunnel.
 
 - **Setting:** the upstream beta `guestSharingEnabled` (off by default), Settings > Labs > Guest links. The tunnel address is `T3CODE_TUNNEL_PAIRING_URL`.
 - **Works on:** server. The guest uses any browser. The owner creates links from web, desktop and mobile, as upstream.

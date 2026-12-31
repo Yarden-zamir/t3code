@@ -27,6 +27,7 @@ import {
   resolveShortcutCommand,
 } from "../keybindings";
 import { isEditableFocused } from "../lib/editableFocus";
+import { isKeyForDialog } from "../lib/openModal";
 import { isPreviewFocused } from "../lib/previewFocus";
 import { useFocusLevelShortcuts } from "./focusLevels/useFocusLevelShortcuts";
 import { isTerminalFocused } from "../lib/terminalFocus";
@@ -226,7 +227,9 @@ function registerPullRequestsEscapeCommand(router: AnyRouter): () => void {
     {
       observe: (event, consumed) => {
         if (consumed || event.repeat || event.isComposing || event.key !== "Escape") return;
+        if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
         if (router.state.location.pathname !== "/pull-requests") return;
+        if (isKeyForDialog(event)) return;
         event.preventDefault();
         const activeElement = document.activeElement;
         if (activeElement instanceof HTMLElement) activeElement.blur();

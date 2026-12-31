@@ -21,6 +21,7 @@ import type { ClientGuardedRpcTag } from "@t3tools/contracts/clientRpcPermission
 import { THREAD_OUTCOME_UNKNOWN_CODE } from "@t3tools/contracts/forkOnlyIfIdle";
 import { OrchestrationV2DispatchCommandError } from "@t3tools/contracts/orchestrationV2";
 import * as Cause from "effect/Cause";
+import * as Channel from "effect/Channel";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import type * as Exit from "effect/Exit";
@@ -1000,6 +1001,15 @@ export function createEnvironmentQueryAtomFamily<R, ER, Input, A, E>(
   };
 }
 
+// Atom closes its stream scope with the raw `Cause.Done`, which marks the RPC span of a completed
+// subscription as failed. `Stream.scoped` does not help: `Stream.unwrap` still gets the outer scope.
+const closeScopeOnDone = <A, E, R>(stream: Stream.Stream<A, E, R>): Stream.Stream<A, E, R> =>
+  Stream.fromChannel(
+    Channel.fromTransformBracket((upstream, _scope, forkedScope) =>
+      Channel.toTransform(stream.channel)(upstream, forkedScope),
+    ),
+  );
+
 export function createEnvironmentSubscriptionAtomFamily<R, ER, Input, A, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry.EnvironmentRegistry | R, ER>,
   options: EnvironmentSubscriptionAtomOptions<
@@ -1020,12 +1030,15 @@ export function createEnvironmentSubscriptionAtomFamily<R, ER, Input, A, E>(
     return runtime
       .atom((get) => {
         if (restartTrigger !== undefined) get(restartTrigger);
-        return Stream.suspend(() =>
+        const stream = Stream.suspend(() =>
           followStreamInEnvironment(
             target.environmentId,
             options.subscribe(target.input, target.environmentId),
           ),
-        ).pipe(options.completeWhen ? Stream.takeUntil(options.completeWhen) : (stream) => stream);
+        );
+        return options.completeWhen
+          ? closeScopeOnDone(stream.pipe(Stream.takeUntil(options.completeWhen)))
+          : stream;
       })
       .pipe(Atom.setIdleTTL(idleTtlMs), Atom.withLabel(label(key)));
   });

@@ -14,6 +14,7 @@ import * as Atom from "effect/reactivity/Atom";
 import type { FoundationHotModule } from "../lib/foundation-fast-refresh";
 import { hotSwappableAtomRuntime } from "../lib/hot-swappable-atom-runtime";
 import * as Runtime from "../lib/runtime";
+import * as NativeWebSocket from "../native/nativeWebSocket";
 import { appAtomRegistry } from "../state/atom-registry";
 import * as BackgroundActivity from "./background-activity";
 import * as ForkAppTokenRepair from "./forkAppTokenRepair";
@@ -64,9 +65,14 @@ const layerProvidedClientConnection = layerClientState.pipe(
     Connection.layerWithOptions({
       routeOrder: Platform.OS === "android" ? "saved" : "responsive",
       ...serverConfigOptions,
-      // Fork: Android's OkHttp WebSocket supports handshake headers with permessage-deflate,
-      // skipping the ticket round trip; iOS stays on tickets until T3WebSocket accepts headers.
-      directWebSocketHeaders: Platform.OS === "android",
+      // Fork: on Android, bearer pairings skip the ticket round trip too. OkHttp sends handshake
+      // headers with permessage-deflate. Elsewhere they keep tickets, which also work through
+      // proxies that drop upgrade headers.
+      ...(Platform.OS === "android"
+        ? { directWebSocketHeaders: true }
+        : NativeWebSocket.supportsHeaders
+          ? { directWebSocketHeaders: "dpop" as const }
+          : {}),
       // Halves idle pings.
       pingInterval: "10 seconds",
       // The default 15 s leaves a ping 5 s for its reply, too short on a weak mobile signal.
