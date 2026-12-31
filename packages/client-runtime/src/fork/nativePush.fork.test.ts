@@ -16,11 +16,13 @@ function setup(overrides: Partial<NativePushDeps> = {}) {
     token: "token-1",
     servers: new Map<EnvironmentId, NativePushRegisterInput>(),
     registrations: 0,
+    /** Counts the sessions of each machine. */
+    session: new Map<EnvironmentId, number>(),
     /** Each registration waits for its server's gate. */
     gates: new Map<EnvironmentId, Promise<void>>(),
   };
   const push = createNativePush({
-    connectedEnvironmentIds: () => state.connected,
+    sessions: () => new Map(state.connected.map((id) => [id, state.session.get(id) ?? 1])),
     savedEnvironmentIds: () => state.saved,
     load: () => state.phone,
     save: (machines) => void (state.phone = machines),
@@ -37,6 +39,7 @@ function setup(overrides: Partial<NativePushDeps> = {}) {
     test: async (id, { deviceId }) => ({
       result: state.servers.get(id)?.deviceId === deviceId ? "delivered" : "unknown-device",
     }),
+    leaveTimeout: () => new Promise(() => {}),
     ...overrides,
   });
   return { push, state };
@@ -112,7 +115,7 @@ it("forgets the key of a removed machine, also an offline one, and leaves the ot
   expect(state.phone).toEqual({ [mac]: before?.[mac] });
   expect(state.registrations).toBe(2);
 
-  await push.leave(mac);
+  await push.leave(mac, async () => void state.saved.delete(mac));
   expect(state.phone).toEqual({});
   expect(state.servers.has(mac)).toBe(false);
 });
@@ -149,4 +152,80 @@ it("names the servers that sent no test push", async () => {
   const { push } = setup({ test: async () => ({ result: "no-key" }) });
   await push.enable();
   expect(await push.test()).toEqual({ type: "failed", answers: ["no-key"] });
+});
+
+it("makes no new key for a machine while its removal runs, and one when the removal fails", async () => {
+  const { push, state } = setup();
+  await push.enable();
+  const gate = Promise.withResolvers<void>();
+  const leaving = push.leave(mac, async () => {
+    await push.sync(true);
+    await gate.promise;
+    return "failed";
+  });
+  await settle();
+  expect(state.phone).toEqual({});
+  expect(state.servers.size).toBe(0);
+  expect(state.registrations).toBe(1);
+
+  gate.resolve();
+  expect(await leaving).toBe("failed");
+  await settle();
+  expect(state.servers.get(mac)?.key).toBe(state.phone?.[mac]?.key);
+  expect(state.registrations).toBe(2);
+});
+
+it("removes a machine whose server does not answer, after the wait", async () => {
+  const timeout = Promise.withResolvers<void>();
+  const { push, state } = setup({
+    unregister: () => new Promise(() => {}),
+    leaveTimeout: () => timeout.promise,
+  });
+  await push.enable();
+  const leaving = push.leave(mac, async () => state.saved.delete(mac));
+  await settle();
+  expect(state.phone).toEqual({});
+  expect(state.saved.has(mac)).toBe(true);
+  timeout.resolve();
+  expect(await leaving).toBe(true);
+});
+
+it("registers again on a new session of a machine that stayed connected", async () => {
+  const { push, state } = setup();
+  await push.enable();
+  state.servers.clear();
+  state.session.set(mac, 2);
+  await push.sync();
+  expect(state.servers.has(mac)).toBe(true);
+});
+
+it("turns on again while the server has not answered the removal", async () => {
+  const { push, state } = setup({ unregister: () => new Promise(() => {}) });
+  await push.enable();
+  push.disable();
+  expect(await push.enable()).toBe(1);
+  expect(state.servers.get(mac)?.key).toBe(state.phone?.[mac]?.key);
+});
+
+it("asks a server that refused again only on its own new session or a retry", async () => {
+  let asked = 0;
+  const { push, state } = setup({
+    register: async (id) => {
+      if (id !== box) return;
+      asked++;
+      throw new Error("refused");
+    },
+  });
+  state.connected = [mac, box];
+  expect(await push.enable()).toBe(1);
+  for (let session = 2; session < 5; session++) {
+    state.session.set(mac, session);
+    await push.sync();
+  }
+  expect(asked).toBe(1);
+  state.session.set(box, 2);
+  await push.sync();
+  expect(asked).toBe(2);
+  await push.sync(true);
+  expect(asked).toBe(3);
 });

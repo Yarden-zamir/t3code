@@ -6,8 +6,8 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
+import * as Atom from "effect/reactivity/Atom";
 import { Platform } from "nitro-ui-core";
 
 import { connectionAtomRuntime } from "../../connection/runtime.ts";
@@ -65,8 +65,18 @@ function readToken(): Promise<string> {
   });
 }
 
+/** A session can be replaced while its machine stays connected, so the ids are not enough. */
+const sessionsAtom = Atom.make(
+  (get) =>
+    new Map(
+      get(connectedEnvironmentIdsAtom).map(
+        (id) => [id, get(environmentCatalog.sessionGenerationAtom(id))] as const,
+      ),
+    ),
+);
+
 export const nativePush = createNativePush({
-  connectedEnvironmentIds: () => appAtomRegistry.get(connectedEnvironmentIdsAtom),
+  sessions: () => appAtomRegistry.get(sessionsAtom),
   savedEnvironmentIds: () => {
     const { isReady, entries } = appAtomRegistry.get(environmentCatalog.catalogValueAtom);
     return isReady ? new Set(entries.keys()) : null;
@@ -83,31 +93,26 @@ export const nativePush = createNativePush({
   unregister: async (environmentId, input) =>
     void (await run(unregisterDevice, { environmentId, input })),
   test: (environmentId, input) => run(testDevice, { environmentId, input }),
+  leaveTimeout: () => new Promise((resolve) => setTimeout(resolve, LEAVE_WAIT_MS)),
 });
 
-/** Before a removal: its connection closes with it, so the server gets a moment to answer. */
-export const leaveMachine = (environmentId: EnvironmentId): Promise<unknown> =>
-  Promise.race([
-    nativePush.leave(environmentId),
-    new Promise((resolve) => setTimeout(resolve, LEAVE_WAIT_MS)),
-  ]);
-
 /**
- * Follows connections and removed machines. A return to the app also picks up a new FCM token.
+ * Follows connections and removed machines. A return to the app also picks up a new FCM token
+ * and asks servers again that refused.
  * Limit: a token that changes while the app stays open waits for the next of these events, because
  * the native side has no event for it.
  */
 export function installForkNativePush(): () => void {
   if (!supportsNativePush) return () => {};
-  const sync = () => {
+  const sync = (retry: boolean) => {
     nativePush.observe();
-    void whenLaunchSettled().then(nativePush.sync);
+    void whenLaunchSettled().then(() => nativePush.sync(retry));
   };
   const stops = [
-    appAtomRegistry.subscribe(connectedEnvironmentIdsAtom, sync, { immediate: true }),
-    appAtomRegistry.subscribe(environmentCatalog.catalogValueAtom, sync),
+    appAtomRegistry.subscribe(sessionsAtom, () => sync(false), { immediate: true }),
+    appAtomRegistry.subscribe(environmentCatalog.catalogValueAtom, () => sync(false)),
     onAppStateChange((state) => {
-      if (state === "active") sync();
+      if (state === "active") sync(true);
     }),
   ];
   return () => stops.forEach((stop) => stop());

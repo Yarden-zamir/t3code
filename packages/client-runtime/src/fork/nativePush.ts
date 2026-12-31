@@ -16,7 +16,8 @@ export type NativePushIdentity = Pick<NativePushRegisterInput, "deviceId" | "key
 export type NativePushMachines = Readonly<Record<string, NativePushIdentity>>;
 
 export interface NativePushDeps {
-  readonly connectedEnvironmentIds: () => ReadonlyArray<EnvironmentId>;
+  /** The session number of each connected machine. A reconnect can change only the number. */
+  readonly sessions: () => ReadonlyMap<EnvironmentId, number>;
   /** The machines that the owner keeps, connected or not. Null until they are read. */
   readonly savedEnvironmentIds: () => ReadonlySet<EnvironmentId> | null;
   /** The secure storage of the phone. Null means that push is off. */
@@ -29,6 +30,8 @@ export interface NativePushDeps {
   readonly register: (id: EnvironmentId, input: NativePushRegisterInput) => Promise<void>;
   readonly unregister: (id: EnvironmentId, input: NativePushDeviceInput) => Promise<void>;
   readonly test: (id: EnvironmentId, input: NativePushDeviceInput) => Promise<NativePushTestResult>;
+  /** Resolves when a removal has waited long enough for its server. */
+  readonly leaveTimeout: () => Promise<void>;
 }
 
 export type NativePushTestOutcome =
@@ -36,35 +39,35 @@ export type NativePushTestOutcome =
   /** `answers`: one per server that sent no push. */
   | { readonly type: "failed"; readonly answers: ReadonlyArray<string> };
 
-/** One connection of a machine. A reconnect makes a new one, which has to register again. */
+/** The last registration on a session. A new session has none, because its server may be new. */
+interface Registration {
+  readonly deviceId: string;
+  readonly token: string;
+  readonly done: Promise<void>;
+  failed: boolean;
+}
 interface Link {
-  /** The id and token that the server accepted on this connection. */
-  accepted: string | null;
-  /** Requests of one connection run in order, so a removal always follows a registration. */
-  tail: Promise<unknown>;
+  readonly session: number;
+  registration: Registration | null;
 }
 
 const messageOf = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
 export function createNativePush(deps: NativePushDeps) {
   const links = new Map<EnvironmentId, Link>();
+  /** Machines whose removal runs. They get no new key. */
+  const leaving = new Set<string>();
   const listeners = new Set<() => void>();
   const changed = () => {
     for (const listener of listeners) listener();
   };
 
   const observe = () => {
-    const connected = deps.connectedEnvironmentIds();
-    for (const id of links.keys()) if (!connected.includes(id)) links.delete(id);
-    for (const id of connected) {
-      if (!links.has(id)) links.set(id, { accepted: null, tail: Promise.resolve() });
+    const sessions = deps.sessions();
+    for (const id of links.keys()) if (!sessions.has(id)) links.delete(id);
+    for (const [id, session] of sessions) {
+      if (links.get(id)?.session !== session) links.set(id, { session, registration: null });
     }
-  };
-
-  const inOrder = <A>(link: Link, run: () => Promise<A>): Promise<A> => {
-    const next = link.tail.then(run);
-    link.tail = next.catch(() => undefined);
-    return next;
   };
 
   /** Deletes the keys of these machines at once. Resolves when their servers know, or cannot. */
@@ -73,10 +76,15 @@ export function createNativePush(deps: NativePushDeps) {
     if (removed.length === 0) return Promise.resolve();
     deps.save(Object.fromEntries(Object.entries(deps.load() ?? {}).filter(([id]) => !gone(id))));
     return Promise.allSettled(
-      removed.map(([key, { deviceId }]) => {
+      removed.map(async ([key, { deviceId }]) => {
         const id = key as EnvironmentId;
         const link = links.get(id);
-        return link && inOrder(link, () => deps.unregister(id, { deviceId }));
+        if (link === undefined) return;
+        // After its own registration, but apart from any later one.
+        const { registration } = link;
+        link.registration = null;
+        await registration?.done.catch(() => undefined);
+        await deps.unregister(id, { deviceId });
       }),
     );
   };
@@ -84,7 +92,8 @@ export function createNativePush(deps: NativePushDeps) {
   /** The identity for a machine that the owner keeps, made on first use. Null while off. */
   const identityFor = (id: EnvironmentId): NativePushIdentity | null => {
     const machines = deps.load();
-    if (machines === null || deps.savedEnvironmentIds()?.has(id) === false) return null;
+    if (machines === null || leaving.has(id) || deps.savedEnvironmentIds()?.has(id) === false)
+      return null;
     const known = machines[id];
     if (known) return known;
     const identity = deps.newIdentity();
@@ -92,37 +101,55 @@ export function createNativePush(deps: NativePushDeps) {
     return identity;
   };
 
-  /** Resolves whether the server has this phone. */
-  const register = (id: EnvironmentId, link: Link, token: string): Promise<boolean> =>
-    inOrder(link, async () => {
-      if (links.get(id) !== link) return false;
-      const identity = identityFor(id);
-      if (identity === null) return false;
-      const signature = `${identity.deviceId}|${token}`;
-      if (link.accepted === signature) return true;
-      await deps.register(id, { ...identity, token });
-      link.accepted = signature;
-      return true;
-    });
+  /**
+   * Resolves whether the server has this phone. A session gets one request for each token; only
+   * `retry` repeats a refused one.
+   */
+  const register = async (id: EnvironmentId, link: Link, token: string, retry: boolean) => {
+    const identity = identityFor(id);
+    if (identity === null) return false;
+    const { deviceId } = identity;
+    let last = link.registration;
+    if (last?.deviceId !== deviceId || last.token !== token || (retry && last.failed)) {
+      const next: Registration = {
+        deviceId,
+        token,
+        done: deps.register(id, { ...identity, token }),
+        failed: false,
+      };
+      next.done.catch(() => void (next.failed = true));
+      link.registration = last = next;
+    }
+    await last.done;
+    return true;
+  };
 
-  const registerWithAll = async (token: string): Promise<number> => {
+  const registerWithAll = async (token: string, retry: boolean): Promise<number> => {
     observe();
     const results = await Promise.all(
-      Array.from(links, ([id, link]) => register(id, link, token).catch(() => false)),
+      Array.from(links, ([id, link]) => register(id, link, token, retry).catch(() => false)),
     );
     return results.filter(Boolean).length;
+  };
+
+  const sync = async (retry = false) => {
+    if (deps.load() === null) return;
+    const saved = deps.savedEnvironmentIds();
+    if (saved !== null) void forget((id) => !saved.has(id as EnvironmentId));
+    const token = await deps.readToken().catch(() => null);
+    if (token !== null) await registerWithAll(token, retry);
   };
 
   const testMachine = async (id: EnvironmentId, link: Link, token: string): Promise<string> => {
     let answer = "unknown-device";
     // A server that lost this phone gets it again, and one more try.
     for (let attempt = 0; attempt < 2; attempt++) {
-      if (!(await register(id, link, token))) return answer;
+      if (!(await register(id, link, token, true))) return answer;
       const deviceId = deps.load()?.[id]?.deviceId;
       if (deviceId === undefined) return answer;
-      answer = (await inOrder(link, () => deps.test(id, { deviceId }))).result;
+      answer = (await deps.test(id, { deviceId })).result;
       if (answer !== "gone" && answer !== "unknown-device") return answer;
-      link.accepted = null;
+      link.registration = null;
     }
     return answer;
   };
@@ -137,14 +164,11 @@ export function createNativePush(deps: NativePushDeps) {
     /** Notes which machines are connected. Call it at each change, so no reconnect is missed. */
     observe,
 
-    /** Forgets removed machines, and registers with each connected one that misses this phone. */
-    sync: async () => {
-      if (deps.load() === null) return;
-      const saved = deps.savedEnvironmentIds();
-      if (saved !== null) void forget((id) => !saved.has(id as EnvironmentId));
-      const token = await deps.readToken().catch(() => null);
-      if (token !== null) await registerWithAll(token);
-    },
+    /**
+     * Forgets removed machines, and registers with each connected one that misses this phone.
+     * `retry` also asks the servers that refused.
+     */
+    sync,
 
     /**
      * Turns push on. Resolves how many servers accepted the phone, or null when it was turned off
@@ -154,7 +178,7 @@ export function createNativePush(deps: NativePushDeps) {
       const token = await deps.readToken();
       if (deps.load() === null) deps.save({});
       changed();
-      const count = await registerWithAll(token);
+      const count = await registerWithAll(token, true);
       return deps.load() === null ? null : count;
     },
 
@@ -165,11 +189,18 @@ export function createNativePush(deps: NativePushDeps) {
       changed();
     },
 
-    /**
-     * Call it before the owner's removal of a machine. The key goes at once. Resolves when the server
-     * knows, and right away for a machine that is not connected.
-     */
-    leave: (id: EnvironmentId) => forget((each) => each === id),
+    /** Runs the owner's removal of a machine. The key goes first, and its server hears of it. */
+    leave: async <A>(id: EnvironmentId, remove: () => Promise<A>): Promise<A> => {
+      leaving.add(id);
+      try {
+        await Promise.race([forget((each) => each === id), deps.leaveTimeout()]);
+        return await remove();
+      } finally {
+        leaving.delete(id);
+        // A removal that failed leaves a machine that needs a key again.
+        void sync();
+      }
+    },
 
     /** Asks each connected server for a test push. */
     test: async (): Promise<NativePushTestOutcome> => {
