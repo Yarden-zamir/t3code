@@ -469,6 +469,8 @@ The [assistant panel](features.md#android-assistant-panel) uses internals of Nit
 2. Build the APK and install it on an emulator that has T3 Nitro as the digital assistant. Run `scripts/fork-check-assistant-takeover.sh <serial>`. It force-stops the app, opens the panel, opens the app, and fails when the app started twice or stopped.
 3. Put the new hash into the test.
 
+The rules for what the panel may capture are Kotlin. `./gradlew :app:testReleaseUnitTest` in `apps/mobile-nitro/android` tests them, after `vp run prepare:native`. Fork Android Nitro runs it before it publishes an APK.
+
 ## Android emulator on a Mac
 
 1. Use the T3 Device panel first: `device_list`, then `device_open`. Follow its returned AgentDevice command and target arguments.

@@ -51,6 +51,8 @@ class ScreenCheckTest {
         Triple("a window without a view", false, listOf(page(null))),
         Triple("a plain and an unreadable window", false, listOf(page(plain, null))),
         Triple("a view without content", false, listOf(page(View()))),
+        Triple("a page that has no words yet", false, listOf(page(View(View(), View(View()))))),
+        Triple("words only in a hidden view", false, listOf(page(View(View(text, isVisible = false))))),
         Triple("only hidden windows", false, listOf(page(View(text, isVisible = false)))),
         Triple("a view that is missing", false, listOf(page(View(text, null)))),
         Triple("fewer views than announced", false, listOf(page(View(text, childCount = 2)))),

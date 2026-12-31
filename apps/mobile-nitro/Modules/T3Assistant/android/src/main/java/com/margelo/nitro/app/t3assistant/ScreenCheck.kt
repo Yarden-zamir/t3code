@@ -6,6 +6,8 @@ interface ScreenNode {
   val isBlocked: Boolean
   val isVisible: Boolean
   val isPassword: Boolean
+
+  /** It has a text or a description. */
   val hasText: Boolean
 
   /** It draws a page that only its children describe. */
@@ -50,6 +52,9 @@ class ScreenCheck {
       else -> (0 until node.childCount).all { isClean(node.child(it)) }
     }
 
+  /** A page without a word is still loading, or draws itself and tells nothing. */
   private fun showsSomething(node: ScreenNode): Boolean =
-    node.isVisible && (node.hasText || node.childCount > 0)
+    node.isVisible &&
+      (node.hasText ||
+        (0 until node.childCount).any { index -> node.child(index)?.let(::showsSomething) == true })
 }

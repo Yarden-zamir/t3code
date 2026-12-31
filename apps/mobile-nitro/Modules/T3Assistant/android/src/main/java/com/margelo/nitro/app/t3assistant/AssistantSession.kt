@@ -135,7 +135,7 @@ class AssistantSession(context: Context) : VoiceInteractionSession(context) {
       get() = isPassword(node)
 
     override val hasText
-      get() = !node.text.isNullOrBlank()
+      get() = !node.text.isNullOrBlank() || !node.contentDescription.isNullOrBlank()
 
     override val isWebPage
       get() = node.className.orEmpty().let { "WebView" in it || "chromium" in it }
