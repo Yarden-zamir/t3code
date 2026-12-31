@@ -1,7 +1,7 @@
 /**
  * Fork: a send that goes on to the next thread goes as the message leaves. The answer of the server
  * can take seconds, while the user already reads the next thread. A send that fails after that
- * shows a notice that leads back, and the text waits in the composer of its thread.
+ * shows a dialog that leads back, and the text waits in the composer of its thread.
  */
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -33,7 +33,7 @@ import {
   userInputDraftsAtom,
 } from "../../state/threadRequests.ts";
 import { environmentThreadDetails, environmentThreadShells } from "../../state/threads.ts";
-import { showToast } from "../../ui/uikit.ts";
+import { confirm } from "../../ui/uikit.ts";
 import { upNext, upNextAtom } from "./forkUpNextState.ts";
 
 interface ScreenComposer {
@@ -103,16 +103,18 @@ export function useSendsDraft(key: string): boolean {
   return hasContent && isNoted && untouched !== contentOf(text, files);
 }
 
-/** Says that a message did not arrive. It needs nothing of the list, which can be off by now. */
-function tellNotSent(threadRef: ScopedThreadRef, title: string | undefined): void {
+/**
+ * Says that a message did not arrive. It needs nothing of the list, which can be off by now. A
+ * dialog, because a toast is gone after three seconds, and nobody waits for this one.
+ */
+async function tellNotSent(threadRef: ScopedThreadRef, title: string | undefined): Promise<void> {
   const { environmentId, threadId } = threadRef;
-  const notice = m(msg("Message not sent"));
-  showToast({
-    message: title === undefined ? notice : `${notice}: ${title}`,
-    actionTitle: m(msg("Open thread")),
-    onAction: () => openAppLink({ kind: "thread", environmentId, threadId }),
-    onDismiss: () => {},
+  const opens = await confirm({
+    title: m(msg("Message not sent")),
+    message: title ?? "",
+    confirmText: m(msg("Open thread")),
   });
+  if (opens) openAppLink({ kind: "thread", environmentId, threadId });
 }
 
 /** What a send needs to go on, taken as it starts. */
@@ -126,7 +128,7 @@ function planOnward(threadRef: ScopedThreadRef, answers: string | null) {
     // The composer that sent it shows the error itself while it is there.
     failed: () => {
       if (screen === undefined || composers.get(key)?.screen !== screen)
-        tellNotSent(threadRef, title);
+        void tellNotSent(threadRef, title);
     },
   };
 }
