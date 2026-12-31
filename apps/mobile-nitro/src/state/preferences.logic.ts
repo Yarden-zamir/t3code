@@ -29,6 +29,11 @@ import {
 } from "@t3tools/shared/mobileTheme";
 import type { ThemeDefinition } from "@t3tools/shared/themePalettes";
 
+import {
+  decodeUpNextPreferences,
+  DEFAULT_UP_NEXT_PREFERENCES,
+  UpNextPreferences,
+} from "./forkUpNextPreferences.ts";
 import { NAVIGATION_TAB_ORDER, type NavigationTab } from "../navigation/navigationTabs.ts";
 
 // apps/mobile's lib/appearancePreferences.ts & lib/terminalPreferences.ts.
@@ -341,6 +346,7 @@ const Preferences = Schema.Struct({
   openThreadsAtLastUserMessage: Schema.Boolean,
   /** Fill usage limit bars from 0% to 100% used instead of draining remaining allowance. */
   usageLimitsShowUsed: Schema.Boolean,
+  ...UpNextPreferences,
 });
 export type Preferences = typeof Preferences.Type;
 
@@ -408,6 +414,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   resizeImageAttachments: true,
   openThreadsAtLastUserMessage: false,
   usageLimitsShowUsed: false,
+  ...DEFAULT_UP_NEXT_PREFERENCES,
 };
 
 const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
@@ -698,6 +705,7 @@ export function decodePreferences(raw: string | undefined): Preferences {
       record.usageLimitsShowUsed,
       DEFAULT_PREFERENCES.usageLimitsShowUsed,
     ),
+    ...decodeUpNextPreferences(record),
   };
 }
 

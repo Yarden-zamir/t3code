@@ -201,6 +201,7 @@ import {
 import { CompactBeforeSendControl, useCompactBeforeSend } from "./CompactBeforeSend.tsx";
 import { composerChips } from "./composerChips.ts";
 import { PinnedSkillRow, pinnedSkillPrompt } from "./forkPinnedSkills.tsx";
+import { upNextOnSent, upNextSendEnded, useUpNextSend } from "../upNext/forkUpNextSend.ts";
 import { nextComposerTextSize } from "./composerTextSize.logic.ts";
 import {
   ComposerCommandMenu,
@@ -1583,7 +1584,7 @@ export const Composer = memo(function Composer(props: {
       ...(freshContext ? { freshContext: true } : {}),
       ...(compactFirst ? { compactFirst: true } : {}),
       modelSelection: picks.selection,
-      onSent: messageSent,
+      onSent: upNextOnSent(composerKey, messageSent),
     });
     const failure =
       result === null
@@ -1610,6 +1611,7 @@ export const Composer = memo(function Composer(props: {
       );
     }
     settle(failure, failure !== null ? reviewComments.restore : undefined);
+    upNextSendEnded(composerKey, failure);
   };
   const canSendSkill = sendOpen && !dictating && !redirectsApproval;
   const send = async (followUp?: ActiveTurnComposerAction, skill?: string) => {
@@ -1647,6 +1649,8 @@ export const Composer = memo(function Composer(props: {
       }
     }
   };
+
+  useUpNextSend(props.run === undefined ? null : composerKey, send);
 
   const queuedFollowUp = useRef<{
     readonly draftKey: string;
