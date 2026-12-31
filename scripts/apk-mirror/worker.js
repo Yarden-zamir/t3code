@@ -72,7 +72,10 @@ async function apks(env, ctx) {
     const kept = (state?.list ?? []).filter(
       (asset) => APK.test(asset.name) && !ended && !tags.has(tagOf(asset)),
     );
-    const list = found.length > 0 ? found : kept;
+    // GitHub sorts releases by the date of their commit, not by when they were published.
+    const list = (found.length > 0 ? found : kept).sort((a, b) =>
+      b.publishedAt.localeCompare(a.publishedAt),
+    );
     // `refused` marks an empty list whose search GitHub refused.
     state = { fetchedAt: Date.now(), list, refused: refused && list.length === 0 };
     // Without any answer there is nothing new to keep.

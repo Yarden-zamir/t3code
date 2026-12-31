@@ -27,6 +27,7 @@ interface Asset {
 interface Release {
   readonly tag: string;
   readonly assets: ReadonlyArray<string | Asset>;
+  readonly publishedAt?: string;
 }
 
 /** Each release is a minute older than the one before it. */
@@ -58,23 +59,25 @@ function mirror(releases: ReadonlyArray<Release>) {
     github.pages.push(page);
     if (page >= github.refuseFromPage) return new Response("rate limit", { status: 403 });
     return Response.json(
-      github.releases.slice((page - 1) * size, page * size).map(({ tag, assets }, index) => ({
-        tag_name: tag,
-        published_at: publishedAt((page - 1) * size + index),
-        assets: assets.map((asset) => {
-          const {
-            name,
-            state = "uploaded",
-            size: bytes = 1,
-          } = typeof asset === "string" ? { name: asset } : asset;
-          return {
-            name,
-            state,
-            size: bytes,
-            browser_download_url: `https://x.test/download/${tag}/${name}`,
-          };
-        }),
-      })),
+      github.releases
+        .slice((page - 1) * size, page * size)
+        .map(({ tag, assets, publishedAt: published }, index) => ({
+          tag_name: tag,
+          published_at: published ?? publishedAt((page - 1) * size + index),
+          assets: assets.map((asset) => {
+            const {
+              name,
+              state = "uploaded",
+              size: bytes = 1,
+            } = typeof asset === "string" ? { name: asset } : asset;
+            return {
+              name,
+              state,
+              size: bytes,
+              browser_download_url: `https://x.test/download/${tag}/${name}`,
+            };
+          }),
+        })),
     );
   });
   const get = async (path: string): Promise<Response> => {
@@ -176,6 +179,14 @@ describe("the mirror's list", () => {
       expect(await location(latest)).toMatch(older);
       expect(await (await get(index)).text()).not.toContain(own);
     }
+  });
+
+  it("puts the APK that was published last first, whatever the order of GitHub", async () => {
+    const { latest: location } = mirror([
+      { ...release("v1", own), publishedAt: "2026-12-30T08:00:00Z" },
+      { ...release("v2", newer(own)), publishedAt: "2026-12-31T08:00:00Z" },
+    ]);
+    expect(await location(latest)).toMatch(newer(own));
   });
 
   it("finds an APK on an older page, and stops there", async () => {
