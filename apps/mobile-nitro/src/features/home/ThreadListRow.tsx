@@ -116,6 +116,7 @@ import {
   type ThreadRowItemContent,
   TITLE_TEXT_LAYOUT,
 } from "./ThreadRowLines.tsx";
+import { terminalRowStatus } from "./forkTerminalProgram.ts";
 
 // apps/mobile's ThreadListRow (features/threads/thread-list-items.tsx) and its metrics: body
 // text 16/23, label text 13/17, a 20 pt project icon, 20/10 row padding.
@@ -588,7 +589,7 @@ function threadCardStatus(
   wokeAt: string | null,
   { selected, syncing = false, multiSelected }: CardContext,
 ) {
-  const status = resolveThreadListRowStatus(thread);
+  const status = terminalRowStatus(thread, resolveThreadListRowStatus(thread));
   const isUnread = status === "ready" && threadHasUnseenCompletion(thread);
   const showsWoke = status === "ready" && wokeAt !== null;
   const busy = status === "preparing" || status === "working" || status === "waiting";

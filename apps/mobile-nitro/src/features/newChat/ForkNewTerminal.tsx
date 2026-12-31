@@ -24,7 +24,7 @@ import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
 import { type ComponentType, useEffect, useEffectEvent, useState } from "react";
 
-import { m as mNow, useMessages } from "../../i18n/messages.ts";
+import { m as mNow, type MessageResolver, useMessages } from "../../i18n/messages.ts";
 import { openForkThread } from "../../navigation/forkThreadLink.ts";
 import { randomUUID } from "../../platform/native.ts";
 import type { DetailRoutes } from "../../routes.ts";
@@ -33,13 +33,15 @@ import { appAtomRegistry } from "../../state/registry.ts";
 import { serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads.ts";
 import { vcsEnvironment } from "../../state/vcs.ts";
+import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { Button } from "../../ui/Button.tsx";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
+import { useSafeArea } from "../../ui/safeArea.ts";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
-import { dismissKeyboard } from "../../ui/uikit.ts";
+import { chooseOption, dismissKeyboard } from "../../ui/uikit.ts";
 import { WorktreeSetupCard } from "../thread/WorktreeSetupCard.tsx";
 import { useNewChatContext } from "./newChatContext.ts";
 
@@ -98,17 +100,36 @@ function failed(result: AtomCommandResult<unknown, unknown>, fallback: string): 
   };
 }
 
+type Shell = ReturnType<typeof terminalShellOptions>[number];
+
+/** What to know before choosing a shell: a missing program, or one that reports no results. */
+function shellNote(shell: Shell, m: MessageResolver): string {
+  return [
+    ...(shell.isDefault ? [m(msg({ context: "the default shell" })`Default`)] : []),
+    ...(shell.unavailableReason !== undefined
+      ? [m(msg`Not found: ${{ reason: shell.unavailableReason }}`)]
+      : TERMINAL_REPORTING_SHELLS.has(shell.slug)
+        ? []
+        : [m(msg("Types only, no results"))]),
+    ...(shell.subProvider === undefined ? [] : [shell.subProvider]),
+  ].join(" · ");
+}
+
 function NewTerminal(props: { readonly draft: NewChatDraft }) {
   const { draft } = props;
   const theme = useTheme();
   const m = useMessages();
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
+  const bottom = useBottomInset();
+  const insets = useSafeArea("left", "right");
+  const sides = { paddingLeft: insets.left + 16, paddingRight: insets.right + 16 };
   const context = useNewChatContext(draft);
   const { environmentId, project } = context;
   const available = useTerminalThreadsAvailable(environmentId);
   const shells = terminalShellOptions(context.config?.providers ?? []);
   const [wantedShell, setWantedShell] = useState<string | null>(null);
   const shell = resolveTerminalShell(shells, wantedShell);
+  const shown = shells.find((option) => option.slug === shell);
   // Limit: the worktrees come from the first 100 branches that the new thread reads.
   const refs = context.branchList?.refs ?? [];
   const workspaceRoot = project?.workspaceRoot ?? null;
@@ -154,6 +175,17 @@ function NewTerminal(props: { readonly draft: NewChatDraft }) {
     setChosenWorktree(existing);
     updateNewChat({ workspaceMode: mode });
     setCreation({ phase: "idle" });
+  };
+  const chooseShell = async () => {
+    const index = await chooseOption(
+      m(msg({ context: "terminal program such as zsh" })`Shell`),
+      shells.map((option) => ({
+        title: [option.name, shellNote(option, m)].filter(Boolean).join(" · "),
+        selected: option.slug === shell,
+      })),
+    );
+    const chosen = shells[index];
+    if (chosen !== undefined) setWantedShell(chosen.slug);
   };
   const start = async () => {
     if (busy || environmentId === null || project === null) return;
@@ -252,29 +284,17 @@ function NewTerminal(props: { readonly draft: NewChatDraft }) {
             disabled={busy}
             onPress={() => navigation.push("NewChatProject", undefined)}
           />
+          {available && shown !== undefined ? (
+            <GroupedRow
+              icon="terminal"
+              title={shown.name}
+              subtitle={shellNote(shown, m)}
+              chevron
+              disabled={busy}
+              onPress={() => void chooseShell()}
+            />
+          ) : null}
         </GroupedSection>
-        {available && shells.length > 0 ? (
-          <GroupedSection title={m(msg({ context: "terminal program such as zsh" })`Shell`)}>
-            {shells.map((option) => (
-              <GroupedRow
-                key={option.slug}
-                title={option.name}
-                subtitle={[
-                  ...(option.isDefault ? [m(msg({ context: "the default shell" })`Default`)] : []),
-                  ...(option.unavailableReason !== undefined
-                    ? [m(msg`Not found: ${{ reason: option.unavailableReason }}`)]
-                    : TERMINAL_REPORTING_SHELLS.has(option.slug)
-                      ? []
-                      : [m(msg("Types only, no results"))]),
-                  ...(option.subProvider === undefined ? [] : [option.subProvider]),
-                ].join(" · ")}
-                disabled={busy}
-                accessory={option.slug === shell ? check : null}
-                onPress={() => setWantedShell(option.slug)}
-              />
-            ))}
-          </GroupedSection>
-        ) : null}
         {available && project !== null && !context.isScratchDraft ? (
           <GroupedSection title={m(msg({ context: "where a terminal runs" })`Folder`)}>
             <GroupedRow
@@ -317,6 +337,8 @@ function NewTerminal(props: { readonly draft: NewChatDraft }) {
             ) : null}
           </GroupedSection>
         ) : null}
+      </ScrollPage>
+      <View layout={{ gap: 12, paddingTop: 8, paddingBottom: bottom + 12, ...sides }}>
         {setup !== null && environmentId !== null ? (
           <WorktreeSetupCard
             environmentId={environmentId}
@@ -350,7 +372,7 @@ function NewTerminal(props: { readonly draft: NewChatDraft }) {
           disabled={busy || blocked !== null}
           onPress={() => void start()}
         />
-      </ScrollPage>
+      </View>
     </View>
   );
 }

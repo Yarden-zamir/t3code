@@ -14,10 +14,17 @@ import { msg } from "gt-i18n";
 
 import { m } from "../i18n/messages.ts";
 import { environmentCatalog, environmentPresentations } from "../state/environments.ts";
+import { orchestrationEnvironment } from "../state/orchestration.ts";
 import { peerLinkEnvironment } from "../state/peerLinks.ts";
 import { appAtomRegistry } from "../state/registry.ts";
+import { environmentThreadDetails, environmentThreadShells } from "../state/threads.ts";
 import { showAlert } from "../ui/uikit.ts";
-import { openAppLink, openTabDetail } from "./rootNavigation.ts";
+import {
+  activeNavigationRouteAtom,
+  goBackInActiveStack,
+  openAppLink,
+  openTabDetail,
+} from "./rootNavigation.ts";
 
 /*
  * Fork: opens a thread that something outside the navigation tree names: a link from another
@@ -57,10 +64,12 @@ export function requestedMessageMissing(threadKey: string): void {
 }
 
 export function showUnknownMachine(environmentId: string): void {
+  // The id comes from the link, so it must not read as a sentence of this app.
+  const machine = environmentId.replace(/[^\w-]+/g, "").slice(0, 48);
   void showAlert(
     m(msg("Thread on another machine")),
     m(
-      msg`This app is not connected to the machine ${{ machine: environmentId }}. Add it as an environment to open this thread.`,
+      msg`This app is not connected to the machine ${{ machine }}. Add it as an environment to open this thread.`,
     ),
   );
 }
@@ -97,6 +106,7 @@ export function openForkThread(
     if (known) {
       if (fragment !== undefined) requestMessage(threadRef, fragment);
       openAppLink({ kind: "thread", ...threadRef });
+      void explainEmptyThread(threadRef);
       return;
     }
     void findLinkingMachine(threadRef).then((found) => {
@@ -104,6 +114,69 @@ export function openForkThread(
       if (found === null) showUnknownMachine(address.environmentId);
       else openTabDetail("Chats", "LinkedThread", { ...found, ...threadRef });
     });
+  });
+}
+
+/** How long a link waits for its machine before it says that the machine is not connected. */
+const CONNECT_WAIT_MS = 8_000;
+
+/**
+ * A thread that the list does not have opens at once, since it can be archived or not synced yet.
+ * An empty chat must not stand for a machine that is not connected, or for a deleted thread.
+ */
+async function explainEmptyThread(threadRef: ScopedThreadRef): Promise<void> {
+  const { environmentId, threadId } = threadRef;
+  const isEmpty = () => {
+    const shown = appAtomRegistry.get(activeNavigationRouteAtom).threadRef;
+    return (
+      shown?.environmentId === environmentId &&
+      shown.threadId === threadId &&
+      appAtomRegistry.get(environmentThreadShells.threadShellAtom(threadRef)) === null &&
+      appAtomRegistry.get(environmentThreadDetails.threadOutlineAtom(threadRef)) === null
+    );
+  };
+  if (appAtomRegistry.get(environmentThreadShells.threadShellAtom(threadRef)) !== null) return;
+  const connected = await waitForConnection(environmentId);
+  const environment =
+    appAtomRegistry.get(environmentPresentations.presentationsAtom).get(environmentId)?.entry.target
+      .label ?? "";
+  if (!connected) {
+    if (!isEmpty()) return;
+    void showAlert(
+      m(msg`${{ environment }} is not connected.`),
+      m(msg("This thread shows when the machine is back.")),
+    );
+    return;
+  }
+  const result = await executeAtomQuery(
+    appAtomRegistry,
+    orchestrationEnvironment.threadLinkMetadata({
+      environmentId,
+      input: { threadIds: [threadId] },
+    }),
+    { label: "thread link target", reportFailure: false },
+  );
+  if (result._tag !== "Success" || result.value[threadId] !== undefined || !isEmpty()) return;
+  goBackInActiveStack();
+  void showAlert(
+    m(msg("Thread not found")),
+    m(msg`It may be deleted or not on ${{ environment }}.`),
+  );
+}
+
+function waitForConnection(environmentId: ScopedThreadRef["environmentId"]): Promise<boolean> {
+  const phaseAtom = environmentPresentations.connectionPhaseAtom(environmentId);
+  return new Promise((resolve) => {
+    const finish = (connected: boolean) => {
+      clearTimeout(timer);
+      stop();
+      resolve(connected);
+    };
+    const timer = setTimeout(() => finish(false), CONNECT_WAIT_MS);
+    const stop = appAtomRegistry.subscribe(phaseAtom, (phase) => {
+      if (phase === "connected") finish(true);
+    });
+    if (appAtomRegistry.get(phaseAtom) === "connected") finish(true);
   });
 }
 

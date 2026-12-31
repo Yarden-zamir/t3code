@@ -1,3 +1,7 @@
+import {
+  terminalThreadRowStatus,
+  terminalThreadStatusLabel,
+} from "@t3tools/client-runtime/state/fork-terminal-threads";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { msg } from "gt-i18n";
 
@@ -16,3 +20,10 @@ export const withProgramNotice = (thread: Thread, question: string): string =>
   thread.terminal?.running === true
     ? `${question} ${m(msg("A program runs in its terminal. Delete ends it."))}`
     : question;
+
+/** Fork: the row status of a terminal thread, which its main terminal fills in while no run does. */
+export const terminalRowStatus = <Status extends Parameters<typeof terminalThreadRowStatus>[0]>(
+  thread: Pick<EnvironmentThreadShell, "terminal" | "lastVisitedAt">,
+  status: Status,
+) =>
+  terminalThreadRowStatus(status, terminalThreadStatusLabel(thread.terminal, thread.lastVisitedAt));

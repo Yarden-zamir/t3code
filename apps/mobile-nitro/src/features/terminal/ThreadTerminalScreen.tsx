@@ -167,10 +167,7 @@ export function ThreadTerminalScreen(props?: {
   const rawTerminalId = inspector !== undefined ? inspector.terminalId : routeParams.terminalId;
   const access = useTerminalAccess(environmentId);
   const knownSessions = useKnownTerminalSessions({ environmentId, threadId });
-  const requestedTerminalId = Fork.useRequestedTerminalId(
-    { environmentId, threadId },
-    rawTerminalId,
-  );
+  const requestedTerminalId = Fork.useTerminalId({ environmentId, threadId }, rawTerminalId);
   // A route without a terminal shows the thread's running one. The choice is made once, from the
   // first session list that has one, so the terminal shown does not change under the user.
   const [bootstrapTerminalId, setBootstrapTerminalId] = useState<string | null>(null);
@@ -300,7 +297,7 @@ function ThreadTerminal(props: {
       gridSize: initialAttachGridSize,
       initialInput: pendingLaunch?.initialInput,
       canOperate: () => readEnvironmentScope(environmentId, AuthTerminalOperateScope),
-      ...Fork.terminalExitOptions({ environmentId, threadId }, terminalId, exitNavigation.exited),
+      ...Fork.exitOptions({ environmentId, threadId }, terminalId, exitNavigation.exited),
       onLiveChange: (live) => {
         if (live) exitNavigation.restarted();
         pasteSession.reset(live);
@@ -730,7 +727,7 @@ function ThreadTerminal(props: {
         appearance={appearance}
         readOnly={!canType}
         autoFocus={canOperate}
-        focusRequest={isRunning && canOperate ? keyboardFocusRequest : 0}
+        focusRequest={isRunning && canOperate ? keyboardFocusRequest + (fork?.starts ?? 0) : 0}
         captureRequest={captureRequest}
         accessory={accessory}
         onInput={(data) => {

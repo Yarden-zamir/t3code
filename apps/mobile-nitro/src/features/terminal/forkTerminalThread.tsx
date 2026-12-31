@@ -54,7 +54,7 @@ export function useIsTerminalThread(threadRef: ScopedThreadRef): boolean {
 }
 
 /** The terminal a screen asks for: its own choice, else the main one of a terminal thread. */
-export function useRequestedTerminalId(
+export function useTerminalId(
   threadRef: ScopedThreadRef,
   asked: string | undefined,
 ): string | null {
@@ -63,7 +63,7 @@ export function useRequestedTerminalId(
 }
 
 /** How a terminal ends: the main one of a terminal thread stays on screen with its output. */
-export function terminalExitOptions(
+export function exitOptions(
   threadRef: ScopedThreadRef,
   terminalId: string,
   leave: () => void,
@@ -88,6 +88,8 @@ export interface ForkTerminalThreadView {
   };
   /** The server setting `terminalThreads` is off: the output shows, and nothing goes in. */
   readonly readOnly: boolean;
+  /** Grows with each shell the user starts here, so the new shell takes the keyboard. */
+  readonly starts: number;
   /** True when the input was for this view, not for the shell. */
   readonly takesInput: (data: string) => boolean;
   readonly menuItems: (items: ReadonlyArray<MenuItem>) => ReadonlyArray<MenuItem>;
@@ -121,6 +123,7 @@ export function useForkTerminalThreadView(
   const canOperate = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
   const canRename = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const [starting, setStarting] = useState(false);
+  const [starts, setStarts] = useState(0);
   const { summary } = session;
   const project = useAtomValue(projectAtomOrNone(environmentId, thread?.projectId));
 
@@ -197,7 +200,8 @@ export function useForkTerminalThreadView(
       { reportFailure: false },
     );
     setStarting(false);
-    if (result._tag === "Failure") {
+    if (result._tag === "Success") setStarts((count) => count + 1);
+    else {
       alert(
         mNow(msg("Could not start the shell")),
         mNow(msg("Check the connection and try again.")),
@@ -208,6 +212,7 @@ export function useForkTerminalThreadView(
   return {
     header: { text: thread.title, ...(titleMenu === undefined ? {} : { menu: titleMenu }) },
     readOnly: !enabled,
+    starts,
     takesInput: (data) => {
       if (!enabled) return true;
       if (!ended) return false;
