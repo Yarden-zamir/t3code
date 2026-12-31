@@ -1057,6 +1057,7 @@ The fork's phone apps get thread notifications from each connected server while 
   - A server that is offline when you turn the setting off keeps the device until FCM drops its token. Its pushes no longer decrypt, so the phone shows nothing.
   - Both apps on one phone are two devices for a server. With the setting on in both, each event notifies twice, so turn it off in the old app.
   - A thread that you read on another device keeps its notification, because servers send no message for that.
+  - When notifications of several threads wait, Android can bundle them. A tap on the closed bundle opens only the app. Open the bundle first, then tap the thread.
 
 ### Themes
 
