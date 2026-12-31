@@ -1,4 +1,4 @@
-import { restorableText } from "@t3tools/client-runtime/state/fork-assistant";
+import { createUnsentText } from "@t3tools/client-runtime/state/fork-unsent-text";
 import { T3Assistant, type AssistantPanelState } from "app-t3assistant";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -10,8 +10,8 @@ import { whenLaunchSettled } from "../../platform/startupTrace.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 
 /**
- * Fork: the Android assistant panel. This module only listens; the panel's screens and its outbox
- * load with the first press, or when an earlier message still waits.
+ * Fork: the Android assistant panel. This module only listens; the panel's screens load with
+ * the first press.
  */
 let instance: T3Assistant | undefined;
 
@@ -62,17 +62,8 @@ export const assistantPanelAtom = Atom.make<AssistantPanelState | null>(null).pi
   Atom.withLabel("fork:assistant-panel"),
 );
 
-let typedText = "";
-let closedAt: number | null = null;
-
-/** What the owner wrote and did not send yet. In memory only. */
-export function readAssistantText(): string {
-  return typedText;
-}
-
-export function setAssistantText(text: string): void {
-  typedText = text;
-}
+/** What the owner wrote and did not send yet. */
+export const unsentText = createUnsentText();
 
 let controller: Promise<ViewController> | undefined;
 
@@ -81,15 +72,13 @@ export function installForkAssistant(): void {
   if (Platform.OS !== "android") return;
   const native = t3Assistant();
   native.setListener((state) => {
+    const before = appAtomRegistry.get(assistantPanelAtom);
     if (!state.isOpen) {
+      if (before?.isOpen === true) unsentText.close();
       appAtomRegistry.set(assistantPanelAtom, state);
-      closedAt ??= Date.now();
       return;
     }
-    if (closedAt !== null) {
-      typedText = restorableText({ text: typedText, closedAt }, Date.now());
-      closedAt = null;
-    }
+    if (before?.isOpen !== true || before.id !== state.id) unsentText.open(state.isShare);
     appAtomRegistry.set(assistantPanelAtom, state);
     controller ??= import("./ForkAssistantPanel.tsx").then(({ renderAssistantPanel }) =>
       renderAssistantPanel(),
@@ -97,7 +86,23 @@ export function installForkAssistant(): void {
     // A panel that already shows this view ignores the call.
     void controller.then((view) => native.showPanel(view));
   });
-  void whenLaunchSettled()
-    .then(() => import("./forkAssistantOutbox.ts"))
-    .then(({ startAssistantOutbox }) => startAssistantOutbox());
+  void whenLaunchSettled().then(watchNewThreads);
+}
+
+let isWatching = false;
+
+/** Remembers where this phone starts threads. Each one passes the outbox, from the app and from here. */
+export async function watchNewThreads(): Promise<void> {
+  if (isWatching) return;
+  isWatching = true;
+  const { threadOutboxAtom } = await import("../../state/threadOutbox.ts");
+  let count = 0;
+  appAtomRegistry.subscribe(threadOutboxAtom, (chats) => {
+    const added = chats.length > count;
+    count = chats.length;
+    const newest = chats.at(-1);
+    if (!added || newest === undefined) return;
+    const { environmentId, projectId } = newest;
+    saveAssistantSettings({ lastProject: { environmentId, projectId } });
+  });
 }

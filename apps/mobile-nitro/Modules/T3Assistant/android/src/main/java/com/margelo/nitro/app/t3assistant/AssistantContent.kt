@@ -13,6 +13,15 @@ import java.io.InputStream
 import java.util.UUID
 import kotlin.concurrent.thread
 
+/** What Android told about one window on the screen. */
+internal class AssistantWindow(
+  val isFocused: Boolean,
+  val isPrivate: Boolean,
+  val appName: String,
+  val appPackage: String,
+  val text: String,
+)
+
 /**
  * What the panel offers to send. It stays in memory and is dropped when the panel closes. An image
  * reaches a file only in [saveImage], when the owner sends it. Never log any of it.
@@ -42,8 +51,13 @@ internal object AssistantContent {
   var sharedImage: ByteArray? = null
     private set
   private var sharedImageExtension = ""
-  /** The app in front hides its content from screenshots. */
-  private var isBlocked = false
+  // Nothing of the screen is offered before each window on it was checked: one with a password field,
+  // or one that forbids screenshots, hides all of it. Android sends the parts in any order.
+  private var windowsChecked = 0
+  private var isChecked = false
+  private var isPrivate = false
+  private var uncheckedText = ""
+  private var uncheckedScreenshot: Bitmap? = null
 
   private fun begin(share: Boolean) {
     clear()
@@ -66,27 +80,41 @@ internal object AssistantContent {
     sharedImageFailed = false
     screenshot = null
     sharedImage = null
-    isBlocked = false
+    windowsChecked = 0
+    isChecked = false
+    isPrivate = false
+    uncheckedText = ""
+    uncheckedScreenshot = null
   }
 
-  fun addScreen(focused: Boolean, blocked: Boolean, name: String, packageName: String, text: String) {
+  fun addWindow(window: AssistantWindow, windowCount: Int) {
     if (!isPending || isShare) return
-    if (blocked) {
-      isBlocked = true
-      screenshot = null
+    if (window.isPrivate) isPrivate = true
+    if (window.isFocused || appPackage.isEmpty()) {
+      appName = window.appName
+      appPackage = window.appPackage
     }
-    if (focused || appPackage.isEmpty()) {
-      appName = name
-      appPackage = packageName
-    }
-    // Android calls once for each app on a split screen.
-    screenText = listOf(screenText, text).filter(String::isNotBlank).joinToString("\n\n").take(MAX_TEXT)
-    AssistantPanel.publish()
+    uncheckedText = listOf(uncheckedText, window.text).filter(String::isNotBlank).joinToString("\n\n")
+    windowsChecked += 1
+    if (windowsChecked >= windowCount) isChecked = true
+    offerScreen()
   }
 
   fun addScreenshot(image: Bitmap) {
-    if (!isPending || isShare || isBlocked) return
-    screenshot = image
+    if (!isPending || isShare) return
+    uncheckedScreenshot = image
+    offerScreen()
+  }
+
+  private fun offerScreen() {
+    if (isPrivate) {
+      uncheckedText = ""
+      uncheckedScreenshot = null
+      return
+    }
+    if (!isChecked) return
+    screenText = uncheckedText.take(MAX_TEXT)
+    screenshot = uncheckedScreenshot
     AssistantPanel.publish()
   }
 

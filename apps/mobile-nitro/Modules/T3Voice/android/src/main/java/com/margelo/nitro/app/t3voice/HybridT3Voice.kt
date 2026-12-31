@@ -200,6 +200,7 @@ class HybridT3Voice : HybridT3VoiceSpec() {
     bytesWritten.set(0L)
     latestMeteringDb = -160.0
     recorder.startRecording()
+    ForkRecording.started(file) { recording.set(false); runCatching { recorder.stop() } }
 
     val thread = Thread({
       val buffer = ByteArray(bufferSize)

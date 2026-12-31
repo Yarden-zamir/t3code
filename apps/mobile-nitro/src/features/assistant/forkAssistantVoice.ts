@@ -6,7 +6,7 @@ import { useMessages } from "../../i18n/messages.ts";
 import { getNativeVoice } from "../../state/voice.ts";
 import { resolvePendingVoiceSend } from "../voice/voiceInputPresentation.ts";
 import { globalVoiceSession, useGlobalVoiceInput } from "../voice/voiceSession.ts";
-import { readAssistantText, t3Assistant } from "./forkAssistant.ts";
+import { t3Assistant, unsentText } from "./forkAssistant.ts";
 
 const OWNER = "fork-assistant";
 const NO_LEVELS: ReadonlyArray<number> = [];
@@ -33,6 +33,7 @@ export interface AssistantVoice {
 export function useAssistantVoice(input: {
   readonly label: string;
   readonly commit: (text: string) => void;
+  readonly isOpen: () => boolean;
 }): AssistantVoice {
   const m = useMessages();
   const voice = useGlobalVoiceInput();
@@ -58,13 +59,14 @@ export function useAssistantVoice(input: {
       getNativeVoice().microphonePermission() === "granted" ||
       (await t3Assistant().requestMicrophone());
     setDenied(!granted);
-    if (!granted) return;
+    // The panel can close while Android asks.
+    if (!granted || !input.isOpen()) return;
     await globalVoiceSession.start({
       ownerKey: OWNER,
       label: input.label,
       recordingHandler: null,
       readDraft: () => {
-        const text = readAssistantText();
+        const text = unsentText.read();
         return { ownerKey: OWNER, text, selection: { start: text.length, end: text.length } };
       },
       commitDraft: input.commit,

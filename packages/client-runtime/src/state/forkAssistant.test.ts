@@ -6,7 +6,6 @@ import {
   projectsForPicker,
   recentThreadsForPicker,
   resolveAssistantProject,
-  restorableText,
   screenTextDocument,
   sharedTextLabel,
 } from "./forkAssistant.ts";
@@ -94,12 +93,5 @@ describe("assistant panel", () => {
     expect(sharedTextLabel("a text\nthat is longer than the label")).toBe(
       "“a text that is longer th…”",
     );
-  });
-
-  it("gives unsent text back for a minute", () => {
-    const unsent = { text: "half a thought", closedAt: 1_000 };
-    expect(restorableText(unsent, 60_999)).toBe("half a thought");
-    expect(restorableText(unsent, 61_000)).toBe("");
-    expect(restorableText(null, 0)).toBe("");
   });
 });

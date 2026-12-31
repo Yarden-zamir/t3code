@@ -8,6 +8,7 @@ import android.provider.Settings
 import android.view.WindowManager
 import androidx.lifecycle.Lifecycle
 import com.margelo.nitro.app.t3uikit.HybridComposerEditorView
+import com.margelo.nitro.app.t3voice.ForkRecording
 import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.Promise
 import com.margelo.nitro.core.RuntimeResources
@@ -122,9 +123,12 @@ class HybridT3Assistant : HybridT3AssistantSpec(), AutoCloseable {
     )
   }
 
-  override fun openMainWindow() {
-    val intent = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
-    (AssistantPanel.panel ?: context).startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+  override fun openMainWindow(): Boolean {
+    val panel = AssistantPanel.panel?.takeIf { AssistantPanel.isInFront } ?: return false
+    if (panel.isPhoneLocked()) return false
+    val intent = panel.packageManager.getLaunchIntentForPackage(panel.packageName) ?: return false
+    panel.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    return true
   }
 
   override fun requestMicrophone(): Promise<Boolean> {
@@ -168,6 +172,8 @@ class HybridT3Assistant : HybridT3AssistantSpec(), AutoCloseable {
 
   /** The runtime ends, for example when the app is swiped away while the panel is open. */
   override fun close() {
+    // React cannot stop it any more.
+    ForkRecording.stopSince(0)
     AssistantPanel.listen(null)
     AssistantPanel.panel?.finish()
   }

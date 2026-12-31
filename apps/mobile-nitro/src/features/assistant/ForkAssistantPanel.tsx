@@ -27,12 +27,13 @@ import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable, useTouchStart } from "../../ui/Pressable.tsx";
 import { rem, useTextRoles } from "../../ui/typography.ts";
+import { problemText } from "../upNext/forkUpNextSend.ts";
 import {
   assistantPanelAtom,
   assistantSettingsAtom,
-  readAssistantText,
-  setAssistantText,
   t3Assistant,
+  unsentText,
+  watchNewThreads,
 } from "./forkAssistant.ts";
 import {
   type AssistantMessage,
@@ -41,6 +42,7 @@ import {
   continueInApp,
   projectRefsAtom,
   sendAssistantMessage,
+  takesMessages,
 } from "./forkAssistantSend.ts";
 import { ForkAssistantTargetPicker } from "./ForkAssistantTargetPicker.tsx";
 import { type AssistantVoice, useAssistantVoice } from "./forkAssistantVoice.ts";
@@ -52,6 +54,7 @@ const NO_REFS = Atom.make(null).pipe(Atom.keepAlive);
 
 /** Fork: draws the panel once; later presses show the same view with new content. */
 export function renderAssistantPanel(): ViewController {
+  void watchNewThreads();
   const controller = new ViewController();
   renderRoot(
     <RegistryContext.Provider value={appAtomRegistry}>
@@ -74,23 +77,50 @@ function PanelRoot() {
   );
 }
 
-/** The place the owner picked, else a new thread in the project of the last one. */
+type PickedPlace = {
+  readonly type: AssistantTarget["type"];
+  readonly environmentId: EnvironmentId;
+  readonly id: string;
+};
+
+/**
+ * The place the owner picked, else a new thread in the project of the last one. A picked place that
+ * is gone leaves none, because another one is not what the owner chose.
+ */
 function useTarget() {
-  const [picked, setPicked] = useState<AssistantTarget | null>(null);
+  const [picked, setPicked] = useState<PickedPlace | null>(null);
   const projects = useAtomValue(environmentProjects.projectsAtom);
   const last = useAtomValue(preferencesAtom, (preferences) => preferences.lastThreadProject);
   const lastNew = useAtomValue(assistantSettingsAtom, (settings) => settings.lastProject);
-  const threads = useAtomValue(environmentThreadShells.visibleThreadShellsAtom);
-  const project = resolveAssistantProject({
-    projects,
-    // The app also counts the last thread that was opened.
-    recent: [lastNew, last],
-    scratchWorkspaceRoot: (environmentId) =>
-      appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId))?.scratchWorkspaceRoot,
-  });
-  const target: AssistantTarget | null =
-    picked ?? (project === null ? null : { type: "project", project });
-  return { target, setPicked, projects, threads };
+  const shells = useAtomValue(environmentThreadShells.visibleThreadShellsAtom);
+  const threads = shells.filter(takesMessages);
+  const readTarget = (): AssistantTarget | null => {
+    if (picked === null) {
+      const project = resolveAssistantProject({
+        projects,
+        // The app also counts the last thread that was opened.
+        recent: [lastNew, last],
+        scratchWorkspaceRoot: (environmentId) =>
+          appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId))
+            ?.scratchWorkspaceRoot,
+      });
+      return project === null ? null : { type: "project", project };
+    }
+    const isPicked = (entry: { readonly environmentId: EnvironmentId; readonly id: string }) =>
+      entry.environmentId === picked.environmentId && entry.id === picked.id;
+    if (picked.type === "thread") {
+      const thread = threads.find(isPicked);
+      return thread === undefined ? null : { type: "thread", thread };
+    }
+    const project = projects.find(isPicked);
+    return project === undefined ? null : { type: "project", project };
+  };
+  const target = readTarget();
+  const pick = (next: AssistantTarget) => {
+    const { environmentId, id } = next.type === "thread" ? next.thread : next.project;
+    setPicked({ type: next.type, environmentId, id });
+  };
+  return { target, isGone: picked !== null && target === null, pick, projects, threads };
 }
 
 function Panel(props: { readonly panel: AssistantPanelState }) {
@@ -99,13 +129,14 @@ function Panel(props: { readonly panel: AssistantPanelState }) {
   const m = useMessages();
   const size = useTextRoles();
   const settings = useAtomValue(assistantSettingsAtom);
-  const { target, setPicked, projects, threads } = useTarget();
+  const { target, isGone, pick, projects, threads } = useTarget();
   const environments = useAtomValue(workspaceConnections.environmentsAtom);
   const [picking, setPicking] = useState(false);
-  const [text, setText] = useState(readAssistantText);
+  const [text, setText] = useState(unsentText.read);
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set<string>());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [kept, setKept] = useState<Kept | null>(null);
   const input = useRef<TextInputRef>(null);
   useAtomMount(target?.type === "project" ? projectRefsAtom(target.project) : NO_REFS);
 
@@ -138,7 +169,7 @@ function Panel(props: { readonly panel: AssistantPanelState }) {
   ];
   const attached = (id: string) => !left.has(id) && pills.some((pill) => pill.id === id);
   const readMessage = (): AssistantMessage => ({
-    typed: readAssistantText(),
+    typed: unsentText.read(),
     panel,
     screenshot: attached("screenshot"),
     screenText: attached("screenText"),
@@ -146,8 +177,12 @@ function Panel(props: { readonly panel: AssistantPanelState }) {
     sharedImage: attached("sharedImage"),
   });
 
+  const isOpen = () => {
+    const now = appAtomRegistry.get(assistantPanelAtom);
+    return now?.isOpen === true && now.id === panel.id;
+  };
   const changeText = (next: string) => {
-    setAssistantText(next);
+    unsentText.write(next);
     setText(next);
     setError(null);
   };
@@ -157,6 +192,7 @@ function Panel(props: { readonly panel: AssistantPanelState }) {
       changeText(next);
       input.current?.setText(next);
     },
+    isOpen,
   });
   const listening = voice.isActive;
   const canSend =
@@ -165,38 +201,36 @@ function Panel(props: { readonly panel: AssistantPanelState }) {
     !listening &&
     (text.trim() !== "" || pills.some((pill) => !left.has(pill.id)));
 
-  const run = async (work: (target: AssistantTarget) => Promise<string | null>) => {
+  /** One message at a time. It takes the text, so a panel that opens meanwhile cannot send it too. */
+  const run = async (
+    work: (target: AssistantTarget, message: AssistantMessage) => Promise<string | null>,
+  ) => {
     if (target === null || busy) return;
     setBusy(true);
     setError(null);
-    const failure = await work(target);
+    const message = readMessage();
+    const claimed = unsentText.claim();
+    const failure = await work(target, message);
     if (failure === null) return;
+    unsentText.putBack(claimed);
     setBusy(false);
     setError(failure);
   };
+  const openThere = (openThread: () => void) => {
+    if (t3Assistant().openMainWindow()) openThread();
+  };
   const send = () =>
-    run(async (to) => {
-      const message = readMessage();
-      const outcome: AssistantOutcome = await sendAssistantMessage(to, message);
-      if (outcome.failure !== null) return outcome.failure;
-      // The owner can close the panel meanwhile, and write the next message.
-      if (readAssistantText() === message.typed) setAssistantText("");
-      if (appAtomRegistry.get(assistantPanelAtom)?.id !== panel.id) return null;
-      if (!appAtomRegistry.get(assistantPanelAtom)?.isOpen) return null;
-      if (settings.afterSending === "openThread") {
-        outcome.openThread();
-        t3Assistant().openMainWindow();
-      } else {
-        t3Assistant().closePanel();
-      }
+    run(async (to, message) => {
+      const outcome = await sendAssistantMessage(to, message);
+      if (outcome.type === "failed") return outcome.reason;
+      // The owner closed the panel or locked the phone meanwhile, so nothing opens.
+      if (!isOpen()) return null;
+      if (outcome.type === "kept") setKept(outcome);
+      else if (settings.afterSending === "openThread") openThere(outcome.openThread);
+      else t3Assistant().closePanel();
       return null;
     });
-  const continueThere = () =>
-    run(async (to) => {
-      const failure = await continueInApp(to, readMessage());
-      if (failure === null) setAssistantText("");
-      return failure;
-    });
+  const continueThere = () => run(continueInApp);
 
   const { foreground, placeholder, primary } = theme;
   useEffect(
@@ -229,8 +263,11 @@ function Panel(props: { readonly panel: AssistantPanelState }) {
 
   const problem =
     error ??
+    (isGone ? m(msg("This place is gone. Choose another one.")) : null) ??
     voice.error ??
     (panel.sharedImageFailed ? m(msg("The shared image could not be read.")) : null);
+
+  if (kept !== null) return <KeptNotice kept={kept} onOpen={() => openThere(kept.openThread)} />;
 
   return (
     <View
@@ -284,7 +321,9 @@ function Panel(props: { readonly panel: AssistantPanelState }) {
                 numberOfLines={1}
               >
                 {target === null
-                  ? m(msg("No project yet"))
+                  ? isGone
+                    ? m(msg("Choose where to send"))
+                    : m(msg("No project yet"))
                   : target.type === "thread"
                     ? target.thread.title.trim() || m(msg("Untitled thread"))
                     : target.project.title}
@@ -292,14 +331,20 @@ function Panel(props: { readonly panel: AssistantPanelState }) {
               <Text fontSize={size("footnote")} color={theme.muted} numberOfLines={1}>
                 {[
                   target === null
-                    ? m(msg("Connect an environment first"))
+                    ? isGone
+                      ? ""
+                      : m(msg("Connect an environment first"))
                     : target.type === "thread"
                       ? m(msg("Thread"))
                       : m(msg("New thread")),
                   environments.length > 1 && targetEnvironment !== null
                     ? environmentLabel(targetEnvironment)
                     : "",
-                  offline ? m(msg("sends when connected")) : "",
+                  !offline
+                    ? ""
+                    : target?.type === "thread"
+                      ? m(msg("not connected"))
+                      : m(msg("sends when connected")),
                 ]
                   .filter(Boolean)
                   .join(" · ")}
@@ -327,7 +372,8 @@ function Panel(props: { readonly panel: AssistantPanelState }) {
             environmentLabel={environmentLabel}
             showsEnvironment={environments.length > 1}
             onPick={(next) => {
-              setPicked(next);
+              pick(next);
+              setError(null);
               setPicking(false);
             }}
           />
@@ -410,6 +456,71 @@ function Panel(props: { readonly panel: AssistantPanelState }) {
         )}
       </View>
     </View>
+  );
+}
+
+type Kept = Extract<AssistantOutcome, { readonly type: "kept" }>;
+
+/** The message did not arrive, and waits in the composer of its thread. */
+function KeptNotice(props: { readonly kept: Kept; readonly onOpen: () => void }) {
+  const theme = useAssistantTheme();
+  const m = useMessages();
+  const size = useTextRoles();
+  const { heading, hint } = problemText(props.kept.problem);
+  return (
+    <View layout={{ width: "100%", maxWidth: 640, alignSelf: "center", padding: 8 }}>
+      <View
+        layout={{ padding: 20, gap: 12, borderWidth: 1 }}
+        style={{ background: theme.sheetSolid, cornerRadius: 28, borderColor: theme.border }}
+      >
+        <Text fontSize={size("headline")} fontWeight="medium" color={theme.foreground}>
+          {heading}
+        </Text>
+        <Text fontSize={size("body")} color={theme.secondary} numberOfLines={0}>
+          {[hint, m(msg("It waits in the thread’s composer. Send it there."))]
+            .filter(Boolean)
+            .join(" ")}
+        </Text>
+        <View layout={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
+          <TextButton label={m(msg("Close"))} onPress={() => t3Assistant().closePanel()} />
+          <TextButton label={m(msg("Open thread"))} primary onPress={props.onOpen} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** `Button` in the panel's own theme. */
+function TextButton(props: {
+  readonly label: string;
+  readonly primary?: boolean;
+  readonly onPress: () => void;
+}) {
+  const theme = useAssistantTheme();
+  const size = useTextRoles();
+  return (
+    <Pressable
+      onPress={props.onPress}
+      layout={{
+        minHeight: BUTTON_SIZE,
+        paddingLeft: 20,
+        paddingRight: 20,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+      style={{
+        cornerRadius: BUTTON_SIZE / 2,
+        background: props.primary === true ? theme.primary : theme.secondaryButton,
+      }}
+    >
+      <Text
+        fontSize={size("body")}
+        fontWeight="medium"
+        color={props.primary === true ? theme.primaryForeground : theme.secondaryButtonForeground}
+      >
+        {props.label}
+      </Text>
+    </Pressable>
   );
 }
 

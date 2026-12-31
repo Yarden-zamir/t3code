@@ -12,6 +12,7 @@ import android.service.voice.VoiceInteractionSessionService
 import android.speech.RecognitionService
 import android.speech.SpeechRecognizer
 import android.text.InputType
+import android.view.View
 import androidx.annotation.RequiresApi
 import java.lang.ref.WeakReference
 
@@ -61,18 +62,20 @@ class AssistantSession(context: Context) : VoiceInteractionSession(context) {
 
   override fun onHandleAssist(state: AssistState) {
     if (context.isPhoneLocked() || current?.get() !== this) return
+    // Without a structure nobody can tell what the window shows, so the screen stays unchecked.
     val structure = state.assistStructure ?: return
     val packageName = structure.activityComponent?.packageName.orEmpty()
-    AssistantContent.addScreen(
-      focused = state.isFocused,
-      // Set by Android for a window that forbids screenshots. The picture of it is black.
-      blocked =
-        (0 until structure.windowNodeCount).any {
-          structure.getWindowNodeAt(it).rootViewNode.isAssistBlocked
-        },
-      name = appName(packageName),
-      packageName = packageName,
-      text = if (AssistantSettings.captures(context, "screenText")) screenText(structure) else "",
+    val isPrivate = isPrivate(structure)
+    val takesText = !isPrivate && AssistantSettings.captures(context, "screenText")
+    AssistantContent.addWindow(
+      AssistantWindow(
+        isFocused = state.isFocused,
+        isPrivate = isPrivate,
+        appName = appName(packageName),
+        appPackage = packageName,
+        text = if (takesText) screenText(structure) else "",
+      ),
+      windowCount = state.count,
     )
   }
 
@@ -90,14 +93,26 @@ class AssistantSession(context: Context) : VoiceInteractionSession(context) {
 
   private fun screenText(structure: AssistStructure): String {
     val lines = LinkedHashSet<String>()
-    fun visit(node: AssistStructure.ViewNode) {
-      if (isPassword(node)) return
+    visit(structure) { node ->
       node.text?.toString()?.trim()?.takeIf(String::isNotEmpty)?.let(lines::add)
       node.contentDescription?.toString()?.trim()?.takeIf(String::isNotEmpty)?.let(lines::add)
-      for (index in 0 until node.childCount) visit(node.getChildAt(index))
+      false
     }
-    for (index in 0 until structure.windowNodeCount) visit(structure.getWindowNodeAt(index).rootViewNode)
     return lines.joinToString("\n")
+  }
+
+  /** A window with a password field on it, or one that Android marks because it forbids screenshots. */
+  private fun isPrivate(structure: AssistStructure) =
+    visit(structure) { it.isAssistBlocked || isPassword(it) }
+
+  /** Goes through the visible views until [found] says yes. */
+  private fun visit(structure: AssistStructure, found: (AssistStructure.ViewNode) -> Boolean): Boolean {
+    fun search(node: AssistStructure.ViewNode): Boolean {
+      if (node.isAssistBlocked) return found(node)
+      if (node.visibility != View.VISIBLE) return false
+      return found(node) || (0 until node.childCount).any { search(node.getChildAt(it)) }
+    }
+    return (0 until structure.windowNodeCount).any { search(structure.getWindowNodeAt(it).rootViewNode) }
   }
 
   private fun isPassword(node: AssistStructure.ViewNode): Boolean {
@@ -113,7 +128,10 @@ class AssistantSession(context: Context) : VoiceInteractionSession(context) {
       }
     if (passwordType) return true
     if (node.autofillHints?.any { it.contains("password", ignoreCase = true) } == true) return true
-    return node.htmlInfo?.attributes?.any { it.first == "type" && it.second == "password" } == true
+    if (node.htmlInfo?.attributes?.any { it.first == "type" && it.second == "password" } == true) return true
+    // Compose and web pages report a password only as its dots.
+    val text = node.text?.trim()
+    return !text.isNullOrEmpty() && text.all { it in "•●∙" }
   }
 
   companion object {

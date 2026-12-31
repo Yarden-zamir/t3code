@@ -81,6 +81,8 @@ internal object RuntimeHandover {
 
   fun mainWindowCreated(activity: NitroActivity) {
     mainWindow = WeakReference(activity)
+    // A new main window, for example after a rotation, takes every view of the app. The panel's too.
+    AssistantPanel.panel?.finish()
     if (owned == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
     activity.application.registerActivityLifecycleCallbacks(
       object : Application.ActivityLifecycleCallbacks {
@@ -105,7 +107,6 @@ internal object RuntimeHandover {
 
   private fun takeOver(activity: NitroActivity) {
     val runtime = owned ?: return
-    AssistantPanel.panel?.finish()
     // The app draws its first screen here, before the first layout, so it needs the size now.
     val content = activity.findViewById<ViewGroup>(android.R.id.content)
     val screen = activity.windowManager.currentWindowMetricsCompat()

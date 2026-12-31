@@ -134,13 +134,3 @@ export function assistantMessageText(input: {
     .filter(Boolean)
     .join("\n\n");
 }
-
-/** How long unsent text comes back after the panel closed. */
-const UNSENT_TEXT_LIFETIME_MS = 60_000;
-
-export function restorableText(
-  unsent: { readonly text: string; readonly closedAt: number } | null,
-  now: number,
-): string {
-  return unsent !== null && now - unsent.closedAt < UNSENT_TEXT_LIFETIME_MS ? unsent.text : "";
-}

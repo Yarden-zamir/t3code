@@ -36,8 +36,11 @@ export declare class T3Assistant extends HybridObject {
   /** Colors the text fields until the panel closes. The app's own colors come back then. */
   setFieldColors(text: string, placeholder: string, cursor: string): void;
 
-  /** Brings the app itself to the front, which closes the panel. */
-  openMainWindow(): void;
+  /**
+   * Brings the app itself to the front, which closes the panel. False, and nothing opens, without a
+   * panel in front or on a locked phone.
+   */
+  openMainWindow(): boolean;
 
   /** Asks over the panel. The app's own request would open in the main window. */
   requestMicrophone(): Promise<boolean>;

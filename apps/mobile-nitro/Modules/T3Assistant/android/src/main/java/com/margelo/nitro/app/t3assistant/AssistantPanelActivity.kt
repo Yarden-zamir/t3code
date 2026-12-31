@@ -3,8 +3,10 @@ package com.margelo.nitro.app.t3assistant
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.KeyguardManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
@@ -18,11 +20,13 @@ import android.widget.FrameLayout
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
 import androidx.core.view.doOnPreDraw
+import com.margelo.nitro.app.t3voice.ForkRecording
 import com.margelo.nitro.renderer.HybridViewController
 
 internal fun Context.isPhoneLocked() = getSystemService(KeyguardManager::class.java).isKeyguardLocked
@@ -75,6 +79,12 @@ class AssistantPanelActivity : AppCompatActivity() {
       return
     }
     AssistantPanel.opened(this)
+    ContextCompat.registerReceiver(
+      this,
+      screenOff,
+      IntentFilter(Intent.ACTION_SCREEN_OFF),
+      ContextCompat.RECEIVER_NOT_EXPORTED,
+    )
     window.setBackgroundDrawable(Dim())
     // AndroidHost takes the only child as the root of the app. It stays empty here.
     setContentView(FrameLayout(this))
@@ -175,10 +185,18 @@ class AssistantPanelActivity : AppCompatActivity() {
     super.onDestroy()
   }
 
+  /** The screen goes off before Android stops the window. */
+  private val screenOff =
+    object : BroadcastReceiver() {
+      override fun onReceive(context: Context, intent: Intent) = finish()
+    }
+
   // At finish, not at onDestroy: Android can take seconds to destroy a closed window.
   private fun close() {
     if (isClosed) return
     isClosed = true
+    ForkRecording.stopSince(openedAt)
+    unregisterReceiver(screenOff)
     onMicrophoneAnswer?.invoke(false)
     onMicrophoneAnswer = null
     if (::overlay.isInitialized) overlay.removeAllViews()
