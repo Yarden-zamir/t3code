@@ -50,6 +50,7 @@ To work from a [phone or browser](./remote-access.md), keep that computer awake.
 - [Appearance and themes](./appearance.md)
 - [Custom frontends on desktop](./custom-frontends.md)
 - [Shortcuts and keyboard focus](./keybindings.md)
+- [Read, select and cite with the keyboard](./keyboard-reading.md)
 
 ### Providers
 

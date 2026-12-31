@@ -4,6 +4,8 @@ export const SIZE_CHANGED_METHOD = "ui/notifications/size-changed";
 // Custom bridge forwards app shortcuts because focused frames otherwise capture them.
 export const SHORTCUTS_METHOD = "t3/notifications/shortcuts";
 export const KEY_DOWN_METHOD = "t3/notifications/keydown";
+// Fork: whether a person entered this page with the keyboard, so that keys can leave it.
+export const LEAVE_KEYS_METHOD = "t3/notifications/leave-keys";
 export const OPEN_IMAGE_METHOD = "t3/notifications/open-image";
 
 export const THEME_FRAGMENT_KEY = "t3-theme";
@@ -11,6 +13,8 @@ export const THEME_FRAGMENT_KEY = "t3-theme";
 export const CONTAIN_SCROLL_FRAGMENT_KEY = "t3-contain-scroll";
 
 export const INERT_LINKS_FRAGMENT_KEY = "t3-inert-links";
+
+export const FULLSCREEN_PARAM = "t3-fullscreen";
 
 export const FILE_PREVIEW_SCROLL_METHOD = "t3/notifications/file-preview-scroll";
 export const FILE_PREVIEW_RESTORE_SCROLL_METHOD = "t3/file-preview/restore-scroll";

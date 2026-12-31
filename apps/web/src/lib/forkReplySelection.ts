@@ -1,6 +1,7 @@
 import { ASSISTANT_CITATION_MAX_TEXT_LENGTH } from "@t3tools/contracts/assistantCitations";
 import { mathWrapperOf } from "@t3tools/shared/markdownClipboard";
 
+import { hidesCitePrompt } from "../components/focusLevels/reading/cursorSelection";
 import { captureAssistantTextRange, EXCLUDED_SELECTOR } from "./assistantTextSelection";
 import { isSelectionRectVisible, selectionClipRects } from "./selectionActions";
 
@@ -41,7 +42,7 @@ function partInReply(source: HTMLElement, range: Range): Range | null {
  * Fork: a drag easily leaves the reply, for example over the time below it, the panel beside it or
  * the composer. Then the reply on screen with the most selected text is quoted, up to its own edges.
  */
-export function captureReplyRange(viewport: HTMLElement, range: Range) {
+function captureReplyRange(viewport: HTMLElement, range: Range) {
   const exact = captureAssistantTextRange(viewport, range);
   if (exact) return exact;
   const clip = [viewport.getBoundingClientRect()];
@@ -56,6 +57,18 @@ export function captureReplyRange(viewport: HTMLElement, range: Range) {
     if (score > bestScore) [best, bestScore] = [captured, score];
   }
   return best;
+}
+
+/** Every reply that the range takes text of, in reading order, each up to its own edges. */
+export function captureReplyRanges(viewport: HTMLElement, range: Range) {
+  const exact = captureAssistantTextRange(viewport, range);
+  if (exact) return [exact];
+  return [...viewport.querySelectorAll<HTMLElement>("[data-assistant-citation-source]")].flatMap(
+    (source) => {
+      const part = range.intersectsNode(source) ? partInReply(source, range) : null;
+      return (part && captureAssistantTextRange(viewport, part)) ?? [];
+    },
+  );
 }
 
 /** Whether a line of the selected text is on screen, past the edges of the chat and of its blocks. */
@@ -82,8 +95,15 @@ function isOnScreen(viewport: HTMLElement, range: Range): boolean {
   return false;
 }
 
-/** What Cite quotes of the selection now. Null when nothing of it is in a reply on screen. */
+/**
+ * What the Cite prompt quotes of the selection now. Null when nothing of it is in a reply on
+ * screen, or when the keyboard cursor made it.
+ */
 export function captureReplySelection(viewport: HTMLElement, selection: Selection | null) {
+  return hidesCitePrompt(viewport.ownerDocument) ? null : captureVisibleReply(viewport, selection);
+}
+
+function captureVisibleReply(viewport: HTMLElement, selection: Selection | null) {
   if (selection === null || selection.isCollapsed || selection.rangeCount !== 1) return null;
   const captured = captureReplyRange(viewport, selection.getRangeAt(0));
   return captured && isOnScreen(viewport, captured.range) ? captured : null;
@@ -95,7 +115,7 @@ export function hasCitableSelection(document: Document): boolean {
   if (selection === null || selection.isCollapsed) return false;
   const chats = document.querySelectorAll<HTMLElement>("[data-assistant-citation-viewport]");
   return [...chats].some((chat) => {
-    const captured = captureReplySelection(chat, selection);
+    const captured = captureVisibleReply(chat, selection);
     return captured != null && captured.selector.text.length <= ASSISTANT_CITATION_MAX_TEXT_LENGTH;
   });
 }

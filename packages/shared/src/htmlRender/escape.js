@@ -1,6 +1,8 @@
+import { listenForLeave } from "./leave.js";
 import { KEY_DOWN_METHOD } from "./protocol.ts";
 
 if (window.parent !== window) {
+  listenForLeave();
   window.addEventListener(
     "keydown",
     (event) => {

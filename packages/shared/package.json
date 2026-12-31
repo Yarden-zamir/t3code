@@ -236,6 +236,7 @@
     "./threadMessageLinks": "./src/threadMessageLinks.ts",
     "./threadMarkers": "./src/threadMarkers.ts",
     "./messagePins": "./src/messagePins.ts",
+    "./sidebarTabEdits": "./src/sidebarTabEdits.ts",
     "./terminalThreadLaunch": "./src/terminalThreadLaunch.ts",
     "./terminalKeyMappings": "./src/terminalKeyMappings.ts"
   },

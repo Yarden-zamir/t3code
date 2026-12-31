@@ -42,6 +42,8 @@ export type ForkTimelineTarget =
       readonly messageId: MessageId;
       /** Set by "Scroll to message": the room above the message, which then gets no highlight. */
       readonly room?: number;
+      /** The message is in its place. */
+      readonly onArrive?: (rowId: string) => void;
     }
   | { readonly _tag: "position"; readonly position: RememberedTimelinePosition };
 
@@ -191,6 +193,10 @@ export function useForkMessageLinkTarget({
 
   const finish = useStableCallback((finished: string) => {
     if (finishedKey !== finished) setFinishedKey(finished);
+  });
+
+  const arrive = useStableCallback((arrived: string) => {
+    if (target?._tag === "message") target.onArrive?.(arrived);
   });
 
   // Without a row yet, load history through the message or open the fold that hides it.
@@ -347,6 +353,7 @@ export function useForkMessageLinkTarget({
       stopped = true;
       if (!position && room === undefined) highlightRow(scrollNode.ownerDocument, rowId);
       finish(key);
+      arrive(rowId);
       // ChatView's thread-open effect can run after the opt-out at the start. A position at the
       // end keeps the follow, so new output stays in view.
       if (!position?.atEnd) onManualNavigation();
@@ -370,7 +377,18 @@ export function useForkMessageLinkTarget({
       stopped = true;
       if (frame !== null) cancelAnimationFrame(frame);
     };
-  }, [finish, historySettled, key, listReady, listRef, onManualNavigation, position, room, rowId]);
+  }, [
+    arrive,
+    finish,
+    historySettled,
+    key,
+    listReady,
+    listRef,
+    onManualNavigation,
+    position,
+    room,
+    rowId,
+  ]);
 
   return {
     positioning,

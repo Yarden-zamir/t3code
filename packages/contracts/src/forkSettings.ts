@@ -699,7 +699,7 @@ export const ForkServerSettingsFields = {
     Schema.withDecodingDefault(Effect.succeed("picker")),
   ),
   /**
-   * Fork: the long-press menu of a mobile message offers Pin and Unpin (`pinnedMessages`). A
+   * Fork: a message in the mobile app has a pin button, and Chats lists the pins. A
    * server setting, because the mobile app has no fork client settings.
    */
   mobileMessagePins: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),

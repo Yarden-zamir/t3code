@@ -145,6 +145,7 @@ import { useIOSChromePosture } from "../../ui/chromePosture.ts";
 import { appearanceTypographyAtom } from "../../ui/fonts.ts";
 import { KeyboardInset } from "../../ui/KeyboardInset.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
+import { useForkPinsEntry } from "../pins/ForkMessagePin.tsx";
 import { ForkUpNextLine } from "../upNext/ForkUpNextLine.tsx";
 import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
@@ -817,6 +818,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   // apps/mobile reaches these from its command palette and the thread row; Nitro has no palette.
   const threadMenuItems = [
     ...activityMenuItems,
+    ...useForkPinsEntry(threadRef),
     ...(hasDevin && editorCwd !== null
       ? [
           {

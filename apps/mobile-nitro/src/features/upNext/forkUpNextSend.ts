@@ -118,23 +118,33 @@ export function useSendsDraft(key: string): boolean {
   return hasContent && isNoted && guard?.content !== content;
 }
 
+/** A draft that came back after a send. The button leaves it to the user. */
+export const guardReturnedDraft = (key: string) =>
+  setGuard(key, { content: readContent(key), cameBack: true });
+
+export function problemText(problem: SendProblem) {
+  return problem === "refused"
+    ? { heading: m(msg("Message not sent")), hint: null }
+    : {
+        heading: m(msg("Message may not have been sent")),
+        hint: m(msg("Delivery is unconfirmed. The original message may still arrive.")),
+      };
+}
+
 /**
  * Says that a message did not arrive, or that nobody confirmed it. It needs nothing of the list,
  * which can be off by now. A dialog, because a toast is gone after three seconds, and nobody waits
  * for this one.
  */
-async function tellProblem(
+export async function tellProblem(
   threadRef: ScopedThreadRef,
   title: string | undefined,
   problem: SendProblem,
 ): Promise<void> {
   const { environmentId, threadId } = threadRef;
-  const isRefused = problem === "refused";
-  const hint = isRefused
-    ? null
-    : m(msg("Delivery is unconfirmed. The original message may still arrive."));
+  const { heading, hint } = problemText(problem);
   const opens = await confirm({
-    title: isRefused ? m(msg("Message not sent")) : m(msg("Message may not have been sent")),
+    title: heading,
     message: [title, hint].filter(Boolean).join("\n\n"),
     confirmText: m(msg("Open thread")),
   });
@@ -215,5 +225,5 @@ export async function sendAndGoOn(threadRef: ScopedThreadRef, sendsDraft: boolea
   };
   await sendOnward(key, onward, () => composer.send());
   // The text is back by now, and nobody typed it again.
-  if (hasFailed) setGuard(key, { content: readContent(key), cameBack: true });
+  if (hasFailed) guardReturnedDraft(key);
 }

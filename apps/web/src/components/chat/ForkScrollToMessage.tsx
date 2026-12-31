@@ -20,6 +20,7 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { isElementOfAnyWindow } from "../../lib/ownerWindow";
 import { isInSideChatPane } from "../../lib/sideChatPane";
 import { observeResize } from "../../lib/observeResize";
+import { cursorOfChat } from "../focusLevels/reading/cursorOfChat";
 import { ShortcutTooltip, useMenuItemShortcut } from "../focusLevels/ShortcutHint";
 import { registerFocusLevelCommands } from "../focusLevels/useFocusLevelShortcuts";
 import { Button } from "../ui/button";
@@ -118,7 +119,14 @@ export function useForkScrollToMessage(
     setJump({
       over: forkMessageLink?.key,
       link: {
-        target: { _tag: "message", messageId: MessageId.make(messageId), room: TOP_ROOM_PX },
+        target: {
+          _tag: "message",
+          messageId: MessageId.make(messageId),
+          room: TOP_ROOM_PX,
+          onArrive: (rowId) => {
+            if (viewport) cursorOfChat(viewport.scrollNode)?.startAt(rowId);
+          },
+        },
         key: `scroll-to-message:${jumpCount}`,
         threadKey: routeThreadKey,
         synced: true,

@@ -31,6 +31,8 @@ export interface ForkBrowserCaptureBridge {
     readonly report: (event: ForkBrowserCaptureReport) => Promise<void>;
     readonly onLease: (listener: (command: ForkBrowserCaptureCommand) => void) => () => void;
   };
+  /** Whether the keyboard cursor is in an inline page. Shift+Escape and F6 then leave it. */
+  readonly forkSetInlinePageEntered?: (entered: boolean) => Promise<void>;
 }
 
 // Upstream `pendingStages` covers the server capture stages. Only the native placement is fork.

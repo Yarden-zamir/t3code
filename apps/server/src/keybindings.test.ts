@@ -295,9 +295,9 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
       yield* keybindings.syncDefaultKeybindingsOnStartup;
       const persisted = yield* readKeybindingsConfig(keybindingsConfigPath);
       assert.deepEqual(
-        // Fork: its right panel tab defaults also use Ctrl+Tab, outside the terminal.
+        // Fork: its right panel and timeline defaults use Tab too.
         persisted.filter(
-          (rule) => rule.key.endsWith("+tab") && !rule.command.startsWith("rightPanel."),
+          (rule) => rule.key.endsWith("+tab") && !/^(rightPanel|timeline)\./.test(rule.command),
         ),
         [
           { key: "ctrl+tab", command: "thread.next", when: "isDesktop" },
@@ -332,9 +332,9 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
       const tabRulesAfterSync = Effect.gen(function* () {
         yield* keybindings.syncDefaultKeybindingsOnStartup;
         const persisted = yield* readKeybindingsConfig(keybindingsConfigPath);
-        // Fork: its right panel tab defaults also use Ctrl+Tab, outside the terminal.
+        // Fork: its right panel and timeline defaults use Tab too.
         return persisted.filter(
-          (rule) => rule.key.endsWith("+tab") && !rule.command.startsWith("rightPanel."),
+          (rule) => rule.key.endsWith("+tab") && !/^(rightPanel|timeline)\./.test(rule.command),
         );
       });
       const tabRulesAfterUpgrade = Effect.fnUntraced(function* (rules: readonly KeybindingRule[]) {

@@ -25,6 +25,7 @@ import * as KitshnGrants from "./KitshnGrants.ts";
 import { fixedKitshnGrants } from "./KitshnGrants.testkit.ts";
 import * as KitshnProvider from "./KitshnProvider.ts";
 import * as KitshnSettingsSync from "./KitshnSettingsSync.ts";
+import { editSidebarTabs } from "../sidebarTabEdit.ts";
 
 const { effectiveSettings } = KitshnSettingsSync;
 
@@ -691,5 +692,100 @@ describe("saveForAll", () => {
       expect(machine.kitshn.shared.server).toEqual({ keybindingSync: true });
       expect(yield* machine.commands()).toEqual(["terminal.toggle"]);
     }).pipe(Effect.provide(machineLayer())),
+  );
+});
+
+describe("a change of one sidebar tab", () => {
+  const tab = (name: string, more: object = {}) => ({ id: "work", name, rules: [], ...more });
+  const shared = (tabs: ReadonlyArray<object>, more: object = {}) => ({
+    sidebarTabs: { tabs, assignments: {}, defaultTab: {}, ...more },
+  });
+  const rename = { type: "set", tabId: "work", name: "Office" } as const;
+  const tabsOf = ({ server }: ScopedSettingValues) => server["sidebarTabs"];
+
+  it.effect("goes onto newer tabs of kitshn that did not apply here yet", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      const { kitshn, settings } = machine;
+      const before = both({}, shared([tab("Work", { icon: "star" })]));
+      const newer = shared([tab("Work", { icon: "rocket" }), { ...tab("New"), id: "new" }]);
+      kitshn.shared = { server: newer, client: {} };
+      const merged = shared([tab("Office", { icon: "rocket" }), { ...tab("New"), id: "new" }]);
+      yield* machine.live([
+        before,
+        Effect.gen(function* () {
+          const answer = yield* editSidebarTabs(settings, machine.sync())(rename);
+          expect(answer).toEqual({
+            outcome: "saved",
+            tabs: merged.sidebarTabs,
+            shared: "published",
+          });
+        }),
+        both({}, newer),
+        both({}, merged),
+      ]);
+      expect(tabsOf(kitshn.shared)).toEqual(merged.sidebarTabs);
+      expect((yield* settings.getSettings).sidebarTabs).toEqual(merged.sidebarTabs);
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
+  it.effect("says that its tab is gone from the newer tabs, and leaves them", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      const { kitshn, settings } = machine;
+      const newer = shared([{ ...tab("New"), id: "new" }]);
+      kitshn.shared = { server: newer, client: {} };
+      yield* machine.live([
+        both({}, shared([tab("Work")])),
+        Effect.gen(function* () {
+          const { outcome } = yield* editSidebarTabs(settings, machine.sync())(rename);
+          expect(outcome).toBe("gone");
+        }),
+      ]);
+      expect(tabsOf(kitshn.shared)).toEqual(newer.sidebarTabs);
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
+  it.effect("brings along a change that could not be shared before it", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      const { kitshn, settings } = machine;
+      const before = shared([tab("Work")]);
+      kitshn.shared = { server: before, client: {} };
+      kitshn.answers = false;
+      yield* machine.live([
+        both({}, before),
+        Effect.gen(function* () {
+          const edit = editSidebarTabs(settings, machine.sync());
+          expect((yield* edit(rename)).shared).toBe("failed");
+          kitshn.answers = true;
+          yield* edit({ type: "set", tabId: "work", icon: "rocket" });
+        }),
+      ]);
+      expect(tabsOf(kitshn.shared)).toEqual(
+        shared([tab("Office", { icon: "rocket" })]).sidebarTabs,
+      );
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
+  it.effect("keeps what a newer version stored, in the file and in kitshn", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      const { kitshn, settings } = machine;
+      const later = { later: { on: true } };
+      const rule = { field: "title", operator: "is", values: ["a"], ...later };
+      const from = (name: string) =>
+        shared([tab(name, { rules: [rule], ...later })], { defaultTab: later, ...later });
+      kitshn.shared = { server: from("Work"), client: {} };
+      yield* machine.live([
+        both({}, from("Work")),
+        Effect.suspend(() => editSidebarTabs(settings, machine.sync())(rename)),
+      ]);
+      expect(tabsOf(kitshn.shared)).toEqual(from("Office").sidebarTabs);
+      const { settingsPath } = yield* ServerConfig.ServerConfig;
+      const file = JSON.parse(yield* (yield* FileSystem.FileSystem).readFileString(settingsPath));
+      // The file leaves out empty values.
+      expect({ assignments: {}, ...file.sidebarTabs }).toEqual(from("Office").sidebarTabs);
+    }).pipe(Effect.provide(managedLayer({}))),
   );
 });

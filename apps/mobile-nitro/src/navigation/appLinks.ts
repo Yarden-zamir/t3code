@@ -189,6 +189,7 @@ const SETTINGS_PAGES: Readonly<Record<string, SettingsLinkScreen>> = {
   "follow-ups": { name: "Chat" },
   keyboard: { name: "Keyboard" },
   keybindings: { name: "Keyboard" },
+  assistant: { name: "Assistant" },
   voice: { name: "Voice" },
   microphone: { name: "Voice" },
   providers: { name: "Providers" },
