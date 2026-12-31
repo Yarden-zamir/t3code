@@ -68,6 +68,9 @@ export function openFirst<T>(
   );
 }
 
+/** How long a pick counts, as in `@t3tools/shared/paletteSearch`. */
+const PICK_WINDOW_MS = 21 * 24 * 60 * 60 * 1000;
+
 /** `rankMessageMatches` for the palette, sorted before a limit cuts the list. */
 export const rankPaletteMessages =
   (filter: CommandPaletteQueryFilter): typeof rankMessageMatches =>
@@ -77,7 +80,10 @@ export const rankPaletteMessages =
     const query = pickedQuery(normalizedQuery);
     return openFirst(ranked, (match) => {
       const thread = subjectOf(match);
-      return thread?.settled && !thread.opens?.picks.some((pick) => pick.query === query);
+      return (
+        thread?.settled &&
+        !thread.opens?.picks.some((pick) => pick.query === query && now - pick.at <= PICK_WINDOW_MS)
+      );
     });
   };
 

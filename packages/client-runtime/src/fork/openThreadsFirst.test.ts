@@ -54,12 +54,15 @@ describe("matches in messages with @", () => {
     quality: 1,
     hits: 1,
   }));
-  const ranked = (filter: "threads" | null, query = "garden") =>
-    rankPaletteMessages(filter)(matches, ({ id }) => subjects[id], query, 0).map(({ id }) => id);
+  const ranked = (filter: "threads" | null, query = "garden", now = 0) =>
+    rankPaletteMessages(filter)(matches, ({ id }) => subjects[id], query, now).map(({ id }) => id);
 
   it("come before settled threads, except one that was picked for this query", () => {
     expect(ranked("threads").at(-1)).toBe("settled");
+    expect(ranked("threads").at(0)).toBe("picked");
     expect(ranked("threads", "gard").at(0)).toBe("open");
+    const later = 22 * 24 * 60 * 60 * 1000;
+    expect(ranked("threads", "garden", later).at(0)).toBe("open");
   });
 
   it("start a new order when @ is added to a finished search", () => {
