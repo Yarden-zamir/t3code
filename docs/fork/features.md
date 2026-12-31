@@ -792,7 +792,7 @@ The composer submit menu has **Send and go to next unread thread**. It sends, th
 
 ### Go past a thread with an empty composer
 
-With an empty composer, `composer.sendAndNextThread` sends nothing and opens the thread that a send would open next. `composer.sendAndNextUnread` does the same with the next unread thread. A working turn continues, and queued messages stay as they are. User guide: [Start in the background and multi-model runs](../user/thread-sidebar.md#start-in-the-background-and-multi-model-runs).
+With an empty composer, `composer.sendAndNextThread` sends nothing and opens the thread that a send would open next. `composer.sendAndNextUnread` does the same with the next unread thread. A working turn continues, and queued messages stay as they are. User guide: [Start in the background and multi-model runs](../user/thread-sidebar.md#start-a-thread).
 
 - **Setting:** none, it is part of the two commands. The default key of `composer.sendAndNextThread` applies only in an idle thread. For a working thread, give your rule `(!turnRunning || composerEmpty)`.
 - **Works on:** web, desktop. The mobile apps do not have these commands.
