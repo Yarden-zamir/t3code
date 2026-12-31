@@ -23,6 +23,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
@@ -344,11 +345,26 @@ class T3TerminalView(context: Context) : LinearLayout(context) {
     } else {
       rawBottom
     }
-    if (bottom != imeBottomInsetPx) {
+    val edges = forkUncoveredEdges(insets)
+    if (bottom != imeBottomInsetPx || edges != forkEdges) {
       imeBottomInsetPx = bottom
-      setPadding(paddingLeft, paddingTop, paddingRight, imeBottomInsetPx)
+      forkEdges = edges
+      setPadding(edges.left, edges.top, edges.right, imeBottomInsetPx)
       post { emitResize() }
     }
+  }
+
+  // Fork: without the header above it, the text would run under the clock and the camera.
+  private var forkEdges = Insets.NONE
+
+  private fun forkUncoveredEdges(insets: WindowInsetsCompat): Insets {
+    if (!isAttachedToWindow || width <= 0) return forkEdges
+    val bars = insets.getInsets(
+      WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+    )
+    val (x, y) = IntArray(2).also(::getLocationInWindow)
+    val right = rootView.width - (x + width)
+    return Insets.of(max(0, bars.left - x), max(0, bars.top - y), max(0, bars.right - right), 0)
   }
 
   override fun onAttachedToWindow() {
@@ -371,6 +387,8 @@ class T3TerminalView(context: Context) : LinearLayout(context) {
   override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
     super.onSizeChanged(width, height, oldWidth, oldHeight)
     if (width != oldWidth || height != oldHeight) post { emitResize() }
+    // Fork: a rotation brings the insets before the new size, which they are measured against.
+    post { ViewCompat.requestApplyInsets(this) }
   }
 
   override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
