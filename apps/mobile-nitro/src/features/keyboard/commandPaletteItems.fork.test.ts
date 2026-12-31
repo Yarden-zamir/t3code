@@ -41,4 +41,24 @@ describe("command palette @ filter (fork)", () => {
       expect.arrayContaining(["action", "project", "env:thread"]),
     );
   });
+
+  it("lists open threads before settled ones", () => {
+    const settled = (key: string, title: string): CommandPaletteItem => ({
+      ...item(key, title, "thread"),
+      threadSearch: { title, activityAt: NOW, settled: true },
+    });
+    const list = [
+      settled("old", "Garden plan"),
+      settled("old-message", "Compost"),
+      item("open", "Plan the garden", "thread"),
+      item("open-message", "Watering", "thread"),
+    ];
+    expect(keys(filterCommandPaletteItems(list, "@garden", [], NOW))).toEqual(["open", "old"]);
+    expect(keys(filterCommandPaletteItems(list, "@", [], NOW))).toEqual([
+      "open",
+      "open-message",
+      "old",
+      "old-message",
+    ]);
+  });
 });

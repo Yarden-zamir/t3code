@@ -7,7 +7,6 @@ import {
   PALETTE_SECONDARY_LIMIT,
   PALETTE_THREAD_LIMIT,
   projectSearchPathTerm,
-  rankSearchGroups,
   scoreSearchTerms,
   scoreThreadSearch,
   type SearchMatchHint,
@@ -46,7 +45,7 @@ import { type ReactNode } from "react";
 import { mSource, msg } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
-import { parseCommandPaletteQuery } from "./forkCommandPaletteFilter";
+import { paletteFilter, rankPaletteGroups } from "./forkCommandPaletteFilter";
 import type { Project, SidebarThreadSummary, Thread } from "../types";
 
 export const RECENT_THREAD_LIMIT = 12;
@@ -649,18 +648,12 @@ export function filterCommandPaletteGroups(
     );
   }
 
-  const parsedQuery = parseCommandPaletteQuery(input.query);
-  // Fork: a submenu has no threads, so `@` there is plain text.
-  const filter = input.isInSubmenu && parsedQuery.filter === "threads" ? null : parsedQuery.filter;
-  const isActionsFilter = filter === "actions";
-  const searchQuery = filter ? parsedQuery.search : input.query;
+  const palette = paletteFilter(input);
+  const { filter, isActionsFilter, searchQuery } = palette;
   const normalizedQuery = foldSearchQuery(searchQuery);
 
   if (normalizedQuery.length === 0) {
-    if (filter) {
-      const kept = isActionsFilter ? "actions" : "recent-threads";
-      return input.activeGroups.filter((group) => group.value === kept);
-    }
+    if (filter) return palette.withoutQuery(input.activeGroups);
     return [...input.activeGroups];
   }
 
@@ -718,7 +711,8 @@ export function filterCommandPaletteGroups(
   );
   const phraseValues = new Set(phraseItems.map((item) => item.value));
   const now = input.now ?? Date.now();
-  const ranked = rankSearchGroups(
+  const ranked = rankPaletteGroups(
+    filter,
     searchableGroups.map((group) => {
       if (group.value !== "threads-search") return { group, items: group.items };
       let secondaryCount = 0;

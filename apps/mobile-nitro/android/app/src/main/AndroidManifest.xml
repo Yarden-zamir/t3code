@@ -68,6 +68,8 @@
         android:resource="@xml/file_paths" />
     </provider>
 
+    <!-- Fork: Firebase contacts Google only after the owner turns push on. -->
+    <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
     <service
       android:name="com.margelo.nitro.app.t3platform.T3FirebaseMessagingService"
       android:exported="false">
