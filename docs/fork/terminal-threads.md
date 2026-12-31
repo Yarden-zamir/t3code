@@ -38,23 +38,12 @@ program and subcommand of the command (`git push`, `npm run dev`), or after the 
   that is not async must end first. If that setup script fails, the worktree is removed.
   An async setup script that fails keeps the worktree, and the setup progress shows the failure.
 - In a project folder that is no Git repository but tracks repositories, New worktree gives
-  each chosen repository a worktree, as for a new chat. On mobile, choose New worktree in the
-  new thread before you tap Terminal. If you change the choices while the worktree is made, the
+  each chosen repository a worktree, as for a new chat. If you change the choices while the worktree is made, the
   terminal does not take it, and you create it again. The first worktree stays on the disk.
 - A draft prepares one worktree at a time, also when several clients show it. Another client with
   the same choices gets the same worktree. With other choices, cancel the running one first.
 - While the worktree is set up, Cancel stops it, and Work locally runs the shell in the
   project folder instead.
-
-On the phone app, start a new thread in a project, then tap Terminal next to the workspace and
-branch controls. A terminal thread needs a project folder, so Terminal shows only when the new
-thread has a project. No project counts: its shell runs in the scratch folder. Choose the shell
-and the folder: the project folder, an existing worktree, or a new worktree. A new worktree
-starts from the base branch of the new thread. Tap Open terminal. The thread starts at once and
-opens on the terminal screen. A new worktree shows its setup first, and a setup script that is
-not async must end first. If it fails, the setup progress shows the failure. Under Details,
-Cancel stops the setup, and Work locally stops it and selects the project folder. Your prompt
-stays for the next new thread in the project.
 
 The screen is the header of a normal thread above the terminal. `mod+j` opens the drawer
 for more terminals of the thread. The Move to a terminal thread button of the drawer, in a
@@ -116,7 +105,7 @@ A bell, or a command of 10 seconds or more that ends, moves the terminal thread 
 the inbox. The folder sidebar sorts threads by the last message that you sent. There, a terminal
 thread also moves up at its last bell or ended command.
 
-With Web Push or the push of the fork Android app on, a phone also gets a notification for a bell (Input needed) and for a command
+With Web Push on, a phone also gets a notification for a bell (Input needed) and for a command
 of 10 seconds or more that ends (Program done or Program failed).
 
 ## Shell exit

@@ -2,7 +2,7 @@
 
 [Download the desktop app](https://t3.codes/download) or install the CLI below on the computer with your code. For local use, choose **Skip for now** at T3 Connect sign-in. On the Welcome page choose **Set up** for one [provider](#providers), install it if needed and sign in. Choose **Start**, open a folder and select [New thread](./thread-sidebar.md#start-a-thread).
 
-Fork: these commands and store links install upstream T3 Code. For the fork, see [Install the fork](../fork/operations.md#install-the-fork) and [Android APK](../fork/features.md#android-apk).
+Fork: these commands and store links install upstream T3 Code. For the fork, see [Install the fork](../fork/operations.md#install-the-fork) and [Nitro APK](../fork/features.md#nitro-apk).
 
 ## Command line
 
