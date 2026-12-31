@@ -507,6 +507,7 @@ class HybridT3Platform : HybridT3PlatformSpec() {
   override fun setForegroundSuppressedDeepLink(deepLink: String?) {
     AndroidAppEvents.setForegroundSuppressedDeepLink(deepLink)
     T3AgentNotifications.setThreadOnScreen(deepLink)
+    ForkNativePush.setThreadOnScreen(AndroidHost.context, deepLink)
   }
 
   private fun currentNotificationPermission(): String {

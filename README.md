@@ -128,7 +128,7 @@ The fork uses the same data folder as upstream, `~/.t3`, and gets its updates fr
 - **[Installed web app](docs/fork/features.md#installed-web-app):** each server web app installs as an app, with an offline page and an app badge.
 - **[In-app notification options](docs/fork/features.md#in-app-notification-options):** choose which notifications appear and how long they stay. Open a thread now or make it next.
 - **[Web Push](docs/fork/features.md#web-push):** a phone gets thread notifications from the installed web app while the app is closed.
-- **[Native push](docs/fork/features.md#native-push):** encrypted thread notifications on the phone from each server through FCM, without T3 Connect. Planned for Nitro.
+- **[Native push](docs/fork/features.md#native-push):** encrypted thread notifications on the phone from each server through FCM, without T3 Connect.
 - **[Thread card layouts](docs/fork/features.md#thread-card-layouts):** build the thread card from its elements, for desktop, mobile and the browser extension.
 - **[Local server groups](docs/fork/features.md#local-server-groups):** the browser Local servers list also shows servers that no T3 terminal started.
 - **[Themes](docs/fork/features.md#themes):** the theme that you select carries its shape, fonts, canvas pattern, user CSS and icons. The fork app uses the Tick3d lightning icon.

@@ -41,6 +41,31 @@
   "b3b7504e84ed0965": "Bloque tout contact réseau que vous n'avez pas lancé. Désactivé garde les types recommandés : mises à jour de T3 Code et des fournisseurs et kitshn activés, T3 Connect et la télémétrie d'utilisation désactivés.",
   "64425402ce119ee6": "Hide advanced",
   "1e744044a1e16be3": "One switch per kind of contact.",
+  "85070393668c6a27": "Cette version de l’app n’a pas de service push. Installez une version plus récente.",
+  "ba23bf0db59ef426": "Le service push de Google n’a pas répondu. Vérifiez votre connexion et réessayez.",
+  "06137f24e850b333": "Aucun environnement connecté n’a accepté cet appareil. Les notifications commenceront dès qu’un environnement se connectera.",
+  "6fc9884db98c17aa": "Test envoyé",
+  "3c3f9ad3e9ebd711": [
+    "Notification de test envoyée depuis ",
+    [
+      "count",
+      "plural",
+      {
+        "many": [["count"], " environnements"],
+        "one": [["count"], " environnement"],
+        "other": [["count"], " environnements"]
+      }
+    ],
+    "."
+  ],
+  "182b3c77dc557d2a": [
+    "Réponse des environnements : ",
+    ["answers"],
+    ". Pour no-key, un environnement a besoin de sa clé FCM (t3 native-push set-key)."
+  ],
+  "192bb51838a88629": "Aucun environnement connecté. Connectez un environnement et réessayez.",
+  "d8f6982757eed755": "Chaque environnement connecté avertit ce téléphone quand un fil a besoin de vous, se termine ou échoue.",
+  "a37f38535c1cb889": "Envoyer une notification de test",
   "957cb1814ba23d25": "Discussions annexes dans des discussions annexes",
   "0f6349be2793c152": "Lancez une discussion annexe depuis une autre discussion annexe, à n’importe quelle profondeur. Chacune s’ouvre depuis la ligne des discussions annexes de celle d’où elle vient.",
   "6bd7e3ebf64a55d4": "Saisis un port entre 1024 et 65535.",

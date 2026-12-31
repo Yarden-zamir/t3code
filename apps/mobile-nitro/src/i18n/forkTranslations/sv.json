@@ -41,6 +41,23 @@
   "b3b7504e84ed0965": "Blockerar all nätverkskontakt som du inte har startat. Av behåller de rekommenderade typerna: uppdateringar av T3 Code och leverantörer samt kitshn på, T3 Connect och användningstelemetri av.",
   "64425402ce119ee6": "Hide advanced",
   "1e744044a1e16be3": "One switch per kind of contact.",
+  "85070393668c6a27": "Den här appversionen har ingen pushtjänst. Installera en nyare version.",
+  "ba23bf0db59ef426": "Googles pushtjänst svarade inte. Kontrollera anslutningen och försök igen.",
+  "06137f24e850b333": "Ingen ansluten miljö godkände den här enheten. Aviseringar börjar när en miljö ansluter.",
+  "6fc9884db98c17aa": "Test skickat",
+  "3c3f9ad3e9ebd711": [
+    "Skickade en testavisering från ",
+    ["count", "plural", { "one": [["count"], " miljö"], "other": [["count"], " miljöer"] }],
+    "."
+  ],
+  "182b3c77dc557d2a": [
+    "Miljöerna svarade: ",
+    ["answers"],
+    ". Vid no-key behöver en miljö sin FCM-nyckel (t3 native-push set-key)."
+  ],
+  "192bb51838a88629": "Ingen ansluten miljö. Anslut en miljö och försök igen.",
+  "d8f6982757eed755": "Varje ansluten miljö aviserar den här telefonen när en tråd behöver dig, blir klar eller misslyckas.",
+  "a37f38535c1cb889": "Skicka en testavisering",
   "957cb1814ba23d25": "Sidochattar i sidochattar",
   "0f6349be2793c152": "Starta en sidochatt inifrån en annan sidochatt, på valfritt djup. Var och en öppnas från sidochattraden i den chatt den kom från.",
   "6bd7e3ebf64a55d4": "Ange en port från 1024 till 65535.",

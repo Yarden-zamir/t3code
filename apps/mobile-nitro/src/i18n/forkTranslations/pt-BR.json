@@ -41,6 +41,31 @@
   "b3b7504e84ed0965": "Bloqueia todo contato de rede que você não iniciou. Desligado mantém os tipos recomendados: atualizações do T3 Code e dos provedores e kitshn ligados, T3 Connect e telemetria de uso desligados.",
   "64425402ce119ee6": "Hide advanced",
   "1e744044a1e16be3": "One switch per kind of contact.",
+  "85070393668c6a27": "Esta versão do app não tem serviço de push. Instale uma versão mais recente.",
+  "ba23bf0db59ef426": "O serviço de push do Google não respondeu. Verifique sua conexão e tente novamente.",
+  "06137f24e850b333": "Nenhum ambiente conectado aceitou este dispositivo. As notificações começam quando um ambiente se conectar.",
+  "6fc9884db98c17aa": "Teste enviado",
+  "3c3f9ad3e9ebd711": [
+    "Notificação de teste enviada de ",
+    [
+      "count",
+      "plural",
+      {
+        "many": [["count"], " ambientes"],
+        "one": [["count"], " ambiente"],
+        "other": [["count"], " ambientes"]
+      }
+    ],
+    "."
+  ],
+  "182b3c77dc557d2a": [
+    "Os ambientes responderam: ",
+    ["answers"],
+    ". Com no-key, um ambiente precisa da sua chave FCM (t3 native-push set-key)."
+  ],
+  "192bb51838a88629": "Nenhum ambiente conectado. Conecte um ambiente e tente novamente.",
+  "d8f6982757eed755": "Cada ambiente conectado avisa este telefone quando uma conversa precisa de você, termina ou falha.",
+  "a37f38535c1cb889": "Enviar uma notificação de teste",
   "957cb1814ba23d25": "Chats laterais dentro de chats laterais",
   "0f6349be2793c152": "Inicie um chat lateral de dentro de outro chat lateral, em qualquer profundidade. Cada um abre pela linha de chats laterais do chat de onde veio.",
   "6bd7e3ebf64a55d4": "Digite uma porta de 1024 a 65535.",

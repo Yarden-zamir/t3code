@@ -30,6 +30,7 @@ import { msg, type Msg } from "gt-i18n";
 import { useState } from "react";
 
 import { m, useMessages } from "../../i18n/messages.ts";
+import { nativePush } from "../notifications/forkNativePush.ts";
 import { copyText } from "../../platform/native.ts";
 import { relayEnvironmentDiscovery } from "../../state/cloud.ts";
 import { environmentCatalog, environmentPresentations } from "../../state/environments.ts";
@@ -107,7 +108,10 @@ export async function removeEnvironment(environmentId: EnvironmentId): Promise<b
     );
   }
   if (choice !== removeIndex) return false;
-  const result = await runAtomCommand(appAtomRegistry, environmentCatalog.remove, environmentId);
+  // Fork: its pushes stop.
+  const result = await nativePush.leave(environmentId, () =>
+    runAtomCommand(appAtomRegistry, environmentCatalog.remove, environmentId),
+  );
   return result._tag === "Success";
 }
 
