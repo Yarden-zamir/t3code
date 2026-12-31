@@ -279,17 +279,19 @@ function NewTerminal(props: { readonly draft: NewChatDraft }) {
   const blocked =
     project === null
       ? m(msg("Choose a project to start a terminal."))
-      : !available
-        ? m(msg("Terminal threads are off on this machine."))
-        : shells.length === 0
-          ? m(msg("Loading the shells of this machine…"))
-          : !context.isScratchDraft && context.branchesResult._tag === "Initial"
-            ? m(msg("Still reading the project's branches."))
-            : worktree === undefined &&
-                context.wantsWorktree &&
-                (newWorktree ? !canPrepare || baseRef === null : branchesFailed)
-              ? m(msg("A new worktree is not possible here. Choose another folder."))
-              : null;
+      : context.config === null || context.target?.connected !== true
+        ? m(msg`${{ environment: context.target?.label ?? "" }} is not connected.`)
+        : !available
+          ? m(msg("Terminal threads are off on this machine."))
+          : shells.length === 0
+            ? m(msg("Loading the shells of this machine…"))
+            : !context.isScratchDraft && context.branchesResult._tag === "Initial"
+              ? m(msg("Still reading the project's branches."))
+              : worktree === undefined &&
+                  context.wantsWorktree &&
+                  (newWorktree ? !canPrepare || baseRef === null : branchesFailed)
+                ? m(msg("A new worktree is not possible here. Choose another folder."))
+                : null;
   const note = creation.phase === "failed" ? creation.message : blocked;
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>

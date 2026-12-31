@@ -478,7 +478,9 @@ function ThreadTerminal(props: {
     void pasteSession.write(resolved.data, writeInput);
   };
 
+  const fitHeader = Fork.useHeaderRoom(props.inspector === undefined);
   const handleResize = (size: { readonly cols: number; readonly rows: number }) => {
+    fitHeader(size);
     cacheTerminalGridSize({ environmentId, threadId, terminalId }, size);
     terminalSessionDriver.reportGridSize(size);
   };

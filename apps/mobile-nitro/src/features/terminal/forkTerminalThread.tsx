@@ -16,12 +16,14 @@ import {
 import { DEFAULT_TERMINAL_ID } from "@t3tools/contracts/terminal";
 import { terminalThreadLaunch } from "@t3tools/shared/terminalThreadLaunch";
 import { msg } from "gt-i18n";
+import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
 import { type ReactNode, useEffect, useState } from "react";
 
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import { useAppForeground, useIsFocused } from "../../lib/screenState.ts";
 import { copyText } from "../../platform/native.ts";
+import type { DetailRoutes } from "../../routes.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import {
   readEnvironmentScope,
@@ -60,6 +62,25 @@ export function useTerminalId(
 ): string | null {
   const terminalThread = useIsTerminalThread(threadRef);
   return asked?.trim() ? asked : terminalThread ? DEFAULT_TERMINAL_ID : null;
+}
+
+// With the header hidden, a phone in landscape shows about five rows above the keyboard. Between
+// the limits nothing changes, so the header does not flicker.
+const HIDE_HEADER_AT_ROWS = 4;
+const SHOW_HEADER_ABOVE_ROWS = 14;
+
+/**
+ * Hides the header while the terminal has almost no rows left, as in landscape with the keyboard
+ * open, so the prompt stays in view. Returns what takes the measured rows.
+ */
+export function useHeaderRoom(ownsHeader: boolean): (size: { readonly rows: number }) => void {
+  const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    if (ownsHeader) navigation.setOptions({ headerShown: !hidden });
+  }, [hidden, navigation, ownsHeader]);
+  return ({ rows }) =>
+    setHidden((current) => rows <= (current ? SHOW_HEADER_ABOVE_ROWS : HIDE_HEADER_AT_ROWS));
 }
 
 /** How a terminal ends: the main one of a terminal thread stays on screen with its output. */
