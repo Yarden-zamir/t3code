@@ -60,6 +60,7 @@ import { WrappedScreen } from "../features/wrapped/WrappedScreen.tsx";
 import type { MessageResolver } from "../i18n/messages.ts";
 import type { DetailRoutes } from "../routes.ts";
 import { sideSafe } from "../ui/sideSafe.tsx";
+import { forkDetailScreens } from "./forkDetailScreens.tsx";
 
 const SideSafePullRequestDiff = sideSafe(PullRequestDiffScreen);
 const SideSafeThreadReview = sideSafe(ThreadReviewScreen);
@@ -110,6 +111,7 @@ export function detailScreens(m: MessageResolver) {
         options={{ title: m(msg("Wrapped 2026")) }}
       />
       {addProjectScreens(m)}
+      {forkDetailScreens(m)}
       <DetailStack.Screen
         name="Thread"
         component={ForkThreadScreen}

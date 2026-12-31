@@ -1346,7 +1346,7 @@ function ThreadListRowView(props: ThreadRowData) {
     id: string,
     displayedPresets: RowSnoozePresets,
   ): void | Promise<boolean> => {
-    if (Fork.handleThreadSkillEntry(thread, id)) return;
+    if (Fork.handleForkThreadEntry(thread, id)) return;
     switch (id) {
       case "select":
         context.onStartMultiSelect(thread);

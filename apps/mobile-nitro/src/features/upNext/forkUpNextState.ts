@@ -9,7 +9,7 @@ import {
   type MachineAnswer,
   sharedSettingsToApply,
 } from "@t3tools/client-runtime/fork/sharedClientSettings";
-import { buildThreadRuleContext } from "@t3tools/client-runtime/fork/threadRules";
+import { openTabShowsThread } from "@t3tools/client-runtime/fork/sidebarTabView";
 import { createUpNextLiveRequests } from "@t3tools/client-runtime/fork/upNextLiveRequests";
 import {
   buildUpNextSnapshot,
@@ -22,23 +22,12 @@ import {
   type UpNextState,
 } from "@t3tools/client-runtime/fork/upNextState";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
-import {
-  buildHomeProjectScopes,
-  resolveHomeProjectFilterScope,
-} from "@t3tools/client-runtime/state/home-project-scopes";
 import { createEnvironmentRpcSubscriptionAtomFamily } from "@t3tools/client-runtime/state/runtime";
 import {
   compileSidebarTabs,
   resolveSidebarThreadTabId,
 } from "@t3tools/client-runtime/state/sidebarTabs";
-import {
-  filterVisibleThreadListThreads,
-  nextSnoozeWakeAfter,
-} from "@t3tools/client-runtime/state/thread-list";
-import {
-  quietThreadShellList,
-  resolveListedAncestorThreadRef,
-} from "@t3tools/client-runtime/state/threads";
+import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { SettingValues } from "@t3tools/contracts/machineMap";
@@ -60,13 +49,22 @@ import { whenLaunchSettled } from "../../platform/startupTrace.ts";
 import { draftAttachmentKeysAtom } from "../../state/composerAttachments.ts";
 import { composerDraftsAtom, isEmptyComposerDraft } from "../../state/composerDrafts.ts";
 import { environmentCatalog } from "../../state/environments.ts";
+import {
+  listedThreadsAtom,
+  listShellsAtom,
+  threadRuleContextAtom,
+} from "../../state/forkListedThreads.ts";
+import {
+  installSidebarTabs,
+  openSidebarTabAtom,
+  sidebarTabsAtom,
+} from "../../state/forkSidebarTabs.ts";
 import { sharedUpNextSettings } from "../../state/forkUpNextPreferences.ts";
 import { beginNewChat } from "../../state/newChat.ts";
 import { preferencesAtom, readPreferences, savePreferences } from "../../state/preferences.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { serverEnvironment } from "../../state/server.ts";
 import {
-  environmentProjects,
   environmentThreadDetails,
   environmentThreadShells,
   shownConnectionPhaseAtom,
@@ -80,8 +78,7 @@ export const upNextAtom = Atom.make<UpNextState>(EMPTY_UP_NEXT).pipe(
 export const upNextEnabledAtom = Atom.map(preferencesAtom, (value) => value.upNextEnabled);
 const ignoresReadAtom = Atom.map(preferencesAtom, (value) => value.upNextIgnoresRead);
 const pinnedFirstAtom = Atom.map(preferencesAtom, (value) => value.upNextPinnedFirst);
-const filtersAtom = Atom.map(preferencesAtom, (value) => value.threadListFilters);
-const groupingModeAtom = Atom.map(preferencesAtom, (value) => value.projectGroupingMode);
+const tabsModeAtom = Atom.map(preferencesAtom, (value) => value.upNextTabs);
 
 export const upNext = createUpNext({
   store: {
@@ -114,27 +111,13 @@ const draftKeysAtom = Atom.make((get): ReadonlySet<string> => {
   );
 }).pipe(Atom.withEquality(sameSet));
 
-// Streaming ticks do not reach it.
-const shellsAtom = quietThreadShellList(environmentThreadShells.visibleThreadShellsAtom);
 const helpersAtom = createUpNextHelpersAtom({
-  shellsAtom,
+  shellsAtom: listShellsAtom,
   childThreadInputsAtom: environmentThreadShells.childThreadInputsAtom,
 });
 const liveRequestsAtom = createUpNextLiveRequests({
   stateAtom: environmentThreadDetails.stateAtom,
   childThreadInputsAtom: environmentThreadShells.childThreadInputsAtom,
-});
-
-const MAX_WAIT_MS = 3_600_000;
-/** Moves on when a snoozed thread wakes. */
-const clockAtom = Atom.make((get) => {
-  const now = Date.now();
-  const wakesAt = nextSnoozeWakeAfter(get(shellsAtom), now);
-  if (wakesAt !== null) {
-    const timer = setTimeout(() => get.refreshSelf(), Math.min(wakesAt - now + 1, MAX_WAIT_MS));
-    get.addFinalizer(() => clearTimeout(timer));
-  }
-  return new Date(now).toISOString();
 });
 
 type SharedSettings = Pick<ServerSettings, "sidebarTabs" | "upNextRules"> | null;
@@ -152,48 +135,23 @@ const sharedSettingsAtom = Atom.make((get): SharedSettings => {
   ),
 );
 const NO_RULES = { rows: null, leaveOut: [] };
-
-/** The machine and project filters of the Chats list apply here too, as on the desktop. */
-const listedAtom = Atom.make((get) => {
-  const saved = get(filtersAtom);
-  const enabled = enabledEnvironmentIds(get(environmentCatalog.catalogValueAtom));
-  const environmentId =
-    saved.environmentId !== null && [...enabled].includes(saved.environmentId)
-      ? saved.environmentId
-      : null;
-  const projectGroupingMode = get(groupingModeAtom);
-  const projects = saved.projectKey === null ? null : get(environmentProjects.projectsAtom);
-  const scope =
-    projects === null
-      ? null
-      : resolveHomeProjectFilterScope(
-          buildHomeProjectScopes({ projects, environmentId, projectGroupingMode }),
-          projects,
-          { selectedProjectKey: saved.projectKey, projectGroupingMode },
-        );
-  return filterVisibleThreadListThreads(get(shellsAtom), {
-    environmentId,
-    scopedProjectKeys:
-      scope === null
-        ? null
-        : new Set(scope.projectRefs.map((ref) => `${ref.environmentId}:${ref.projectId}`)),
-    delegatedUnderParent: get(environmentThreadShells.delegatedUnderParentAtom),
-  });
-});
+const NO_NAMES: ReadonlyMap<string, string> = new Map();
 
 const snapshotAtom = Atom.make((get): UpNextSnapshot | null => {
   if (!get(upNextEnabledAtom)) return null;
-  const shells = get(shellsAtom);
+  const shells = get(listShellsAtom);
   const route = get(activeNavigationRouteAtom).threadRef;
   const routeKey = route === null ? null : scopedThreadKey(route);
   const live = route === null ? null : get(liveRequestsAtom(routeKey));
-  const projects = get(environmentProjects.projectsAtom);
-  const context = buildThreadRuleContext(projects, get(clockAtom));
+  const context = get(threadRuleContextAtom);
   const shared = get(sharedSettingsAtom);
-  const tabs = shared === null ? null : compileSidebarTabs(shared.sidebarTabs);
+  const shown = get(sidebarTabsAtom);
+  // A rule can name a tab while the phone shows none.
+  const tabs = shown?.compiled ?? (shared === null ? null : compileSidebarTabs(shared.sidebarTabs));
+  const openTab = shown === null ? null : get(openSidebarTabAtom);
   return buildUpNextSnapshot<never>({
     shells,
-    listed: get(listedAtom),
+    listed: get(listedThreadsAtom),
     // A machine that connects at launch keeps its threads in place instead of moving them twice.
     isOnline: ({ environmentId }) => {
       const phase = get(shownConnectionPhaseAtom(environmentId));
@@ -206,11 +164,13 @@ const snapshotAtom = Atom.make((get): UpNextSnapshot | null => {
     pinnedFirst: get(pinnedFirstAtom),
     rules: shared?.upNextRules ?? NO_RULES,
     context,
-    // The phone has no tabs, so all of them are one list. A rule can still name a tab.
-    tabs: "all",
-    tabNames: new Map(),
+    tabs: shown === null ? "all" : get(tabsModeAtom),
+    tabNames: shown?.names ?? NO_NAMES,
     tabIdOf: (thread) => (tabs === null ? "" : resolveSidebarThreadTabId(thread, tabs, context)),
-    inOpenTab: () => true,
+    inOpenTab: (thread) =>
+      shown === null ||
+      openTab === null ||
+      openTabShowsThread(openTab, thread, { compiled: shown.compiled, context }),
     route,
     routeKey,
     openKey: route === null ? null : scopedThreadKey(resolveListedAncestorThreadRef(route, shells)),
@@ -277,6 +237,7 @@ function publish(snapshot: UpNextSnapshot | null): void {
 
 /** Before the first render, so that the list never shows in another order first. */
 export function installUpNext(): void {
+  installSidebarTabs();
   appAtomRegistry.subscribe(snapshotAtom, publish, { immediate: true });
   // One more stream, which can wait until the first rows show.
   void whenLaunchSettled().then(() => {

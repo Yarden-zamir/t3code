@@ -11,6 +11,7 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { useForkPageCap, useForkShelfKey } from "./forkSettledShelf.ts";
 import { appAtomRegistry } from "./registry.ts";
 import { olderSettledThreads, threadFamilies } from "./threads.ts";
 
@@ -29,7 +30,7 @@ export function useOlderSettledShelf(input: {
   readonly visibleCount: number;
 }) {
   const scopes = useMemo(() => sortOlderSettledScopes(input.scopes), [input.scopes]);
-  const scopeKey = JSON.stringify(scopes);
+  const scopeKey = JSON.stringify(scopes) + useForkShelfKey();
   const [requested, setRequested] = useState({ scopeKey, pages: NO_PAGES });
   const pages = requested.scopeKey === scopeKey && input.expanded ? requested.pages : NO_PAGES;
   const shelfScopes = scopes.map((scope) => ({
@@ -122,6 +123,7 @@ export function useOlderSettledShelfGrowth(
     environments: shelf.environments,
     listedCount: listedSettledThreads.length,
     visibleCount: shelf.visibleCount,
+    ...useForkPageCap(shelf.visibleCount),
   });
   const { grow, pages } = shelf;
   // Requests more shelf pages when the loaded rows list fewer threads than the shelf shows.

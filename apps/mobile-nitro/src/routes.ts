@@ -11,6 +11,7 @@ import type {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type {
@@ -272,6 +273,10 @@ export type DetailRoutes = AddProjectRoutes & {
   };
   NativeChildWork: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
   ThreadGroupEdit: ThreadGroup;
+  /** Fork: the name and the icon of a sidebar tab. */
+  ForkSidebarTab: { readonly environmentId: EnvironmentId; readonly tabId: string };
+  /** Fork: the pinned messages of one thread, or of every machine. */
+  ForkPinnedMessages: ScopedThreadRef | undefined;
   ThreadArrangement: undefined;
   /** apps/mobile's composer `/usage`: the limits behind the thread's current provider. */
   /** A linked environment's thread, read-only through `viaEnvironmentId`'s link. */

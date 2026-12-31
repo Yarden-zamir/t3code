@@ -6,6 +6,8 @@
  */
 import * as Schema from "effect/Schema";
 
+import { keepUnknownKeys } from "./forkKeepUnknownKeys.ts";
+
 /** What a rule compares. `tab` compares the sidebar tab that holds the thread. */
 export const ThreadRuleField = Schema.Literals([
   "tab",
@@ -34,11 +36,13 @@ export const ThreadRule = Schema.Struct({
 export type ThreadRule = typeof ThreadRule.Type;
 
 /** A rule as stored. It can come from a newer version; see `isKnownThreadRule`. */
-export const StoredThreadRule = Schema.Struct({
-  field: Schema.String,
-  operator: Schema.String,
-  values: Schema.Array(Schema.NullOr(Schema.String)),
-});
+export const StoredThreadRule = keepUnknownKeys(
+  Schema.Struct({
+    field: Schema.String,
+    operator: Schema.String,
+    values: Schema.Array(Schema.NullOr(Schema.String)),
+  }),
+);
 export type StoredThreadRule = typeof StoredThreadRule.Type;
 
 export const isKnownThreadRule = Schema.is(ThreadRule);
