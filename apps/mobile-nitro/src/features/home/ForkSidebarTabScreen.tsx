@@ -1,8 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  SIDEBAR_TAB_ICON_IDS,
-  type SidebarTabIconId,
-} from "@t3tools/client-runtime/fork/sidebarTabIcons";
+import { SIDEBAR_TAB_ICON_IDS } from "@t3tools/client-runtime/fork/sidebarTabIcons";
 import {
   DEFAULT_SIDEBAR_TAB_ID,
   DEFAULT_SIDEBAR_TAB_NAME,
@@ -10,7 +7,7 @@ import {
   updateSidebarTab,
 } from "@t3tools/client-runtime/state/sidebarTabs";
 import type { SidebarTab } from "@t3tools/contracts/sidebarTabs";
-import { msg, type Msg, part, plural } from "gt-i18n";
+import { msg, part, plural } from "gt-i18n";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
 import { Text, TextInput, View } from "nitro-ui-renderer";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -32,41 +29,6 @@ import { useTheme } from "../../ui/theme.ts";
 import { ToggleRow } from "../settings/controls.tsx";
 import { deleteTab } from "./forkTabActions.ts";
 
-const ICON_LABELS: Record<SidebarTabIconId, string | Msg> = {
-  dot: msg("Dot"),
-  star: msg({ context: "icon of a tab" })`Star`,
-  heart: msg({ context: "icon of a tab" })`Heart`,
-  bolt: msg({ context: "icon of a tab" })`Lightning`,
-  flame: msg({ context: "icon of a tab" })`Flame`,
-  sparkles: msg({ context: "icon of a tab" })`Sparkles`,
-  rocket: msg({ context: "icon of a tab" })`Rocket`,
-  bug: msg({ context: "icon of a tab" })`Bug`,
-  wrench: msg({ context: "icon of a tab" })`Wrench`,
-  code: msg({ context: "icon of a tab" })`Code`,
-  terminal: msg({ context: "icon of a tab" })`Terminal`,
-  bot: msg({ context: "icon of a tab" })`Robot`,
-  branch: msg({ context: "icon of a tab" })`Branch`,
-  eye: msg({ context: "icon of a tab" })`Eye`,
-  clock: msg({ context: "icon of a tab" })`Clock`,
-  calendar: msg({ context: "icon of a tab" })`Calendar`,
-  bell: msg({ context: "icon of a tab" })`Bell`,
-  flag: msg({ context: "icon of a tab" })`Flag`,
-  bookmark: msg({ context: "icon of a tab" })`Bookmark`,
-  tag: msg({ context: "icon of a tab" })`Tag`,
-  inbox: msg({ context: "icon of a tab" })`Inbox`,
-  archive: msg({ context: "icon of a tab" })`Archive box`,
-  folder: msg({ context: "icon of a tab" })`Folder`,
-  layers: msg({ context: "icon of a tab" })`Layers`,
-  box: msg({ context: "icon of a tab" })`Box`,
-  briefcase: msg({ context: "icon of a tab" })`Briefcase`,
-  home: msg({ context: "icon of a tab" })`House`,
-  book: msg({ context: "icon of a tab" })`Book`,
-  globe: msg({ context: "icon of a tab" })`Globe`,
-  cloud: msg({ context: "icon of a tab" })`Cloud`,
-  server: msg({ context: "icon of a tab" })`Server`,
-  database: msg({ context: "icon of a tab" })`Database`,
-  shield: msg({ context: "icon of a tab" })`Shield`,
-};
 const TILE = { width: 44, height: 44, justifyContent: "center", alignItems: "center" } as const;
 const SAVE_NAME_AFTER_MS = 600;
 
@@ -124,16 +86,16 @@ function TabEditor(props: {
   const queueName = useSaveLater(rename);
   const picked = look.icon ?? "dot";
   const ruleCount = tab?.rules.length ?? 0;
-  const tile = (id: string, label: string, icon: ReactNode) => (
+  const tile = (id: string, label: string, icon: (color: string) => ReactNode) => (
     <Pressable
       key={id}
       disabled={!canEdit}
       onPress={() => change({ icon: id })}
       accessibilityTitle={picked === id ? m(msg`${{ title: label }} (selected)`) : label}
       layout={TILE}
-      style={{ cornerRadius: 12, ...(picked === id ? { background: theme.subtleStrong } : {}) }}
+      style={{ cornerRadius: 12, ...(picked === id ? { background: theme.primary } : {}) }}
     >
-      {icon}
+      {icon(picked === id ? theme.primaryForeground : theme.foreground)}
     </Pressable>
   );
   return (
@@ -151,13 +113,12 @@ function TabEditor(props: {
       </View>
       <View layout={{ flexDirection: "row", flexWrap: "wrap" }}>
         {SIDEBAR_TAB_ICON_IDS.map((id) =>
-          tile(
-            id,
-            m(ICON_LABELS[id]),
-            <ForkTabIcon icon={id} size={22} color={theme.foreground} />,
-          ),
+          // The names of icons are English, as in the editor of a thread group.
+          tile(id, id, (color) => <ForkTabIcon icon={id} size={22} color={color} />),
         )}
-        {tile("none", m(msg("No icon")), <Icon name="xmark" size={16} color={theme.muted} />)}
+        {tile("none", m(msg("No icon")), (color) => (
+          <Icon name="xmark" size={16} color={color} />
+        ))}
       </View>
       <GroupedSection
         {...(ruleCount === 0
@@ -187,7 +148,7 @@ function TabEditor(props: {
       {tab === null ? null : (
         <Button
           fullWidth
-          tone="text"
+          tone="danger"
           label={m(msg("Delete tab"))}
           disabled={!canEdit}
           onPress={() =>

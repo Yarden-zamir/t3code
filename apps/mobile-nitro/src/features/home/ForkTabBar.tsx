@@ -181,13 +181,13 @@ export function ForkTabBar(props: { readonly visible: boolean }) {
   return (
     <View layout={{ paddingTop: top }}>
       <ChipRow inset={20} anchor={{ type: "chip", key: `.$${open.id}`, alignment: 0.5 }}>
-        {tabs.map((tab) => (
-          <TabChip key={tab.id} tab={tab} isOpen={tab === open} />
-        ))}
-        <View key="fork:edit" layout={{ ...CHIP_LAYOUT, borderWidth: 0 }}>
-          <Icon name="slider.horizontal.3" size={16} color={theme.iconMuted} />
-          <TabMenu tab={open} accessibilityTitle={m(msg("Edit tabs"))} />
-        </View>
+        {[
+          ...tabs.map((tab) => <TabChip key={tab.id} tab={tab} isOpen={tab === open} />),
+          <View key="fork:edit" layout={{ ...CHIP_LAYOUT, borderWidth: 0 }}>
+            <Icon name="slider.horizontal.3" size={16} color={theme.iconMuted} />
+            <TabMenu tab={open} accessibilityTitle={m(msg("Edit tabs"))} />
+          </View>,
+        ]}
       </ChipRow>
     </View>
   );

@@ -1016,7 +1016,7 @@ function ChatsContent() {
       ),
     [countUnloadedSettled, threads, olderSettledScopes],
   );
-  const pinsAction = Fork.useForkPinsAction(focused);
+  const pinsMenu = Fork.useForkPinsMenu(focused);
   const forkList = Fork.useForkList(focused, searching);
   const layout = useMemo(
     () =>
@@ -1920,7 +1920,7 @@ function ChatsContent() {
             }
           : {})}
         railCompose
-        {...pinsAction}
+        {...pinsMenu}
       />
       {hasAnyThreads ? (
         <Fork.ForkTabs list={forkList}>{chatsList}</Fork.ForkTabs>

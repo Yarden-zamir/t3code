@@ -33,7 +33,7 @@ import {
 } from "../upNext/forkUpNextList.tsx";
 import { ForkTabBar } from "./ForkTabBar.tsx";
 
-export { useForkPinsAction } from "../pins/ForkMessagePin.tsx";
+export { useForkPinsMenu } from "../pins/ForkMessagePin.tsx";
 export type ShelfKind = UpNextShelfKind;
 
 /** The open tab with what decides its threads, or null without tabs. */

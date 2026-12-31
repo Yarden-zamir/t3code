@@ -135,16 +135,18 @@ export const ForkPinButton = memo(function ForkPinButton(props: {
   );
 });
 
-/** The pin button in the header of Chats, while one pin or more exists. */
-export function useForkPinsAction(visible: boolean) {
+/** "Pinned messages" in the header menu of Chats, while one pin or more exists. */
+export function useForkPinsMenu(visible: boolean) {
   const m = useMessages();
   const hasPins = useAtomValueWhileVisible(hasPinsAtom, visible);
   if (!hasPins) return {};
+  const title = m(msg("Pinned messages"));
+  const onPress = () => openTabDetail("Chats", "ForkPinnedMessages");
+  // Android puts the rows of `menus` under "More options".
   return {
-    actions: {
-      items: [{ id: "pins", title: m(msg("Pinned messages")), systemImage: "pin" }],
-      onSelect: () => openTabDetail("Chats", "ForkPinnedMessages"),
-    },
+    menus: [
+      { id: "pins", title, icon: "pin", items: [{ id: "fork-pins", title, icon: "pin", onPress }] },
+    ],
   };
 }
 
