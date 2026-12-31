@@ -626,7 +626,7 @@ Tabs under the sidebar search hold threads. A thread lives in one tab, so the ta
   - The hosted app at app.t3.codes has no primary server to keep the tabs, so it shows no tabs. Revisit if hosted clients get a place for shared settings.
   - When two devices change tabs at the same moment, the last change wins. Revisit if tabs get lost in practice.
   - The phone does not edit rules, but keeps them. It has no "Mute other tabs" and no single-thread tabs, and no swipe between tabs, because a swipe on a row already settles or snoozes the thread. Revisit the swipe if a row gets another way to do that.
-  - On the phone, the Settled shelf of a tab counts only the threads that are loaded. While a tab has few settled threads, the phone reads up to five times as many older ones as it shows. "Move up" and "Move down" count the threads of the other tabs too.
+  - On the phone, the number on the Settled shelf of a tab ends with "+" while older threads are not loaded. While a tab has few settled threads, the phone reads up to five times as many older ones as it shows. "Move up" and "Move down" count the threads of the other tabs too.
   - A server that is not on kitshn keeps its tabs to itself.
 
 ### Up next

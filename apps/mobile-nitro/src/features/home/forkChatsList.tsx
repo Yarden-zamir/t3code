@@ -77,7 +77,7 @@ const OLDER_THREADS_PER_ROW = 5;
 export function layoutOf(list: ForkList, input: LayoutInput) {
   const { tab, upNext } = list;
   const yourTurn = upNext?.yourTurn ?? NOBODY;
-  if (tab === null) return { ...upNextLayout(upNext, input), yourTurn };
+  if (tab === null) return { ...upNextLayout(upNext, input), yourTurn, settledLabel: null };
   const layout = upNextLayout(upNext, {
     ...input,
     threads: input.threads.filter((thread) => openTabShowsThread(tab.state, thread, tab)),
@@ -92,7 +92,8 @@ export function layoutOf(list: ForkList, input: LayoutInput) {
     ...layout,
     yourTurn,
     // Only loading tells in which tab the older ones are.
-    settledCount: layout.settledCount - unloadedSettledCount,
+    settledLabel:
+      unloadedSettledCount > 0 ? `${layout.settledCount - unloadedSettledCount}+` : null,
     listedSettledThreads:
       layout.listedSettledThreads.length < settledLimit &&
       loaded.length >= settledLimit * OLDER_THREADS_PER_ROW
@@ -102,6 +103,7 @@ export function layoutOf(list: ForkList, input: LayoutInput) {
 }
 
 const YOUR_TURN = Symbol("your turn");
+const COUNT_LABEL = Symbol("count label");
 
 /** The rows of the list. A thread that waits until the user decides has a mark. */
 export function rowsOf<P extends ThreadListPendingTask>(
@@ -109,24 +111,33 @@ export function rowsOf<P extends ThreadListPendingTask>(
   input: Parameters<typeof buildUpNextListRows<P>>[1],
 ) {
   const rows = buildUpNextListRows(layout, input);
-  const { yourTurn } = layout;
-  if (yourTurn.size === 0) return rows;
-  return rows.map((row) =>
-    row.type === "list-thread" &&
-    yourTurn.has(`${row.item.thread.environmentId}:${row.item.thread.id}`)
+  const { yourTurn, settledLabel } = layout;
+  if (yourTurn.size === 0 && settledLabel === null) return rows;
+  return rows.map((row) => {
+    if (row.type === "list-settled-shelf" && settledLabel !== null)
+      return { ...row, [COUNT_LABEL]: settledLabel };
+    return row.type === "list-thread" &&
+      yourTurn.has(`${row.item.thread.environmentId}:${row.item.thread.id}`)
       ? { ...row, [YOUR_TURN]: true }
-      : row,
-  );
+      : row;
+  });
 }
 export const isYourTurn = (row: object) => YOUR_TURN in row;
 
-export const shelfOf = (list: ForkList, type: string) => upNextShelf(list.upNext, type);
+interface ShelfRow {
+  readonly type: string;
+  readonly [COUNT_LABEL]?: string;
+}
+export const shelfOf = (list: ForkList, row: ShelfRow) => ({
+  ...upNextShelf(list.upNext, row.type),
+  ...(row[COUNT_LABEL] === undefined ? {} : { count: row[COUNT_LABEL] }),
+});
 
 /** The row at the top of the list that says why nothing is there, if nothing is. */
-export function emptyRows(list: ForkList, items: ReadonlyArray<{ readonly type: string }>) {
+export function emptyRows(list: ForkList, items: ReadonlyArray<ShelfRow>) {
   const { tab } = list;
-  if (tab === null || items.some(({ type }) => type !== "list-pending"))
-    return upNextCaughtUp(list.upNext, items);
+  const isNothing = (row: ShelfRow) => row.type === "list-pending" || row[COUNT_LABEL] === "0+";
+  if (tab === null || !items.every(isNothing)) return upNextCaughtUp(list.upNext, items);
   const rules = tab.compiled.byId.get(tab.state.tabId)?.rules ?? [];
   const isFirst = tab.state.tabId === DEFAULT_SIDEBAR_TAB_ID;
   const detail = list.isFiltered

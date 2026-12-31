@@ -253,7 +253,7 @@ type Rows = {
   };
   shelf: {
     readonly kind: ShelfKind | Fork.ShelfKind;
-    readonly count: number;
+    readonly count: number | string;
     readonly expanded: boolean;
     readonly onToggle: () => void;
     readonly sidebarPane: boolean;
@@ -1637,7 +1637,7 @@ function ChatsContent() {
             count: entry.count,
             expanded: entry.expanded,
             onToggle: () => toggleShelf(kind),
-            ...Fork.shelfOf(forkList, entry.type),
+            ...Fork.shelfOf(forkList, entry),
             sidebarPane: inSidebar,
           },
         });
