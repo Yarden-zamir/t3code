@@ -20,6 +20,7 @@ import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
 import { useOpenAssetUrlState } from "~/assets/openAssetUrl";
 
 import { HtmlRenderDocument } from "../files/BrowserDocumentFrame";
+import { focusLevelsEnabled } from "../focusLevels/focusLevels";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { readRenderHeights, rememberRenderHeight, renderHeightKey } from "./htmlRenderHeights";
@@ -33,7 +34,8 @@ const MIN_URL_LIFE_MS = 5 * 60_000;
 function previewSrc(url: string, fullscreen: boolean) {
   const src = new URL(url, window.location.href);
   src.searchParams.set(HTML_RENDER_SELECTION_PARAM, "");
-  if (fullscreen) src.searchParams.set(HTML_RENDER_FULLSCREEN_PARAM, "");
+  // Fork: the keyboard cursor gets the focus back when the page does not use Escape.
+  if (fullscreen || focusLevelsEnabled()) src.searchParams.set(HTML_RENDER_FULLSCREEN_PARAM, "");
   return src.href;
 }
 

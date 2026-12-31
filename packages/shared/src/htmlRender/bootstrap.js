@@ -1,3 +1,4 @@
+import { listenForLeave } from "./leave.js";
 import { listenForImages } from "./openImage.js";
 import { containedScrollIntoView } from "./scrollIntoView.js";
 import { listenForShortcuts } from "./shortcuts.js";
@@ -142,6 +143,7 @@ if (sheet) {
     true,
   );
   if (window.parent !== window) {
+    listenForLeave();
     if (containScroll) Element.prototype.scrollIntoView = containedScrollIntoView;
     reportSize();
     listenForImages((message) => window.parent.postMessage(message, "*"));

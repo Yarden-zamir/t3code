@@ -74,6 +74,7 @@ import { readLocalApi } from "~/localApi";
 import { cn } from "~/lib/utils";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "~/state/server";
 import { COMMAND_PALETTE_FILTER_COMMAND_IDS } from "../forkCommandPaletteFilter";
+import { leavePage } from "../focusLevels/reading/cursorSelection";
 
 /**
  * The page reports the keys, and a page script can report any key it likes,
@@ -561,7 +562,7 @@ export function HtmlRenderDocument(props: {
     const key = readHtmlRenderKeyDown(event.data);
     // Escape does not grant transient user activation.
     if (key?.key === "Escape") {
-      if (expandedImage === null) props.onUnhandledEscape?.();
+      if (expandedImage === null) (props.onUnhandledEscape ?? (() => leavePage(frame)))();
       return;
     }
     const view = frame.ownerDocument.defaultView ?? window;

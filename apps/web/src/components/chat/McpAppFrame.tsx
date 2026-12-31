@@ -45,6 +45,7 @@ import { useTurnItemDetail } from "~/state/queries";
 import { mcpAppEnvironment } from "~/state/mcpApps";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { observeResize } from "~/lib/observeResize";
+import { leavesPage } from "../focusLevels/reading/cursorSelection";
 import { attachMcpAppDocumentLink } from "./mcpAppDocumentLink";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
 import { buildThreadRouteParams } from "~/threadRoutes";
@@ -286,7 +287,7 @@ export function McpAppFrame(props: {
     const documentLink = attachMcpAppDocumentLink(
       frame,
       appDocument.proof,
-      (data) => host.receive(data),
+      (data) => leavesPage(frame, data) || host.receive(data),
       (reason) => {
         hostRef.current = null;
         host.dispose();
