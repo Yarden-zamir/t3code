@@ -11,7 +11,7 @@ import { msg } from "gt-i18n";
 import { m } from "../../i18n/messages.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { environmentThreadShells } from "../../state/threads.ts";
-import { confirm } from "../../ui/uikit.ts";
+import { alert, confirm } from "../../ui/uikit.ts";
 
 type Thread = Pick<EnvironmentThreadShell, "terminal">;
 
@@ -20,6 +20,13 @@ export const programBlocksArchive = (thread: Thread): string | null =>
   thread.terminal?.running === true
     ? m(msg("A program runs in its terminal, and archive would end it. Stop the program first."))
     : null;
+
+/** Tells why Archive refuses the thread. False when it may go on. */
+export function refusesArchive(thread: Thread, title: string): boolean {
+  const reason = programBlocksArchive(thread);
+  if (reason !== null) alert(title, reason);
+  return reason !== null;
+}
 
 /**
  * Fork: asks before a delete that ends the programs of terminal threads. The question then also

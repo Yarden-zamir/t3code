@@ -98,7 +98,7 @@ import {
   type ThreadHostPressureNote,
   useThreadHostPressureNote,
 } from "../thread/ThreadHostPressureIcon.tsx";
-import { handleThreadSkillEntry, threadSkillEntries } from "../thread/forkPinnedSkills.tsx";
+import { handleThreadSkillEntry, withThreadSkills } from "../thread/forkPinnedSkills.tsx";
 import { UpNextPinnedLine } from "../upNext/forkUpNextList.tsx";
 import * as Actions from "./threadListActions.ts";
 import {
@@ -1541,8 +1541,7 @@ function ThreadListRowView(props: ThreadRowData) {
       resolve: m,
     });
     if (triageOnly) return filterMenu(menu, (id) => TRIAGE_ACTION_IDS.has(id));
-    const at = menu.findIndex((entry) => entry.id === "select");
-    return [...menu.slice(0, at), ...threadSkillEntries(thread), ...menu.slice(at)];
+    return withThreadSkills(menu, thread);
   };
 
   const customButtons = hasDefaultThreadSwipes(context.threadSwipes)

@@ -106,9 +106,7 @@ export function useSelectedSplitDetail(tab: keyof TabRoutes): SelectedSplitDetai
 }
 
 let container: Container | null = null;
-let queued: OpenedLink | null = null;
-/** Fork: a link from another app only navigates, so it starts no terminal. */
-type OpenedLink = AppLink & { readonly fromOutside?: boolean };
+let queued: AppLink | null = null;
 
 /** The `ref` for App's NavigationContainer. */
 export function attachRootNavigation(ref: Container | null): void {
@@ -418,7 +416,7 @@ function resolveScheduledTaskEnvironmentId(preferred?: string): EnvironmentId | 
 }
 
 /** Opens the screen `link` names, after the navigation tree mounts if it has not yet. */
-export function openAppLink(link: OpenedLink): void {
+export function openAppLink(link: AppLink): void {
   if (container === null || !container.isReady()) {
     queued = link;
     return;

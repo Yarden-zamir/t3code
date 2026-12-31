@@ -39,7 +39,11 @@ import {
   steadyShellsHoldingEnvironmentIdsAtom,
   threadEnvironment,
 } from "../../state/threads.ts";
-import { programBlocksArchive, confirmEndingPrograms } from "./forkTerminalProgram.ts";
+import {
+  confirmEndingPrograms,
+  programBlocksArchive,
+  refusesArchive,
+} from "./forkTerminalProgram.ts";
 import { alert, chooseOption, impactHaptic, pickDate, prompt } from "../../ui/uikit.ts";
 import { snoozeUndoPlan, undoStands } from "./forkUndoStands.ts";
 import { showThreadUndoNotice } from "./threadUndoNotice.ts";
@@ -156,11 +160,7 @@ async function executeAction(
       alert(title, m(msg("This thread is working. Interrupt it first, then try again.")));
       return false;
     }
-    const programRuns = action === "archive" ? programBlocksArchive(thread) : null;
-    if (programRuns !== null) {
-      alert(title, programRuns);
-      return false;
-    }
+    if (action === "archive" && refusesArchive(thread, title)) return false;
     if (action === "unsettle") ThreadUndo.invalidate("settle", key);
     options.onStarted?.();
     const target = { environmentId: thread.environmentId, input: { threadId: thread.id } };

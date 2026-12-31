@@ -51,7 +51,7 @@ const threadSkills = createThreadSkills({
 });
 
 /** Read when the menu opens, so the rows subscribe to nothing. */
-export function threadSkillEntries(thread: EnvironmentThreadShell) {
+function threadSkillEntries(thread: EnvironmentThreadShell) {
   const { block = null, pins = [] } = threadSkills.read(thread) ?? {};
   return pins.map(({ name, label }) => ({
     id: `${SKILL_PREFIX}${name}`,
@@ -59,6 +59,15 @@ export function threadSkillEntries(thread: EnvironmentThreadShell) {
     systemImage: "cube",
     ...(block === null ? {} : { subtitle: m(block), disabled: true }),
   }));
+}
+
+/** The menu of a thread with its skills above "Select". */
+export function withThreadSkills<Entry extends { readonly id?: string | undefined }>(
+  menu: ReadonlyArray<Entry>,
+  thread: EnvironmentThreadShell,
+) {
+  const at = menu.findIndex((entry) => entry.id === "select");
+  return [...menu.slice(0, at), ...threadSkillEntries(thread), ...menu.slice(at)];
 }
 
 /** True for an entry of `threadSkillEntries`, which this sends. */
