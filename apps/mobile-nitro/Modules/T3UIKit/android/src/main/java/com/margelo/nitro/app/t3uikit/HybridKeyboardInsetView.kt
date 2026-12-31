@@ -92,7 +92,8 @@ internal class KeyboardInsetHostView(context: Context) : NitroViewGroup(context)
   init {
     addView(scrollToEndButton)
     scrollToEndButton.setOnClickListener {
-      boundList?.scrollToEnd(animated = true)
+      // Fork: the animated scroll goes to the start of a last row that is taller than the screen.
+      boundList?.scrollToEnd(animated = false)
     }
 
     ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->

@@ -738,7 +738,7 @@ A pill at the top of a chat goes to the start of the last message from the agent
 - The pill shows only while a target starts above the view. When the last reply already starts on screen, the pill names and opens the first unread message instead, or else your last message.
 - **Keys:** `timeline.scrollToReply` (`mod+arrowup`), `timeline.scrollToOwnMessage` (`mod+shift+arrowup`) and `timeline.scrollToUnread` (`u`), while the timeline has focus. See [Keyboard focus levels](#keyboard-focus-levels). The command palette has all three.
 - **Unread:** messages from the agent that came after `lastVisitedAt`, as it was when you opened the thread or came back to its window. The app stores and sends nothing for it.
-- **Limits:** only messages in the loaded and unfolded part of the thread are targets. While an agent works, a visit moves `lastVisitedAt` at most once a minute, so after you leave in the middle of a turn the first unread message can be one that you saw. T3 Nitro records no visits, so its unread entry would name messages that you read on the phone.
+- **Limits:** only messages in the loaded and unfolded part of the thread are targets. While an agent works, a visit moves `lastVisitedAt` at most once a minute, so after you leave in the middle of a turn the first unread message can be one that you saw. T3 Nitro records no visits, so its unread entry would name messages that you read on the phone. After some jumps there, "Scroll to bottom" shows only once you scroll a little.
 
 ### Message pins
 
