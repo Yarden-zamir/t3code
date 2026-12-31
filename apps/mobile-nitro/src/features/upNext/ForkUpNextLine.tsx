@@ -159,7 +159,7 @@ function Decide(props: { readonly snapshot: UpNextSnapshot; readonly open: UpNex
       {presets.length > 0 ? (
         <Pill icon="clock" label={m(msg({ context: "button, snooze this thread" })`Later`)}>
           <MenuOverlay
-            accessibilityTitle={m(msg("Choose when"))}
+            accessibilityTitle={m(msg({ context: "button, snooze this thread" })`Later`)}
             items={[
               ...presets.map((preset) => ({
                 id: preset.id,
@@ -243,7 +243,13 @@ function Line(props: { readonly snapshot: UpNextSnapshot; readonly threadRef: Sc
       {open === null ? null : <Decide snapshot={snapshot} open={open} />}
       <Pressable
         onPress={goOn}
-        accessibilityTitle={next === null ? label : m(msg`Next: ${{ title: label }}`)}
+        accessibilityTitle={
+          next === null
+            ? label
+            : sends
+              ? m(msg`Send, then go to: ${{ title: label }}`)
+              : m(msg`Next: ${{ title: label }}`)
+        }
         layout={{ flex: 1 }}
       >
         <GlassSurface cornerRadius={HEIGHT / 2} interactive layout={PILL_LAYOUT}>

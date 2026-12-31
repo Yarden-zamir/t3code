@@ -49,6 +49,7 @@ import {
   openAppLink,
   openNewChatWithDraft,
 } from "../../navigation/rootNavigation.ts";
+import { whenLaunchSettled } from "../../platform/startupTrace.ts";
 import { composerDraftsAtom, isEmptyComposerDraft } from "../../state/composerDrafts.ts";
 import { environmentCatalog } from "../../state/environments.ts";
 import { sharedUpNextSettings } from "../../state/forkUpNextPreferences.ts";
@@ -252,5 +253,8 @@ function publish(snapshot: UpNextSnapshot | null): void {
 /** Before the first render, so that the list never shows in another order first. */
 export function installUpNext(): void {
   appAtomRegistry.subscribe(snapshotAtom, publish, { immediate: true });
-  appAtomRegistry.subscribe(sharedClientSettingsAtom, applySharedSettings, { immediate: true });
+  // One more stream, which can wait until the first rows show.
+  void whenLaunchSettled().then(() =>
+    appAtomRegistry.subscribe(sharedClientSettingsAtom, applySharedSettings, { immediate: true }),
+  );
 }

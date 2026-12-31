@@ -2,10 +2,13 @@
  * Fork: Up next as the thread list of a phone. What wants the user is on top, in the order of the
  * round, and the others are in shelves below, as `groupOutsideUpNext` sorts them on the desktop.
  */
+import { mSource } from "gt-i18n";
+
 import {
   buildThreadListRowItems,
   deriveThreadListShelves,
   filterVisibleThreadListThreads,
+  resolveThreadListRowStatus,
   resolveThreadListWokeAt,
   type ThreadListItem,
   type ThreadListLayout,
@@ -13,6 +16,8 @@ import {
   type ThreadListRowItem,
 } from "../state/threadList.ts";
 import type { EnvironmentThreadShell } from "../state/models.ts";
+import { formatCompactRelativeElapsed, relativeTimeElapsedMs } from "../relativeTime.ts";
+import { resolveThreadActivityTimestamp } from "../state/threadSort.ts";
 import { groupOutsideUpNext, upNextThreadKey } from "./upNext.ts";
 
 export interface UpNextListLayout extends ThreadListLayout {
@@ -23,6 +28,8 @@ export interface UpNextListLayout extends ThreadListLayout {
     readonly quietCount: number;
     readonly quietExpanded: boolean;
     readonly waitingExpanded: boolean;
+    /** Read and unread mean nothing: a thread waits until the user decides. */
+    readonly ignoresRead: boolean;
   };
 }
 
@@ -57,6 +64,7 @@ export function buildUpNextListLayout(
     readonly order: ReadonlyArray<string>;
     readonly quietExpanded: boolean;
     readonly waitingExpanded: boolean;
+    readonly ignoresRead: boolean;
   },
 ): UpNextListLayout {
   const { now } = input;
@@ -140,6 +148,7 @@ export function buildUpNextListLayout(
       quietCount: groups.quiet.length,
       quietExpanded: upNext.quietExpanded,
       waitingExpanded: upNext.waitingExpanded,
+      ignoresRead: upNext.ignoresRead,
     },
   };
 }
@@ -150,14 +159,27 @@ export function buildUpNextListRows<P extends ThreadListPendingTask>(
   input: Parameters<typeof buildThreadListRowItems<P>>[0],
 ): ReadonlyArray<ThreadListRowItem<P> | UpNextQuietShelf> {
   if (!("upNext" in layout)) return buildThreadListRowItems(input);
-  const { count, quietCount, quietExpanded, waitingExpanded } = layout.upNext;
+  const { count, quietCount, quietExpanded, waitingExpanded, ignoresRead } = layout.upNext;
+  const resolve = input.resolve ?? mSource;
   // The rules make this order, so no row can move in it.
   const { moveAvailability: _, ...rest } = input;
   const rows = buildThreadListRowItems({
     ...rest,
+    resolve,
     waitingCount: layout.waitingCount,
     waitingShelfExpanded: waitingExpanded,
     waitingShelfHeaderIndex: layout.waitingShelfHeaderIndex,
+  }).map((row) => {
+    // Upstream leaves the time to the Done label, which a list without read and unread has not.
+    if (!ignoresRead || row.type !== "list-thread" || row.timeLabel !== "") return row;
+    const { thread, variant, wokeAt } = row.item;
+    if (variant !== "card" || wokeAt !== null || resolveThreadListRowStatus(thread) !== "ready")
+      return row;
+    const at = Date.parse(resolveThreadActivityTimestamp(thread) ?? thread.createdAt);
+    const elapsedMs = relativeTimeElapsedMs(at);
+    return elapsedMs === null
+      ? row
+      : { ...row, timeLabel: formatCompactRelativeElapsed(elapsedMs, resolve) };
   });
   if (quietCount === 0) return rows;
   const at = input.pendingTasks.length + count;

@@ -60,6 +60,7 @@ function rowsOf(
       order: order.map((id) => `mac:${id}`),
       quietExpanded: expanded.quiet === true,
       waitingExpanded: false,
+      ignoresRead: true,
     },
   );
   return buildUpNextListRows(layout, {
@@ -110,6 +111,21 @@ describe("Up next as a phone list", () => {
 
   it("starts with the shelves when nothing waits", () => {
     expect(rowsOf(threads.slice(3), [])).toEqual(["list-working-shelf:1", "list-settled-shelf:1"]);
+  });
+
+  it("shows the time of a result that nobody opened, because no row says Done", () => {
+    const threads = [thread("new", { lastVisitedAt: "2026-12-27T10:30:00.000Z" })];
+    const upNext = { order: ["mac:new"], quietExpanded: false, waitingExpanded: false };
+    const timeOf = (ignoresRead: boolean) => {
+      const layout = buildUpNextListLayout(
+        { threads, environmentId: null, now: NOW },
+        { ...upNext, ignoresRead },
+      );
+      const [row] = buildUpNextListRows(layout, { ...layout, pendingTasks: [] });
+      return row?.type === "list-thread" ? row.timeLabel : null;
+    };
+    expect(timeOf(true)).not.toBe("");
+    expect(timeOf(false)).toBe("");
   });
 
   it("leaves out a thread of the round that is gone", () => {

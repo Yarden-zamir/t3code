@@ -48,6 +48,7 @@ export function useUpNextList(visible: boolean, searching: boolean) {
             order,
             quietExpanded: upNextQuietShelfExpanded,
             waitingExpanded: upNextWaitingShelfExpanded,
+            ignoresRead: upNextIgnoresRead,
             quietKind: upNextIgnoresRead ? ("leftOut" as const) : ("quiet" as const),
             /** Read and unread mean nothing in these rows: each one is the turn of the user. */
             yourTurn: new Set(upNextIgnoresRead ? order : []),
