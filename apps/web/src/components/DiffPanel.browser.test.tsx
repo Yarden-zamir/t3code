@@ -1174,14 +1174,21 @@ it("reopens a sheet at the line it was left on in a file past the first batch", 
   };
   {
     await using _screen = await render(panel());
+    // The viewer saves a position on its scroll event, which can come after the line has moved.
+    let reportedScrollTop: number | null = null;
+    using listeners = new DisposableStack();
+    const onScroll = () => {
+      reportedScrollTop = scroller().scrollTop;
+    };
+    document.addEventListener("scroll", onScroll, true);
+    listeners.defer(() => document.removeEventListener("scroll", onScroll, true));
     await vi.waitFor(() => {
       const offset = lineOffset();
       if (offset === null) scroller().scrollTop = scroller().scrollHeight;
       else if (offset !== -40) scroller().scrollTop += offset + 40;
       expect(offset).toBe(-40);
+      expect(reportedScrollTop).toBe(scroller().scrollTop);
     });
-    // The viewer saves a position on its scroll event, which the browser sends in the next frame.
-    await new Promise((resolve) => requestAnimationFrame(resolve));
   }
   await using _reopened = await render(panel());
   await vi.waitFor(() => {
