@@ -346,25 +346,21 @@ class T3TerminalView(context: Context) : LinearLayout(context) {
       rawBottom
     }
     val edges = forkUncoveredEdges(insets)
-    if (bottom != imeBottomInsetPx || edges != forkEdges) {
+    if (bottom != imeBottomInsetPx || edges != Insets.of(paddingLeft, paddingTop, paddingRight, 0)) {
       imeBottomInsetPx = bottom
-      forkEdges = edges
       setPadding(edges.left, edges.top, edges.right, imeBottomInsetPx)
       post { emitResize() }
     }
   }
 
   // Fork: without the header above it, the text would run under the clock and the camera.
-  private var forkEdges = Insets.NONE
-
   private fun forkUncoveredEdges(insets: WindowInsetsCompat): Insets {
-    if (!isAttachedToWindow || width <= 0) return forkEdges
-    val bars = insets.getInsets(
-      WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-    )
+    val all = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+    val bars = insets.getInsets(all)
     val (x, y) = IntArray(2).also(::getLocationInWindow)
-    val right = rootView.width - (x + width)
-    return Insets.of(max(0, bars.left - x), max(0, bars.top - y), max(0, bars.right - right), 0)
+    val right = bars.right - (rootView.width - x - width)
+    // Clamped, because the view is off its place while the screen slides in.
+    return Insets.of((bars.left - x).coerceIn(0, bars.left), max(0, bars.top - y), right.coerceIn(0, bars.right), 0)
   }
 
   override fun onAttachedToWindow() {
