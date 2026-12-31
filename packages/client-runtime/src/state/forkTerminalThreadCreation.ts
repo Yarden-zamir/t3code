@@ -120,7 +120,8 @@ export function existingTerminalWorktrees(
 ): ReadonlyArray<ExistingWorktree> {
   const byPath = new Map<string, ExistingWorktree>();
   for (const ref of refs) {
-    if (ref.isRemote === true || ref.worktreePath === null) continue;
+    // The current branch is the project folder, also when a symlink spells its path differently.
+    if (ref.isRemote === true || ref.current || ref.worktreePath === null) continue;
     if (ref.worktreePath === workspaceRoot || byPath.has(ref.worktreePath)) continue;
     byPath.set(ref.worktreePath, { worktreePath: ref.worktreePath, branch: ref.name });
   }

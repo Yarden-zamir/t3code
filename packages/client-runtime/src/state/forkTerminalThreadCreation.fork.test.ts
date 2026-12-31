@@ -87,7 +87,7 @@ describe("existingTerminalWorktrees", () => {
 
   it("lists each folder of a local branch once, without the project root", () => {
     const refs = [
-      ref("main", { isDefault: true, current: true, worktreePath: "/repo" }),
+      ref("main", { isDefault: true, current: true, worktreePath: "/private/repo" }),
       ref("feature", { worktreePath: "/worktrees/feature" }),
       ref("alias", { worktreePath: "/worktrees/feature" }),
       ref("origin/feature", { isRemote: true, worktreePath: "/worktrees/remote" }),
