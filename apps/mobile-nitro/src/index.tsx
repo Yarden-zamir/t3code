@@ -247,3 +247,6 @@ function Root() {
 }
 
 registerApp(Root);
+void appLoad
+  .then(() => import("./features/assistant/forkAssistant.ts"))
+  .then((assistant) => assistant.installForkAssistant());

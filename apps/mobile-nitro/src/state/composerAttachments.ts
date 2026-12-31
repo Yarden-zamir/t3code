@@ -67,6 +67,7 @@ import { showAlert, showCameraError } from "../ui/uikit.ts";
 import { discardAttachmentFiles } from "./attachmentCache.ts";
 import { assetEnvironment } from "./assets.ts";
 import { readComposerDraft, setComposerDraftFiles, setNewChatTarget } from "./composerDrafts.ts";
+import { releaseCaptures, uploadableFiles } from "./forkCaptures.ts";
 import { environmentPresentations } from "./environments.ts";
 import { readPreferences } from "./preferences.ts";
 import { appAtomRegistry } from "./registry.ts";
@@ -414,7 +415,7 @@ const uploadRequestsAtom = Atom.make((get) => {
       ) &&
       Option.isSome(get(environmentSession.preparedConnectionValueAtom(environmentId)));
     if (!connected) disconnected.add(environmentId);
-    return attachments
+    return uploadableFiles(get, attachments)
       .filter((attachment) => !connected || canUpload(attachment, config))
       .map((attachment) => ({ environmentId, attachment }));
   });
@@ -628,6 +629,7 @@ export async function uploadAttachmentsForSend(
   | { readonly _tag: "Failed"; readonly message: string; readonly temporary: boolean }
 > {
   if (attachments.length === 0) return { _tag: "Ready", references: [] };
+  releaseCaptures(attachments);
   const config = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
   const unsupported = attachments.find((attachment) => !canUpload(attachment, config));
   if (unsupported !== undefined) {
@@ -692,7 +694,7 @@ export async function pickTextFile(
   }
 }
 
-function pickerOptions(selectionLimit: number, maxVideoBytes = 0) {
+export function pickerOptions(selectionLimit: number, maxVideoBytes = 0) {
   const includeVideos = maxVideoBytes > 0;
   return {
     selectionLimit,

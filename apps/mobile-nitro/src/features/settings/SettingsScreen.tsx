@@ -40,6 +40,7 @@ import { useSettingsEnvironmentMenu } from "./EnvironmentPicker.tsx";
 import { NAVIGATION_TAB_ICONS } from "./NavigationTabsScreen.tsx";
 import { selectedSettingsRowId } from "./selectedSettingsRow.ts";
 import { filterSettingsSections } from "./settingsSearch.ts";
+import { forkAssistantRow } from "../assistant/ForkAssistantScreen.tsx";
 import { withoutConnectRows } from "../../cloud/forkConnect.ts";
 import { openAccount } from "./T3ConnectProfilePage.tsx";
 
@@ -322,6 +323,7 @@ function settingsSections(input: {
           ],
           open: openPage("Keyboard"),
         },
+        ...forkAssistantRow(m, openPage("Assistant")),
         {
           id: "voice",
           icon: "mic",

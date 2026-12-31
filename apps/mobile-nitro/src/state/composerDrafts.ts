@@ -317,6 +317,9 @@ export function flushComposerDrafts(): Promise<void> {
   return writes;
 }
 
+/** Fork: writes a pending save now. False when the disk did not take it. */
+export const saveComposerDrafts = () => flushComposerDrafts().then(() => !retryNeeded);
+
 function update(key: string, transform: (draft: ComposerDraft) => ComposerDraft) {
   void load();
   const current = appAtomRegistry.get(state);

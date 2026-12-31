@@ -1,0 +1,9 @@
+<resources>
+  <bool name="fork_assistant">false</bool>
+  <string name="fork_assistant_share">Ask T3 Code</string>
+  <style name="ForkAssistantTheme" parent="NitroUITheme">
+    <item name="android:windowIsTranslucent">true</item>
+    <item name="android:windowBackground">@android:color/transparent</item>
+    <item name="android:windowAnimationStyle">@null</item>
+  </style>
+</resources>

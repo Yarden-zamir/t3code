@@ -354,6 +354,8 @@
     "./state/readableThreadEnvironments": "./src/state/readableThreadEnvironments.ts",
     "./fork/*": "./src/fork/*.ts",
     "./state/sidebarTabs": "./src/state/sidebarTabs.ts",
+    "./state/fork-assistant": "./src/state/forkAssistant.ts",
+    "./state/fork-unsent-text": "./src/state/forkUnsentText.ts",
     "./state/fork-terminal-threads": "./src/state/forkTerminalThreads.ts",
     "./state/fork-terminal-thread-creation": "./src/state/forkTerminalThreadCreation.ts",
     "./thread-card-info": "./src/threadCardInfo.ts"

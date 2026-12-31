@@ -40,6 +40,7 @@ const SETTINGS_ROUTE_ROW_ID: Readonly<
   NavigationTabs: "navigation-tabs",
   Chat: "chat",
   Keyboard: "keyboard",
+  Assistant: "assistant",
   Voice: "voice",
   VoiceAdvanced: "voice",
   VoiceModels: "voice",
