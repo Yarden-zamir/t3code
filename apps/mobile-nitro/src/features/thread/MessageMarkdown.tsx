@@ -36,7 +36,6 @@ import {
   workspaceRelativeFilePath,
 } from "@t3tools/shared/path";
 import {
-  hostedThreadLink,
   parseThreadLinkHref,
   type ThreadLink,
   threadLinkCandidates,
@@ -132,6 +131,8 @@ import {
   useThreadInspectorPreviewOpener,
 } from "./threadInspectorContext.ts";
 import { hasThreadLinks, useThreadLinkChips } from "./threadLinkChips.ts";
+import { useForkThreadAddresses } from "./forkThreadLinks.tsx";
+import { requestLinkedMessage, showUnknownMachine } from "../../navigation/forkThreadLink.ts";
 import { cachedImageDimensions, displaySize, rememberImageDimensions } from "./ViewedImages.tsx";
 
 type Navigation = StackNavigationProp<DetailRoutes>;
@@ -396,8 +397,7 @@ export function openThreadLink(navigation: Navigation, via: ScopedThreadRef, lin
     } else if (how === "direct") {
       openDirect();
     } else {
-      // apps/mobile's thread screen says this for an environment this app has not added.
-      void showAlert(m(msg("Environment not added")), m(msg("Add it to open this thread.")));
+      showUnknownMachine(ref.environmentId);
     }
   };
   if (!offersLinkedEnvironments(presentations.get(via.environmentId)?.serverConfig)) {
@@ -445,6 +445,7 @@ function openMessageLink(
   );
   switch (target.kind) {
     case "thread":
+      requestLinkedMessage(linkedThreadRef(target.link, threadRef.environmentId), href);
       openThreadLink(navigation, threadRef, target.link);
       return;
     case "workflowRun":
@@ -691,7 +692,8 @@ function runLinkMenuAction(
       return;
     case "copy-thread-link":
       if (target.kind === "thread") {
-        copyText(hostedThreadLink(linkedThreadRef(target.link, threadRef.environmentId)));
+        // Fork: the link as written; Android opens a hosted link in the browser, not in this app.
+        copyText(target === written ? url : trimmed);
       }
       return;
     case "copy-full-path":
@@ -946,7 +948,8 @@ function MessageMarkdownWithWorkspaceRoot(
  * a thread or may name a skill or model mounts the component that subscribes to their titles, so
  * every other row costs no subscription.
  */
-export const MessageMarkdown = memo(function MessageMarkdown(props: MessageMarkdownProps) {
+export const MessageMarkdown = memo(function MessageMarkdown(given: MessageMarkdownProps) {
+  const props = useForkThreadAddresses(given);
   if (hasThreadLinks(props.text) || hasMentionCandidates(props.text)) {
     return <LiveLinkMarkdown {...props} />;
   }

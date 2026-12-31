@@ -72,6 +72,7 @@ import {
   TerminalSurface,
   type TerminalSurfaceHandle,
 } from "./TerminalSurface.tsx";
+import * as Fork from "./forkTerminalThread.tsx";
 import { useTerminalExitNavigation } from "./useTerminalExitNavigation.ts";
 
 const DEFAULT_TERMINAL_COLS = 80;
@@ -166,7 +167,10 @@ export function ThreadTerminalScreen(props?: {
   const rawTerminalId = inspector !== undefined ? inspector.terminalId : routeParams.terminalId;
   const access = useTerminalAccess(environmentId);
   const knownSessions = useKnownTerminalSessions({ environmentId, threadId });
-  const requestedTerminalId = rawTerminalId?.trim() ? rawTerminalId : null;
+  const requestedTerminalId = Fork.useRequestedTerminalId(
+    { environmentId, threadId },
+    rawTerminalId,
+  );
   // A route without a terminal shows the thread's running one. The choice is made once, from the
   // first session list that has one, so the terminal shown does not change under the user.
   const [bootstrapTerminalId, setBootstrapTerminalId] = useState<string | null>(null);
@@ -296,7 +300,7 @@ function ThreadTerminal(props: {
       gridSize: initialAttachGridSize,
       initialInput: pendingLaunch?.initialInput,
       canOperate: () => readEnvironmentScope(environmentId, AuthTerminalOperateScope),
-      onExit: exitNavigation.exited,
+      ...Fork.terminalExitOptions({ environmentId, threadId }, terminalId, exitNavigation.exited),
       onLiveChange: (live) => {
         if (live) exitNavigation.restarted();
         pasteSession.reset(live);
@@ -394,7 +398,9 @@ function ThreadTerminal(props: {
       { kind: "send", key: "dash", label: "-", data: "-" },
     ];
   }, [hostPlatform]);
-  const accessory: ReadonlyArray<TerminalAccessoryItem> = canOperate
+  const fork = Fork.useForkTerminalThreadView({ environmentId, threadId }, terminalId, terminal);
+  const canType = canOperate && fork?.readOnly !== true;
+  const accessory: ReadonlyArray<TerminalAccessoryItem> = canType
     ? [
         ...toolbarActions.map((action) => ({
           key: action.key,
@@ -628,6 +634,7 @@ function ThreadTerminal(props: {
       ]
     : [];
 
+  const shownItems = fork?.menuItems(menuItems) ?? menuItems;
   const content = (() => {
     if (workspaceRoot === null) {
       return (
@@ -722,12 +729,13 @@ function ThreadTerminal(props: {
         fontFamily={typography.nativeMonoFont}
         theme={terminalTheme}
         appearance={appearance}
-        readOnly={!canOperate}
-        autoFocus={canOperate}
+        readOnly={!canType}
+        autoFocus={canType}
         focusRequest={isRunning && canOperate ? keyboardFocusRequest : 0}
         captureRequest={captureRequest}
         accessory={accessory}
         onInput={(data) => {
+          if (fork?.takesInput(data)) return;
           if (isRunning && canOperate && data.length > 0) writeModifiedInput(data);
         }}
         onPaste={(text) => {
@@ -763,7 +771,8 @@ function ThreadTerminal(props: {
     >
       <NavigationBar
         title={{
-          text: m(msg({ context: "screen title" })`Terminal`),
+          text: fork?.title ?? m(msg({ context: "screen title" })`Terminal`),
+          ...(fork?.titleMenu ? { menu: fork.titleMenu } : {}),
           subtitle: isEnvironmentReady
             ? `${getTerminalStatusLabel(
                 { status: terminal.status, hasRunningSubprocess: terminal.hasRunningSubprocess },
@@ -795,11 +804,12 @@ function ThreadTerminal(props: {
               },
             }
           : {})}
-        {...(menuItems.length === 0
+        {...(shownItems.length === 0
           ? {}
-          : { menu: { title: m(msg("Terminal options")), items: menuItems } })}
+          : { menu: { title: m(msg("Terminal options")), items: shownItems } })}
       />
       {content}
+      {fork?.footer}
     </View>
   );
 }

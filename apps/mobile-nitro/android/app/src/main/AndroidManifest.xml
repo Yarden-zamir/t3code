@@ -40,6 +40,13 @@
         <data android:scheme="${linkScheme}" />
         <data android:scheme="${linkScheme}-dev" />
       </intent-filter>
+      <!-- Fork: thread links from other apps (ForkLinkScheme.kt). -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="t3-thread" android:host="v2" />
+      </intent-filter>
       <intent-filter android:autoVerify="true">
         <action android:name="android.intent.action.VIEW" />
         <category android:name="android.intent.category.DEFAULT" />

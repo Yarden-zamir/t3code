@@ -72,6 +72,8 @@ export type DetailRoutes = AddProjectRoutes & {
   NewChatRepositories: undefined;
   NewChatProject: undefined;
   NewChatEnvironment: undefined;
+  /** Fork: starts a terminal thread from the draft. */
+  ForkNewTerminal: undefined;
   Thread: {
     readonly environmentId: EnvironmentId;
     readonly threadId: ThreadId;

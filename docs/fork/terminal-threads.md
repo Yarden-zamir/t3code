@@ -38,23 +38,21 @@ program and subcommand of the command (`git push`, `npm run dev`), or after the 
   that is not async must end first. If that setup script fails, the worktree is removed.
   An async setup script that fails keeps the worktree, and the setup progress shows the failure.
 - In a project folder that is no Git repository but tracks repositories, New worktree gives
-  each chosen repository a worktree, as for a new chat. On mobile, choose New worktree in the
-  new thread before you tap Terminal. If you change the choices while the worktree is made, the
+  each chosen repository a worktree, as for a new chat. If you change the choices while the worktree is made, the
   terminal does not take it, and you create it again. The first worktree stays on the disk.
 - A draft prepares one worktree at a time, also when several clients show it. Another client with
   the same choices gets the same worktree. With other choices, cancel the running one first.
 - While the worktree is set up, Cancel stops it, and Work locally runs the shell in the
   project folder instead.
 
-On the phone app, start a new thread in a project, then tap Terminal next to the workspace and
-branch controls. A terminal thread needs a project folder, so Terminal shows only when the new
-thread has a project. No project counts: its shell runs in the scratch folder. Choose the shell
-and the folder: the project folder, an existing worktree, or a new worktree. A new worktree
-starts from the base branch of the new thread. Tap Open terminal. The thread starts at once and
-opens on the terminal screen. A new worktree shows its setup first, and a setup script that is
-not async must end first. If it fails, the setup progress shows the failure. Under Details,
-Cancel stops the setup, and Work locally stops it and selects the project folder. Your prompt
-stays for the next new thread in the project.
+In T3 Nitro (Android), start a new thread, then tap Terminal next to the workspace and branch
+controls. Choose the machine, the project, the shell and the folder: the project folder, an
+existing worktree, or a new worktree. No project counts: its shell runs in the scratch folder. Tap
+Open terminal. The thread starts at once and opens on the terminal. A new worktree shows its setup
+first, with Cancel, and a setup script that is not async must end first. Your prompt stays for the
+next new thread. The terminal menu changes the font size, opens more terminals of the thread and
+copies a link to the thread. Drag to scroll the history. When the shell exits, Start a new shell
+is under the output.
 
 The screen is the header of a normal thread above the terminal. `mod+j` opens the drawer
 for more terminals of the thread. The Move to a terminal thread button of the drawer, in a

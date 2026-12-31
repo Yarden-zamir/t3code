@@ -7,5 +7,8 @@ package com.t3tools.nitrotrial
 internal object ForkLinkScheme {
   private val SCHEME = Regex("^t3nitro-fork(?=(-dev)?:)", RegexOption.IGNORE_CASE)
 
+  /** A `t3-thread://v2/...` link. JS reads and checks the rest (navigation/forkThreadLink.ts). */
+  fun isThreadLink(url: String): Boolean = url.startsWith("t3-thread://v2/")
+
   fun toAppLink(url: String?): String? = url?.replaceFirst(SCHEME, "t3nitro")
 }

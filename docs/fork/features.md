@@ -277,7 +277,7 @@ A signed Android APK of fork main, on fork releases that changed the app. It ins
 A second signed Android app, "T3 Nitro", built from `apps/mobile-nitro`. It will replace the [Android APK](#android-apk) after a trial. Both apps can stay installed, because each has its own package, name, icon and links. As with the old app, only a release that changed the app has an APK.
 
 - **Install:** add the app in Obtainium from `https://apk.yarden-zamir.com/nitro/index.html` (HTML source) with the link filter `t3nitro-.*\.apk`. `https://apk.yarden-zamir.com/nitro/latest/t3nitro.apk` leads to the newest APK. Until the first release with one, the list says that no APK is available. The filter of the old app never matches this APK, so keep that entry as it is.
-- **Links:** the app opens `t3nitro-fork://` links. `t3-thread://` links still open the old app, `t3nitro://` links open upstream's Nitro app, and `https://app.t3.codes` links open neither fork app by themselves.
+- **Links:** the app opens `t3nitro-fork://` and `t3-thread://v2` links. The old app claims `t3-thread://` too, so Android asks which app to use while both are installed. `t3nitro://` links open upstream's Nitro app, and `https://app.t3.codes` links open neither fork app by themselves.
 - **Limits:**
   - No data moves from the old app. Connect the machines again.
   - No push notifications until the fork's Firebase project has the package `com.yardenzamir.t3code.nitro`.
@@ -729,29 +729,30 @@ A skill as a button in the composer, a key, and an entry in thread menus. Each o
 
 Thread links in chat open the thread in T3 Code, each message has a link of its own, and a thread address or thread link from another app opens the desktop app.
 
-- **Setting:** server setting `threadAddressing` (off by default). Settings > Appearance > Thread links > "Thread addressing". In the mobile Settings: Threads, or Fork.
-- **Works on:** web, desktop, mobile. Mobile reads the setting of the server of the thread, and has no switch of its own.
+- **Setting:** server setting `threadAddressing` (off by default). Settings > Appearance > Thread links > "Thread addressing". In T3 Nitro: Settings > Threads > "Thread addressing".
+- **Works on:** web, desktop, T3 Nitro on Android. T3 Nitro reads the setting of the server of the thread.
 - **On:**
   - Upstream shows every `t3-thread://` link in chat as the chip of an attached thread. Thread addresses and app links become chips too, and open the thread in T3 Code.
-  - **Copy message link** shows beside each message on web and desktop. On mobile, hold the copy button of a message. The command palette copies the message under the timeline cursor; bind `timeline.copyMessageLink` in Settings > Keybindings if needed.
+  - **Copy message link** shows beside each message on web and desktop. In T3 Nitro it is the link button beside the copy button of a message. The command palette copies the message under the timeline cursor; bind `timeline.copyMessageLink` in Settings > Keybindings if needed.
   - A thread address opened from outside T3 Code, for example from Slack or GitHub, hands the thread to the desktop app. The browser tab then shows "Continue here" and "Open in desktop app".
 - **Off:** links render as upstream renders them, and **Copy message link** is hidden. A link that names a message still opens the thread at that message.
 - **Chips:**
   - The chip reads `t3code://threads/<environmentId>/<threadId>`, `https://<host>/<environmentId>/<threadId>`, and the attached-thread marker `[Thread: <title>; ref=<contextId>]` that agents copy.
   - An app link or a web address becomes a chip only when this client knows the environment. Copy keeps the link as written.
   - A `t3-thread://` link to a thread on another machine opens that thread when this client knows its environment.
-  - A link that names a message shows a marker: `#` on web and desktop, a message icon on mobile.
+  - A link that names a message shows a marker: `#` on web and desktop. T3 Nitro shows no marker.
 - **Message links:** a thread link that names a message opens the thread at that message. The app loads earlier history and opens a folded turn when needed, scrolls to the message and highlights it for a moment.
   - **Forms:** `t3-thread://v2/<environmentId>/<threadId>#<messageId>`, `t3-thread://v1/<threadId>#<messageId>`, and a thread address or app link with `#<messageId>` or `?message=<messageId>`. A bare `t3-thread://` link in plain text works too, unless its message id has characters other than letters, digits and `_ % - . :`. Agents take `messageId` from `t3_thread_read`, also for a thread on another machine.
   - A message that the thread does not have shows "Message not found", and the thread stays open.
   - **History:** on web and desktop, each jump to a message is a history entry. This includes links, pins and citations. Back and Forward return to where you were in each entry. A scroll by hand adds no entry. No setting turns this off.
 - **Desktop app:** only web browser tabs redirect. The desktop app, the installed web app and app.t3.codes never redirect.
-- **Links from other apps:** the desktop and mobile apps register the `t3-thread` scheme next to `t3code` (`t3-thread-dev` and `t3code-dev` in development). A web page or app can open `t3-thread://v2/<environmentId>/<threadId>#<messageId>` or `t3code://threads/<environmentId>/<threadId>?message=<messageId>`; the message is optional. The app opens the thread like a chip in chat. On the desktop app, a thread of an environment that the app does not know shows "Thread on another machine". The OS hands these links to the app directly, so they work with `threadAddressing` off. The setting controls only the handoff from a browser tab. On mobile, the scheme needs a new native build.
+- **Links from other apps:** the desktop app registers the `t3-thread` scheme next to `t3code` (`t3-thread-dev` and `t3code-dev` in development). T3 Nitro on Android registers only `t3-thread`, for `v2` links. A web page or app can open `t3-thread://v2/<environmentId>/<threadId>#<messageId>` or `t3code://threads/<environmentId>/<threadId>?message=<messageId>`; the message is optional. The app opens the thread like a chip in chat. On the desktop app, a thread of an environment that the app does not know shows "Thread on another machine". T3 Nitro opens such a thread read only when a connected machine links to its machine, and else shows an alert with the id of the machine. A link only opens a thread; it never sends, starts, approves or pairs. The OS hands these links to the app directly, so they work with `threadAddressing` off. The setting controls only the handoff from a browser tab. The old phone app claims the scheme too, so Android asks which app to use until you uninstall it.
 - **MCP clients outside T3 Code:** a thread result gives `link`, the web address of the thread on the server that the client reached, and `appLink`, the `t3-thread://v2` link that opens the desktop app and the fork Android app, with `#<messageId>` for a message. The fork does not use upstream's app.t3.codes link. See [Fork tools for agents](../fork-agents.md#find-the-tools).
 - **Limits:**
-  - On mobile, the project icon of the thread replaces the message icon in chat messages. Revisit if message links on mobile need their marker back.
-  - The app keeps the position of each history entry in memory, so after a reload Back opens the message of the entry again. On mobile, a jump in the same thread adds no Back step. On mobile, a reply hidden in the fold of a prompt without a run shows as not found.
-  - Copy thread, the thread chip and the mobile **Copy thread link** copy a Markdown `t3-thread://v2` link, not upstream's `https://app.t3.codes/threads/…` link. That hosted link opens only the browser, because the fork APK is not associated with app.t3.codes. A pasted hosted link still becomes a chip. Revisit when the fork has a hosted app with App Links for `com.yardenzamir.t3code`.
+  - T3 Nitro scrolls to the message and does not highlight it. A link to a message of a terminal thread opens the terminal.
+  - T3 Nitro writes a web address or app link of a known machine as a `t3-thread://` link before it shows the message, so **Copy link** of its chip copies that form. In indented code it changes the address too.
+  - The app keeps the position of each history entry in memory, so after a reload Back opens the message of the entry again. In T3 Nitro, a jump in the same thread adds no Back step.
+  - Copy thread, the thread chip and **Copy thread** in T3 Nitro copy a Markdown `t3-thread://v2` link, not upstream's `https://app.t3.codes/threads/…` link. That hosted link opens only the browser, because the fork APK is not associated with app.t3.codes. A pasted hosted link still becomes a chip. Revisit when the fork has a hosted app with App Links for `com.yardenzamir.t3code`.
 
 ### Message pins
 
@@ -966,12 +967,12 @@ A command palette query that starts with `@` lists only threads: title matches a
 
 A thread whose screen is a live terminal, next to the other threads of a project. A schedule or an agent can type into it; a webhook task cannot. How to use it: [Terminal threads](terminal-threads.md).
 
-- **Setting:** server setting `terminalThreads` (off by default). Client settings `terminalThreadFontSizeMin` and `terminalThreadFontSizeMax` (8 and 24, the zoom limits of every terminal; zoom keys exist only on macOS) and `currentProjectTerminalOpensThread` (off by default). Settings > Terminal holds every terminal setting except the font, which stays in Appearance > Typography. In the mobile Settings: Fork > "Terminal threads". Keys: `chat.newTerminal` (`mod+alt+t`) and `chat.newTerminalLocal` (`mod+alt+shift+n`).
-- **Works on:** web, desktop and mobile, also for remote environments, because the terminal runs on the server of the thread.
+- **Setting:** server setting `terminalThreads` (off by default). Client settings `terminalThreadFontSizeMin` and `terminalThreadFontSizeMax` (8 and 24, the zoom limits of every terminal; zoom keys exist only on macOS) and `currentProjectTerminalOpensThread` (off by default). Settings > Terminal holds every terminal setting except the font, which stays in Appearance > Typography. In T3 Nitro: Settings > Threads > "Terminal threads". Keys: `chat.newTerminal` (`mod+alt+t`) and `chat.newTerminalLocal` (`mod+alt+shift+n`).
+- **Works on:** web, desktop and T3 Nitro on Android, also for remote environments, because the terminal runs on the server of the thread.
 - **Setting off:** the server starts no shell for a terminal thread. The saved output stays readable, and a message, a schedule or a launch fails. A program that still runs keeps running, and drawer terminals work as in any thread. Agents hear about terminal threads only while the setting is on, in the `terminal` entry of `orchestrator_capabilities`.
 - **Provider:** a terminal thread is a normal thread with the provider `terminal`, and its shell is its model. The server owns the launch of its main terminal: folder, worktree, environment and shell come from the thread record, so an older client cannot restart the program with other values.
 - **Custom shells:** Settings > Terminal > Shells. A chosen shell runs alone: when it fails to start, the terminal shows the error, and no other shell starts in its place. Only the default shell falls back to the next one.
-- **Drafts:** on web and desktop, a new terminal starts as a draft with a live shell. The server ends that shell within about a minute after the last client leaves it, but never while a program runs in it. A worktree that the draft made stays, and its setup script runs to its end. On mobile, a sheet takes the shell and the folder, and the thread starts at once.
+- **Drafts:** on web and desktop, a new terminal starts as a draft with a live shell. The server ends that shell within about a minute after the last client leaves it, but never while a program runs in it. A worktree that the draft made stays, and its setup script runs to its end. In T3 Nitro, **Terminal** under a new thread opens a screen for the machine, project, shell and folder, and the thread starts at once.
 - **Privacy:** titles and the terminal state sync to every client. They keep the program and up to two plain lowercase words after it, so a lowercase argument can show there. Do not rely on this to hide a value. A command that starts with a space reports nothing.
 - **Guards:** a webhook task and `delegate_task` cannot use a terminal thread, because their text would run in a shell. `schedule_task` needs `bindToCurrentThread:false`, unless the caller is a terminal thread. A thread cannot change between agent and terminal.
 - **Limits:**
@@ -980,6 +981,7 @@ A thread whose screen is a live terminal, next to the other threads of a project
   - Git status and the open diff refresh when a program in the main terminal ends, not while it runs.
   - Results and Done or Failed states need the shell integration: zsh, or bash 4.4 or newer, in the main terminal of the thread. With older bash (macOS `/bin/bash`), the first message of each session waits 10 seconds. PowerShell and custom shells have no integration, so a message is only typed. When the server cannot write its hook files, shells start without the integration and say why above the prompt.
   - bash reads the command line from its history, so a command that `HISTCONTROL` skips reports none.
+  - T3 Nitro changes the font size in the terminal menu, from 6 to 14 pt. The zoom limits and key mappings of Settings > Terminal do not apply there. It has no messages view, no right panel and no move of a drawer terminal to a thread.
   - Windows has unit tests and no live check yet. The server finds its shells once at start.
   - A draft has no message, so a new worktree keeps its temporary `t3/` branch name.
   - Revisit when these block daily use.

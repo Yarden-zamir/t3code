@@ -39,6 +39,7 @@ import {
   steadyShellsHoldingEnvironmentIdsAtom,
   threadEnvironment,
 } from "../../state/threads.ts";
+import { programBlocksArchive, withProgramNotice } from "./forkTerminalProgram.ts";
 import { alert, chooseOption, confirm, impactHaptic, pickDate, prompt } from "../../ui/uikit.ts";
 import { showThreadUndoNotice } from "./threadUndoNotice.ts";
 
@@ -152,6 +153,11 @@ async function executeAction(
     }
     if (action === "archive" && !threadRuntimeCanArchive(thread.runtime)) {
       alert(title, m(msg("This thread is working. Interrupt it first, then try again.")));
+      return false;
+    }
+    const programRuns = action === "archive" ? programBlocksArchive(thread) : null;
+    if (programRuns !== null) {
+      alert(title, programRuns);
       return false;
     }
     if (action === "unsettle") ThreadUndo.invalidate("settle", key);
@@ -348,8 +354,11 @@ export async function confirmDeleteThread(thread: Thread) {
   if (!checkPermission(live, m(ACTION_FAILURE_TITLES.delete))) return false;
   const confirmed = await confirm({
     title: m(msg("Delete thread?")),
-    message: m(
-      msg`“${{ title: live.title }}” will be permanently deleted, including its terminal history.`,
+    message: withProgramNotice(
+      live,
+      m(
+        msg`“${{ title: live.title }}” will be permanently deleted, including its terminal history.`,
+      ),
     ),
     confirmText: m(msg({ context: "verb, confirms deleting a thread" })`Delete`),
     destructive: true,
@@ -1496,6 +1505,11 @@ export async function archiveThreads(inputThreads: ReadonlyArray<Thread>): Promi
     }
     if (!threadRuntimeCanArchive(thread.runtime)) {
       failures.push(m(msg("This thread is working. Interrupt it first, then try again.")));
+      continue;
+    }
+    const programRuns = programBlocksArchive(thread);
+    if (programRuns !== null) {
+      failures.push(programRuns);
       continue;
     }
     eligible.push(thread);
