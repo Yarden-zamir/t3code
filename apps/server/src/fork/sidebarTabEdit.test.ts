@@ -1,7 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
+import { SidebarTabEdit } from "@t3tools/contracts/forkSidebarTabEdit";
 import type { SettingValues } from "@t3tools/contracts/machineMap";
 import type { SidebarTabs } from "@t3tools/contracts/sidebarTabs";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import * as ServerSettings from "../serverSettings.ts";
 import { editSidebarTabs } from "./sidebarTabEdit.ts";
@@ -55,7 +57,7 @@ describe("a change of the sidebar tabs", () => {
         ),
         assignments: { ...current.assignments, "mac:b": "reviews" },
       }));
-      yield* edit({ type: "rename", tabId: "work", name: "Office" });
+      yield* edit({ type: "set", tabId: "work", name: "Office" });
       yield* edit({ type: "assign", tabId: "work", threadKeys: ["pi:c"], byRules: false });
       const saved = yield* read;
       assert.deepEqual(saved.tabs[0], {
@@ -79,7 +81,7 @@ describe("a change of the sidebar tabs", () => {
       yield* desktop((current) => ({ ...current, tabs: current.tabs.slice(1), assignments: {} }));
       const before = yield* read;
       for (const change of [
-        { type: "rename", tabId: "work", name: "Office" },
+        { type: "set", tabId: "work", name: "Office" },
         { type: "delete", tabId: "work" },
         { type: "assign", tabId: "work", threadKeys: ["mac:a"], byRules: false },
         // A view holds no threads.
@@ -91,6 +93,34 @@ describe("a change of the sidebar tabs", () => {
     }).pipe(Effect.provide(layer)),
   );
 
+  it.effect("a thread that the user put into the tab stays there when the rules agree", () =>
+    Effect.gen(function* () {
+      const { edit, read } = yield* setup;
+      const threadKeys = ["mac:a", "mac:b"];
+      const { tabs: answered } = yield* edit({
+        type: "assign",
+        tabId: "work",
+        threadKeys,
+        byRules: true,
+      });
+      assert.deepEqual((yield* read).assignments, { "mac:a": "work" });
+      assert.deepEqual(answered, yield* read);
+    }).pipe(Effect.provide(layer)),
+  );
+
+  it("refuses long texts and many threads", () => {
+    const takes = Schema.is(SidebarTabEdit);
+    const assign = (threadKeys: string[]) =>
+      takes({ type: "assign", tabId: "work", threadKeys, byRules: false });
+    const rename = (name: string) => takes({ type: "set", tabId: "work", name });
+    assert.deepEqual(
+      [rename("a".repeat(100)), rename("a".repeat(101)), rename("")],
+      [true, false, false],
+    );
+    const keys = (count: number) => Array.from({ length: count }, (_, index) => `mac:${index}`);
+    assert.deepEqual([assign(keys(200)), assign(keys(201))], [true, false]);
+  });
+
   it.effect("makes, moves and deletes a tab, and clears the name of the first one", () =>
     Effect.gen(function* () {
       const { edit, read } = yield* setup;
@@ -100,14 +130,14 @@ describe("a change of the sidebar tabs", () => {
       yield* edit(make);
       yield* edit({ type: "move", tabId: "new", by: -1 });
       yield* edit({ type: "move", tabId: "work", by: -1 });
-      yield* edit({ type: "rename", tabId: "default", name: "Inbox" });
+      yield* edit({ type: "set", tabId: "default", name: "Inbox" });
       const names = ({ tabs }: SidebarTabs) => tabs.map(({ name }) => name).join();
       const made = yield* read;
       assert.strictEqual(names(made), "Work,Reviews,Later,All");
       assert.strictEqual(made.assignments["mac:a"], "new");
       assert.strictEqual(made.defaultTab.name, "Inbox");
       yield* edit({ type: "delete", tabId: "new" });
-      yield* edit({ type: "rename", tabId: "default", name: null });
+      yield* edit({ type: "set", tabId: "default", name: null });
       const after = yield* read;
       assert.strictEqual(names(after), "Work,Reviews,All");
       assert.deepEqual(after.assignments, {});

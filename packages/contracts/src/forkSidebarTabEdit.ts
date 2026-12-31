@@ -7,10 +7,14 @@ import * as Schema from "effect/Schema";
 
 import { TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { SaveForAllResult } from "./forkSaveForAll.ts";
+import { SidebarTabs } from "./sidebarTabs.ts";
 
-const tabId = TrimmedNonEmptyString;
+export const SIDEBAR_TAB_NAME_MAX_LENGTH = 100;
+const text = (max: number) => TrimmedNonEmptyString.check(Schema.isMaxLength(max));
+const tabId = text(200);
+const name = text(SIDEBAR_TAB_NAME_MAX_LENGTH);
 /** `environmentId:threadId`, as in the assignments of the setting. */
-const threadKeys = Schema.Array(TrimmedNonEmptyString);
+const threadKeys = Schema.Array(text(500)).check(Schema.isMaxLength(200));
 
 /** The id `default` names the first tab. */
 export const SidebarTabEdit = Schema.Union([
@@ -18,19 +22,16 @@ export const SidebarTabEdit = Schema.Union([
     type: Schema.Literal("make"),
     /** From the client, so that it can open the tab at once. */
     tabId,
-    name: TrimmedNonEmptyString,
+    name,
     threadKeys,
   }),
-  /** Without a name, the first tab has its usual one. Every other tab needs a name. */
+  /** Changes only what it names. */
   Schema.Struct({
-    type: Schema.Literal("rename"),
+    type: Schema.Literal("set"),
     tabId,
-    name: Schema.NullOr(TrimmedNonEmptyString),
-  }),
-  Schema.Struct({
-    type: Schema.Literal("look"),
-    tabId,
-    icon: Schema.optionalKey(Schema.String),
+    /** Null gives the first tab its usual name back. Every other tab keeps the one it has. */
+    name: Schema.optionalKey(Schema.NullOr(name)),
+    icon: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(100))),
     showName: Schema.optionalKey(Schema.Boolean),
   }),
   Schema.Struct({ type: Schema.Literal("move"), tabId, by: Schema.Literals([-1, 1]) }),
@@ -48,6 +49,8 @@ export type SidebarTabEdit = typeof SidebarTabEdit.Type;
 export const SidebarTabEditResult = Schema.Struct({
   /** `gone`: the tab no longer exists or holds no threads, and nothing changed. */
   outcome: Schema.Literals(["saved", "gone"]),
+  /** The tabs after it. */
+  tabs: SidebarTabs,
   /** Whether the other machines got it too. */
   shared: SaveForAllResult.fields.status,
 });

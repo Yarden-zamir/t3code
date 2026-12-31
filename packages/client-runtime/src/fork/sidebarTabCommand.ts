@@ -43,6 +43,5 @@ export const createSidebarTabEditCommand = <R, E>(
   createEnvironmentRpcCommand(runtime, {
     label: "environment-data:sidebar-tabs:edit",
     tag: FORK_WS_METHODS.sidebarTabsEdit,
-    concurrency: { mode: "serial", key: ({ environmentId }) => environmentId },
     execute: send,
   });

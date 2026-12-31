@@ -5,6 +5,7 @@ import {
   DEFAULT_SIDEBAR_TAB_NAME,
 } from "@t3tools/client-runtime/state/sidebarTabs";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { SIDEBAR_TAB_NAME_MAX_LENGTH } from "@t3tools/contracts/forkSidebarTabEdit";
 import type { SidebarTab } from "@t3tools/contracts/sidebarTabs";
 import { msg, part, plural } from "gt-i18n";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
@@ -17,6 +18,7 @@ import {
   sidebarTabsBlockAtom,
   editSidebarTabs,
   sidebarTabsAtom,
+  TABS_ARE_SAVING,
 } from "../../state/forkSidebarTabs.ts";
 import { Button } from "../../ui/Button.tsx";
 import { ForkTabIcon } from "../../ui/ForkTabIcon.tsx";
@@ -29,11 +31,13 @@ import { ToggleRow } from "../settings/controls.tsx";
 import { deleteTab } from "./forkTabActions.ts";
 
 const TILE = { width: 44, height: 44, justifyContent: "center", alignItems: "center" } as const;
-const SAVE_NAME_AFTER_MS = 600;
 
 type Look = { readonly icon?: string; readonly showName?: boolean };
 
-/** Fork: the name and the icon of a sidebar tab. Each change saves at once, as on the desktop. */
+/**
+ * Fork: the name and the icon of a sidebar tab. An icon saves at once. A new name saves with the
+ * next change, or when the page closes: a text input does not say that the user left it.
+ */
 export function ForkSidebarTabScreen() {
   const { environmentId, tabId } = useRoute().params as DetailRoutes["ForkSidebarTab"];
   const m = useMessages();
@@ -76,22 +80,33 @@ function TabEditor(props: {
   const block = useAtomValue(sidebarTabsBlockAtom(environmentId));
   const canEdit = block === null;
   const [savedName] = useState(look.name ?? "");
-  const change = (look: Look) =>
-    void editSidebarTabs(environmentId, { type: "look", tabId, ...look });
-  const rename = (text: string) => {
-    const name = text.trim() || null;
+  /** What the user typed since the last save. */
+  const typed = useRef<string | null>(null);
+  const change = async (next: Look) => {
+    const text = typed.current;
+    typed.current = null;
+    const name = text?.trim().slice(0, SIDEBAR_TAB_NAME_MAX_LENGTH) || null;
     // Without a name, the first tab has its usual one. Another tab keeps the one it has.
-    if (name === null && tab !== null) return;
-    void editSidebarTabs(environmentId, { type: "rename", tabId, name });
+    const canHaveIt = name !== null || tab === null;
+    const isRenamed = text !== null && canHaveIt && name !== (look.name ?? null);
+    const edit = { ...next, ...(isRenamed ? { name } : {}) };
+    if (Object.keys(edit).length === 0) return;
+    const saved = await editSidebarTabs(environmentId, { type: "set", tabId, ...edit });
+    // The next change, or the end of the page, tries it again.
+    if (!saved) typed.current ??= text;
   };
-  const queueName = useSaveLater(rename);
+  const latest = useRef(change);
+  useEffect(() => {
+    latest.current = change;
+  });
+  useEffect(() => () => void latest.current({}), []);
   const picked = look.icon ?? "dot";
   const ruleCount = tab?.rules.length ?? 0;
   const tile = (id: string, label: string, icon: (color: string) => ReactNode) => (
     <Pressable
       key={id}
       disabled={!canEdit}
-      onPress={() => change({ icon: id })}
+      onPress={() => void change({ icon: id })}
       accessibilityTitle={picked === id ? m(msg`${{ title: label }} (selected)`) : label}
       layout={TILE}
       style={{ cornerRadius: 12, ...(picked === id ? { background: theme.primary } : {}) }}
@@ -109,7 +124,9 @@ function TabEditor(props: {
           layout={{ height: 48 }}
           placeholder={tab === null ? DEFAULT_SIDEBAR_TAB_NAME : m(msg("Tab name"))}
           defaultValue={savedName}
-          onTextChanged={({ text }) => queueName(text)}
+          onTextChanged={({ text }) => {
+            typed.current = text;
+          }}
         />
       </View>
       <View layout={{ flexDirection: "row", flexWrap: "wrap" }}>
@@ -134,10 +151,10 @@ function TabEditor(props: {
           title={m(msg("Show the name on the tab"))}
           value={look.showName !== false}
           disabled={!canEdit}
-          onChange={(showName) => change({ showName })}
+          onChange={(showName) => void change({ showName })}
         />
       </GroupedSection>
-      {block === null ? null : (
+      {block === null || block === TABS_ARE_SAVING ? null : (
         <Text fontSize={14} color={theme.muted} numberOfLines={0}>
           {m(block)}
         </Text>
@@ -148,38 +165,17 @@ function TabEditor(props: {
           tone="danger"
           label={m(msg("Delete tab"))}
           disabled={!canEdit}
-          onPress={() =>
+          onPress={() => {
+            // The page closes with the tab, and then a typed name has nowhere to go.
+            const text = typed.current;
+            typed.current = null;
             void deleteTab(environmentId, tab.id, tab.name).then((deleted) => {
               if (deleted) navigation.goBack();
-            })
-          }
+              else typed.current ??= text;
+            });
+          }}
         />
       )}
     </ScrollPage>
   );
-}
-
-/** Saves a pause after the last key, and at once when the page closes. */
-function useSaveLater(save: (text: string) => void) {
-  const latest = useRef(save);
-  const waiting = useRef<{ text: string; timer: ReturnType<typeof setTimeout> } | null>(null);
-  useEffect(() => {
-    latest.current = save;
-  });
-  useEffect(
-    () => () => {
-      if (waiting.current === null) return;
-      clearTimeout(waiting.current.timer);
-      latest.current(waiting.current.text);
-    },
-    [],
-  );
-  return (text: string) => {
-    if (waiting.current !== null) clearTimeout(waiting.current.timer);
-    const timer = setTimeout(() => {
-      waiting.current = null;
-      latest.current(text);
-    }, SAVE_NAME_AFTER_MS);
-    waiting.current = { text, timer };
-  };
 }

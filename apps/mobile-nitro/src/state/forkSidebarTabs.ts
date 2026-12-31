@@ -11,6 +11,7 @@ import {
   followOpenThread,
   type OpenSidebarTab,
   pickSidebarTab,
+  releaseHeldThread,
 } from "@t3tools/client-runtime/fork/sidebarTabView";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
 import {
@@ -29,7 +30,6 @@ import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/th
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { SidebarTabEdit } from "@t3tools/contracts/forkSidebarTabEdit";
 import type { SidebarTabs } from "@t3tools/contracts/sidebarTabs";
-import { applySidebarTabEdit } from "@t3tools/shared/sidebarTabEdits";
 import * as Equal from "effect/Equal";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
@@ -64,25 +64,20 @@ const sourceAtom = Atom.make((get): TabsSource | null => {
   return offline;
 }).pipe(Atom.withEquality<TabsSource | null>((left, right) => Equal.equals(left, right)));
 
-/** The edits that the tabs on screen already have and the settings of their machine do not. */
-interface Shown {
-  readonly environmentId: EnvironmentId;
-  /** What the machine had. Any other value from it ends this, whoever made it. */
-  readonly over: SidebarTabs;
-  readonly edits: ReadonlyArray<SidebarTabEdit>;
-}
-const shownEditsAtom = Atom.make<Shown | null>(null).pipe(Atom.keepAlive);
+/** What the last edit answered. It counts until its machine sends other tabs, whoever changed them. */
+const answeredAtom = Atom.make<{
+  readonly source: TabsSource;
+  readonly tabs: SidebarTabs;
+} | null>(null).pipe(Atom.keepAlive);
+const isSavingAtom = Atom.make(false).pipe(Atom.keepAlive);
 
 /** The tabs and the machine that keeps them, or null while the phone shows none. */
 export const sidebarTabsAtom = Atom.make((get) => {
   const source = get(sourceAtom);
   if (source === null) return null;
   const { environmentId, saved } = source;
-  const shown = get(shownEditsAtom);
-  const settings =
-    shown?.environmentId === environmentId && Equal.equals(shown.over, saved)
-      ? shown.edits.reduce((tabs, edit) => applySidebarTabEdit(tabs, edit) ?? tabs, saved)
-      : saved;
+  const answered = get(answeredAtom);
+  const settings = answered?.source === source ? answered.tabs : saved;
   return {
     environmentId,
     settings,
@@ -100,7 +95,9 @@ const BLOCKS = {
   offline: msg("The machine that keeps the tabs is not connected."),
   denied: msg("This phone may not change the settings of this machine."),
   outdated: msg("The machine that keeps the tabs needs a newer T3 Code."),
+  saving: msg("Another change is being saved."),
 } as const;
+export const TABS_ARE_SAVING = BLOCKS.saving;
 
 /**
  * Why the tabs of a machine cannot change now, or null. It asks for the real connection: right
@@ -112,74 +109,77 @@ export const sidebarTabsBlockAtom = Atom.family((environmentId: EnvironmentId) =
       return BLOCKS.offline;
     const config = get(serverEnvironment.configValueAtom(environmentId));
     if (config?.environment.capabilities.sidebarTabEdits !== true) return BLOCKS.outdated;
-    return get(editCommand.permissionAtom(environmentId)) ? null : BLOCKS.denied;
+    if (!get(editCommand.permissionAtom(environmentId))) return BLOCKS.denied;
+    // One edit at a time: the next one starts from the tabs that this one answers.
+    return get(isSavingAtom) ? BLOCKS.saving : null;
   }),
 );
 
-/** Ends the view of an edit whose answer came, when the machine sends no new value. */
-const SHOWN_FOR_MS = 3_000;
+function notSaved(reason: string): void {
+  alert(m(msg("Tabs not saved")), reason);
+}
 
-function showEdit(environmentId: EnvironmentId, edit: SidebarTabEdit): () => void {
-  const over = appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId))?.sidebarTabs;
-  if (over === undefined) return () => {};
-  appAtomRegistry.update(shownEditsAtom, (shown) =>
-    shown?.environmentId === environmentId && Equal.equals(shown.over, over)
-      ? { ...shown, edits: [...shown.edits, edit] }
-      : { environmentId, over, edits: [edit] },
-  );
-  return () =>
-    appAtomRegistry.update(
-      shownEditsAtom,
-      (shown) => shown && { ...shown, edits: shown.edits.filter((entry) => entry !== edit) },
-    );
+/**
+ * The tabs on screen, or null with a notice when they changed since a menu or a page opened: they
+ * are of another machine now, or `tabId` is gone.
+ */
+export function tabsStillShown(environmentId: EnvironmentId, tabId?: string) {
+  const tabs = appAtomRegistry.get(sidebarTabsAtom);
+  if (tabs?.environmentId !== environmentId) {
+    notSaved(m(msg("The tabs on screen are from another machine now.")));
+    return null;
+  }
+  if (tabId !== undefined && !tabs.names.has(tabId)) {
+    notSaved(m(msg("This tab no longer exists. Another device may have deleted it.")));
+    return null;
+  }
+  return tabs;
 }
 
 /**
  * Sends one change to the machine whose tabs were on screen, and to no other. That machine applies
- * it to the tabs that it has then. False when it did not leave.
+ * it to the tabs that it has then, and answers with the result. False when it did not save.
  */
-export function editSidebarTabs(environmentId: EnvironmentId, edit: SidebarTabEdit): boolean {
-  const title = m(msg("Tabs not saved"));
+export async function editSidebarTabs(
+  environmentId: EnvironmentId,
+  edit: SidebarTabEdit,
+): Promise<boolean> {
+  if (tabsStillShown(environmentId) === null) return false;
   const block = appAtomRegistry.get(sidebarTabsBlockAtom(environmentId));
-  if (block !== null) {
-    alert(title, m(block));
+  const source = appAtomRegistry.get(sourceAtom);
+  if (block !== null || source === null) {
+    notSaved(m(block ?? BLOCKS.offline));
     return false;
   }
-  const hide = showEdit(environmentId, edit);
+  appAtomRegistry.set(isSavingAtom, true);
   const target = { environmentId, input: edit };
-  void runAtomCommand(appAtomRegistry, editCommand, target, { reportFailure: false }).then(
-    (result) => {
-      if (result._tag === "Success") {
-        const { outcome, shared } = result.value;
-        if (outcome === "gone") {
-          hide();
-          alert(title, m(msg("This tab no longer exists. Another device may have deleted it.")));
-          return;
-        }
-        setTimeout(hide, SHOWN_FOR_MS);
-        if (shared === "failed") {
-          const notice = notSharedText("sidebarTabs", m);
-          alert(notice.title, notice.description);
-        }
-        return;
-      }
-      hide();
-      if (isAtomCommandInterrupted(result)) return;
-      if (isAtomCommandOutcomeUnknown(result)) {
-        alert(
-          m(msg("No answer from the server")),
-          m(msg("Your last changes may not be saved. Check them here.")),
-        );
-        return;
-      }
-      const error = squashAtomCommandFailure(result);
-      alert(
-        title,
-        error instanceof Error ? error.message : m(msg("Try reconnecting and saving again.")),
-      );
-    },
-  );
-  return true;
+  const options = { reportFailure: false };
+  const result = await runAtomCommand(appAtomRegistry, editCommand, target, options);
+  appAtomRegistry.set(isSavingAtom, false);
+  if (result._tag === "Success") {
+    const { outcome, tabs, shared } = result.value;
+    // Tabs that came meanwhile are at least as new as the answer.
+    if (appAtomRegistry.get(sourceAtom) === source)
+      appAtomRegistry.set(answeredAtom, { source, tabs });
+    if (outcome === "gone")
+      notSaved(m(msg("This tab no longer exists. Another device may have deleted it.")));
+    else if (shared === "failed") {
+      const notice = notSharedText("sidebarTabs", m);
+      alert(notice.title, notice.description);
+    }
+    return outcome === "saved";
+  }
+  if (isAtomCommandInterrupted(result)) return false;
+  if (isAtomCommandOutcomeUnknown(result)) {
+    alert(
+      m(msg("No answer from the server")),
+      m(msg("Your last changes may not be saved. Check them here.")),
+    );
+    return false;
+  }
+  const error = squashAtomCommandFailure(result);
+  notSaved(error instanceof Error ? error.message : m(msg("Try reconnecting and saving again.")));
+  return false;
 }
 
 /** Null until something opens a tab. The saved one counts until then. */
@@ -207,6 +207,10 @@ function setOpenTab(next: OpenSidebarTab): void {
 
 export const selectSidebarTab = (tabId: string) =>
   setOpenTab(pickSidebarTab(appAtomRegistry.get(openSidebarTabAtom), tabId));
+
+/** The user put a thread into a tab, so the open tab no longer keeps its row. */
+export const releaseThread = (threadKey: string) =>
+  setOpenTab(releaseHeldThread(appAtomRegistry.get(openSidebarTabAtom), threadKey));
 
 const openThreadAtom = Atom.make((get) => {
   const tabs = get(sidebarTabsAtom);

@@ -95,6 +95,7 @@ export function applySidebarTabEdit(
   const assign = (current: SidebarTabs, threadKeys: ReadonlyArray<string>, byRules: boolean) => {
     const assignments = { ...current.assignments };
     for (const key of threadKeys) {
+      if (assignments[key] === tabId) continue;
       if (byRules) delete assignments[key];
       else assignments[key] = tabId;
     }
@@ -108,21 +109,18 @@ export function applySidebarTabEdit(
   }
   if (tab === undefined && !isDefault) return null;
   switch (edit.type) {
-    case "rename": {
-      const { name } = edit;
+    case "set": {
+      const { type: _, tabId: __, name, ...look } = edit;
       if (!isDefault)
-        return name === null
-          ? settings
-          : updateSidebarTab(settings, tabId, (current) => ({ ...current, name }));
-      return updateSidebarDefaultTab(settings, ({ name: _, ...rest }) =>
-        name === null ? rest : { ...rest, name },
-      );
-    }
-    case "look": {
-      const { type: _, tabId: __, ...look } = edit;
-      return isDefault
-        ? updateSidebarDefaultTab(settings, (current) => ({ ...current, ...look }))
-        : updateSidebarTab(settings, tabId, (current) => ({ ...current, ...look }));
+        return updateSidebarTab(settings, tabId, (current) => ({
+          ...current,
+          ...look,
+          name: name ?? current.name,
+        }));
+      return updateSidebarDefaultTab(settings, ({ name: before, ...current }) => {
+        const next = name === undefined ? before : name;
+        return { ...current, ...look, ...(next == null ? {} : { name: next }) };
+      });
     }
     case "move":
       return isDefault ? settings : moveSidebarTab(settings, tabId, at + edit.by);

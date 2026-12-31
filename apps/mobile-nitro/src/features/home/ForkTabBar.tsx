@@ -157,19 +157,19 @@ function SourceTabMenu(
     readonly m: MessageResolver;
   },
 ) {
-  const { id, name } = props.tab;
+  const { id } = props.tab;
   const { environmentId, settings } = props.tabs;
   const block = useAtomValue(sidebarTabsBlockAtom(environmentId));
   return (
     <MenuOverlay
-      items={tabMenu(id, settings.tabs, block, props.m).map((entry) => ({
+      items={tabMenu(environmentId, id, settings.tabs, block, props.m).map((entry) => ({
         subtitle: "",
         group: "",
         on: false,
         ...entry,
       }))}
       accessibilityTitle={props.accessibilityTitle}
-      onSelect={(action) => handleTabMenu(environmentId, { id, name }, action)}
+      onSelect={handleTabMenu}
       {...(props.onPress === undefined ? {} : { onPress: props.onPress })}
     />
   );

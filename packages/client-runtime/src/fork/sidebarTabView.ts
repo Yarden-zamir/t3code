@@ -110,6 +110,10 @@ export const pickSidebarTab = (state: OpenSidebarTab, tabId: string): OpenSideba
   held: state.held === null || state.tabId === tabId ? state.held : endHold(state.held),
 });
 
+/** The user put a thread into a tab. Then no other tab keeps it. */
+export const releaseHeldThread = (state: OpenSidebarTab, threadKey: string): OpenSidebarTab =>
+  state.held?.threadKey === threadKey ? { ...state, held: endHold(state.held) } : state;
+
 /**
  * The open tab after the open thread or the tabs changed. A thread that opens from a link, a
  * notification or another tab brings its tab along. While it stays open, the user can go to other

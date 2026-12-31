@@ -23,6 +23,7 @@ import {
   type OpenSidebarTab,
   openTabShowsThread,
   pickSidebarTab,
+  releaseHeldThread,
 } from "./sidebarTabView.ts";
 import { buildThreadRuleContext } from "./threadRules.ts";
 
@@ -127,6 +128,22 @@ describe("the open tab follows the open thread", () => {
     expect(shownIn({ held })).toEqual(["news", "view"]);
     const picked = pickSidebarTab({ ...opened, held }, "view");
     expect(shownIn(picked)).toEqual([DEFAULT_SIDEBAR_TAB_ID]);
+  });
+
+  it("ends the hold when the user puts the thread into the tab of its rules", () => {
+    const opened = open({ tabId: "news" }, tabs, thread("b", unread));
+    const held = open(opened, tabs, thread("b"));
+    const now = { compiled: compileSidebarTabs(tabs), context };
+    const shownIn = (state: OpenSidebarTab) =>
+      [DEFAULT_SIDEBAR_TAB_ID, "news"].filter((tabId) =>
+        openTabShowsThread({ tabId, held: state.held }, thread("b"), now),
+      );
+    expect(shownIn(held)).toEqual(["news"]);
+    expect(shownIn(releaseHeldThread(held, "mac:other"))).toEqual(["news"]);
+    const released = releaseHeldThread(held, "mac:b");
+    expect(shownIn(released)).toEqual([DEFAULT_SIDEBAR_TAB_ID]);
+    // Nothing takes it back while the thread stays open.
+    expect(shownIn(open(released, tabs, thread("b")))).toEqual([DEFAULT_SIDEBAR_TAB_ID]);
   });
 
   it("falls back to the first tab when another device deleted the open one, without a thread", () => {
