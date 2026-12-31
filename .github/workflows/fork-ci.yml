@@ -263,23 +263,25 @@ jobs:
       - if: matrix.group == 'packages'
         run: node --test .github/scripts/check-nightly-release.test.cjs
       # TEST_PACKAGES lists the affected packages, or nothing when all of them are.
-      # t3 and @t3tools/web have their own jobs.
+      # t3 and @t3tools/web have their own jobs. The old phone app is upstream's, unchanged, and the
+      # fork does not build it. One of its tests names upstream's releases, which the fork replaces.
       - name: Test
         env:
           GROUP: ${{ matrix.group }}
           TEST_PACKAGES: ${{ needs.changes.outputs.test_packages }}
         run: |
-          apps=(@t3tools/mobile @t3tools/desktop @t3tools/oxlint-plugin-t3code)
+          apps=(@t3tools/desktop @t3tools/oxlint-plugin-t3code)
           filters=()
           if [[ -z "$TEST_PACKAGES" ]]; then
             if [[ "$GROUP" == apps ]]; then
               for package in "${apps[@]}"; do filters+=(--filter "$package"); done
             else
-              filters=(--filter '!t3' --filter '!@t3tools/monorepo' --filter '!@t3tools/web')
+              filters=(--filter '!t3' --filter '!@t3tools/monorepo' --filter '!@t3tools/web' --filter '!@t3tools/mobile')
               for package in "${apps[@]}"; do filters+=(--filter "!$package"); done
             fi
           else
             for package in $TEST_PACKAGES; do
+              if [[ "$package" == @t3tools/mobile ]]; then continue; fi
               group=packages
               case " ${apps[*]} " in *" $package "*) group=apps ;; esac
               if [[ "$group" == "$GROUP" ]]; then filters+=(--filter "$package"); fi

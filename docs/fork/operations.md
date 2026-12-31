@@ -194,6 +194,7 @@ The fork's phone app is T3 Nitro, `apps/mobile-nitro`. Since 2026-12-31, the for
 
 - `apps/mobile` is byte for byte the folder of the upstream commit that main holds. An upstream merge takes it unchanged. If upstream's code there does not compile with a fork type, make the fork type accept it, for example with an optional field.
 - `scripts/fork-check-mobile-upstream.ts` fails on any other content. `vp run fork:check` and the Fork CI Lint job run it. In a merge, it compares with the upstream commit that the merge brings. `EXCEPTIONS` in the script lists the files that may differ, each with a reason. Today the list is empty.
+- Fork CI checks the types and the lint of the folder, but runs none of its tests, and `vp run fork:check` and `fork_tests.py` skip them too. `environment-maintenance.test.ts` there fails on the fork, because it names upstream's releases. `vp run check:changed` can still select it; ignore that one failure.
 - **Translations:** the texts of fork code in Nitro and in the shared packages are in `apps/mobile-nitro/src/i18n/forkTranslations`. They hold only what upstream's catalogs lack. Run `vp run i18n:generate` in `apps/mobile-nitro`, not in `apps/mobile`, then translate the new keys. `vp run i18n:check` checks both.
 - **Old code:** the last commit with the fork's work is `2dc430984e6`. Read a file with `git show 2dc430984e6:apps/mobile/<path>`. Port the behavior to Nitro, not the React Native UI.
 

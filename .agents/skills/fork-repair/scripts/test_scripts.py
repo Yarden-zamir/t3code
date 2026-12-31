@@ -27,8 +27,11 @@ def test_select_tests_keeps_only_test_files():
         "apps/web/src/b.test.tsx",
         "README.md",
         "apps/server/src/a.test.ts",
+        "apps/mobile/src/c.test.ts",
+        "apps/mobile-nitro/src/c.test.ts",
     ]
     assert fork_tests.select_tests(changed) == [
+        "apps/mobile-nitro/src/c.test.ts",
         "apps/server/src/a.test.ts",
         "apps/web/src/b.browser.test.tsx",
         "apps/web/src/b.test.tsx",
