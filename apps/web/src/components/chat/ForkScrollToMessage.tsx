@@ -5,6 +5,7 @@ import {
   scrollTargetsAbove,
   type ScrollTargetKind,
   type ScrollTargets,
+  type ScrollTargetVisit,
 } from "@t3tools/client-runtime/fork/scrollTargets";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { MessageId } from "@t3tools/contracts/baseSchemas";
@@ -77,7 +78,22 @@ interface Jump {
   readonly link: ForkMessageLinkRequest;
   /** The message link of the address at the time. A newer one wins over this jump. */
   readonly over: string | undefined;
+  /** The sent message that the view was anchored to at the time. A newer one wins too. */
+  readonly anchor: string | null;
 }
+
+const endJump = (jump: Jump | null): Jump | null =>
+  jump === null || jump.link.ended ? jump : { ...jump, link: { ...jump.link, ended: true } };
+
+/** How far a banner reaches into the timeline from its top. */
+function bannerClearance(scrollNode: HTMLElement): number {
+  const banner = bannerLane(scrollNode)?.getBoundingClientRect();
+  return banner && banner.height > 0
+    ? Math.max(0, banner.bottom - scrollNode.getBoundingClientRect().top)
+    : 0;
+}
+const bannerLane = (scrollNode: HTMLElement) =>
+  scrollNode.closest("[data-chat-canvas]")?.querySelector<HTMLElement>(".chat-banner-lane") ?? null;
 
 let jumpCount = 0;
 
@@ -92,40 +108,52 @@ export function useForkScrollToMessage(
     readonly forkMessageLink?: ForkMessageLinkRequest | null;
     readonly historyControls?: MessagesTimelineHistoryControls | undefined;
     readonly onViewportAttach?: (viewport: TimelineViewport) => () => void;
+    readonly anchorMessageId?: string | null;
   },
   threadRef: ScopedThreadRef | null,
 ) {
-  const { routeThreadKey, forkMessageLink = null, onViewportAttach } = timeline;
+  const {
+    routeThreadKey,
+    forkMessageLink = null,
+    onViewportAttach,
+    anchorMessageId = null,
+  } = timeline;
   const [viewport, setViewport] = useState<TimelineViewport | null>(null);
   const [storedJump, setJump] = useState<Jump | null>(null);
-  const jump =
+  const kept =
     storedJump?.link.threadKey === routeThreadKey && storedJump.over === forkMessageLink?.key
       ? storedJump
       : null;
+  const jump = anchorMessageId !== null && anchorMessageId !== kept?.anchor ? endJump(kept) : kept;
   // Kept, it would run again on the next visit of its thread.
   if (jump !== storedJump) setJump(jump);
   const attach = useStableCallback((next: TimelineViewport) => {
     const detach = onViewportAttach?.(next);
+    // A scroll, "Scroll to end", the cursor and the minimap: the newest wish wins.
+    const stop = next.subscribe(() => setJump(endJump));
     setViewport(next);
     return () => {
+      stop();
       detach?.();
       setViewport((current) => (current === next ? null : current));
     };
   });
   const scrollTo = useStableCallback((messageId: string) => {
     // At once: until the row is in place, a stream would pull the view back to the end.
-    viewport?.navigate({ releasesFollow: true });
+    // It also ends an earlier jump.
+    if (!viewport) return;
+    viewport.navigate({ releasesFollow: true });
+    const { scrollNode } = viewport;
     jumpCount += 1;
     setJump({
       over: forkMessageLink?.key,
+      anchor: anchorMessageId,
       link: {
         target: {
           _tag: "message",
           messageId: MessageId.make(messageId),
-          room: TOP_ROOM_PX,
-          onArrive: (rowId) => {
-            if (viewport) cursorOfChat(viewport.scrollNode)?.startAt(rowId);
-          },
+          room: () => bannerClearance(scrollNode) + TOP_ROOM_PX,
+          onArrive: (rowId) => cursorOfChat(scrollNode)?.startAt(rowId),
         },
         key: `scroll-to-message:${jumpCount}`,
         threadKey: routeThreadKey,
@@ -183,63 +211,11 @@ function ScrollToMessagePill(props: {
 }) {
   const { viewport, listRef, threadRef, historyComplete, onScrollTo } = props;
   const gt = useGT();
-  const labels = useTargetLabels();
   const enabled = useClientSettings((settings) => settings.scrollToMessage);
   const finding = useThreadFindOpen(threadRef, true);
   const visit = useAtomValue(
     threadRef === null ? NO_VISIT_ATOM : forkUnreadVisitAtom(threadKey(threadRef)),
   );
-  const [above, setAbove] = useState(NOTHING_ABOVE);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follows the scroll position and the row layout of the list, which live outside React
-  useEffect(() => {
-    const { scrollNode } = viewport;
-    const view = scrollNode.ownerDocument.defaultView ?? window;
-    const read = createTargetReader(listRef, { visit, historyComplete });
-    let frame: number | null = null;
-    let timer: number | undefined;
-    let waitingFor: string | null = null;
-    const measure = () => {
-      frame = null;
-      const { state, targets, indexOf } = read();
-      if (!state) return;
-      const area = scrollNode.getBoundingClientRect();
-      const banner = scrollNode
-        .closest("[data-chat-canvas]")
-        ?.querySelector(".chat-banner-lane")
-        ?.getBoundingClientRect();
-      const next: Above = {
-        kinds: scrollTargetsAbove(targets, (messageId) => {
-          const index = indexOf(messageId);
-          if (index === undefined) return false;
-          const row = state.elementAtIndex(index);
-          return row
-            ? row.getBoundingClientRect().top < area.top - START_SLACK_PX
-            : index < state.start;
-        }).map((target) => target.kind),
-        top: banner && banner.height > 0 ? Math.max(0, banner.bottom - area.top) : 0,
-      };
-      const key = `${next.kinds.join()}:${next.top}`;
-      if (key === waitingFor) return;
-      waitingFor = key;
-      view.clearTimeout(timer);
-      timer = view.setTimeout(() => setAbove(next), HOLD_MS);
-    };
-    const schedule = () => {
-      frame ??= view.requestAnimationFrame(measure);
-    };
-    schedule();
-    scrollNode.addEventListener("scroll", schedule, { passive: true });
-    const stopSize = listRef.current?.getState().listen("totalSize", schedule);
-    const stopResize = observeResize(scrollNode, schedule);
-    return () => {
-      scrollNode.removeEventListener("scroll", schedule);
-      stopSize?.();
-      stopResize();
-      if (frame !== null) view.cancelAnimationFrame(frame);
-      view.clearTimeout(timer);
-    };
-  }, [viewport, listRef, visit, historyComplete]);
 
   const go = (kind: ScrollTargetKind) => {
     const messageId = createTargetReader(listRef, { visit, historyComplete })().targets[kind];
@@ -275,8 +251,81 @@ function ScrollToMessagePill(props: {
     [runCommand],
   );
 
+  // Mounted only while it can show, so nothing measures the chat otherwise.
+  if (!enabled || finding) return null;
+  return (
+    <ShownPill
+      viewport={viewport}
+      listRef={listRef}
+      visit={visit}
+      historyComplete={historyComplete}
+      onGo={go}
+    />
+  );
+}
+
+function ShownPill(props: {
+  readonly viewport: TimelineViewport;
+  readonly listRef: RefObject<LegendListRef | null>;
+  readonly visit: ScrollTargetVisit | null;
+  readonly historyComplete: boolean;
+  readonly onGo: (kind: ScrollTargetKind) => void;
+}) {
+  const { viewport, listRef, visit, historyComplete, onGo: go } = props;
+  const gt = useGT();
+  const labels = useTargetLabels();
+  const [above, setAbove] = useState(NOTHING_ABOVE);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follows the scroll position and the row layout of the list, which live outside React
+  useEffect(() => {
+    const { scrollNode } = viewport;
+    const view = scrollNode.ownerDocument.defaultView ?? window;
+    const read = createTargetReader(listRef, { visit, historyComplete });
+    let frame: number | null = null;
+    let timer: number | undefined;
+    let waitingFor: string | null = null;
+    const measure = () => {
+      frame = null;
+      const { state, targets, indexOf } = read();
+      if (!state) return;
+      const area = scrollNode.getBoundingClientRect();
+      const top = bannerClearance(scrollNode);
+      const next: Above = {
+        kinds: scrollTargetsAbove(targets, (messageId) => {
+          const index = indexOf(messageId);
+          if (index === undefined) return false;
+          const row = state.elementAtIndex(index);
+          return row
+            ? row.getBoundingClientRect().top < area.top + top - START_SLACK_PX
+            : index < state.start;
+        }).map((target) => target.kind),
+        top,
+      };
+      const key = `${next.kinds.join()}:${next.top}`;
+      if (key === waitingFor) return;
+      waitingFor = key;
+      view.clearTimeout(timer);
+      timer = view.setTimeout(() => setAbove(next), HOLD_MS);
+    };
+    const schedule = () => {
+      frame ??= view.requestAnimationFrame(measure);
+    };
+    schedule();
+    scrollNode.addEventListener("scroll", schedule, { passive: true });
+    const stopSize = listRef.current?.getState().listen("totalSize", schedule);
+    const banner = bannerLane(scrollNode);
+    const stopResize = observeResize(banner ? [scrollNode, banner] : scrollNode, schedule);
+    return () => {
+      scrollNode.removeEventListener("scroll", schedule);
+      stopSize?.();
+      stopResize();
+      if (frame !== null) view.cancelAnimationFrame(frame);
+      view.clearTimeout(timer);
+    };
+  }, [viewport, listRef, visit, historyComplete]);
+
   const [primary] = above.kinds;
-  if (!enabled || finding || primary === undefined) return null;
+  if (primary === undefined) return null;
   return (
     <div
       className="chat-scroll-to-bottom pointer-events-none absolute z-30 flex select-none justify-center py-1.5"

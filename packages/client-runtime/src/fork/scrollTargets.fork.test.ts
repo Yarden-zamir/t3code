@@ -14,11 +14,19 @@ const message = (
   extra: Partial<Message> = {},
 ): Message => ({ id, role, text: id, createdAt: at(minute), updatedAt: at(minute, 30), ...extra });
 
-const visit = (
-  readUntil: number,
-  openedAt: number,
-  resultAt: string | null = null,
-): ScrollTargetVisit => ({ readUntil: at(readUntil), openedAt: at(openedAt), resultAt });
+const visit = (readUntil: number, openedAt: number): ScrollTargetVisit => ({
+  readUntil: at(readUntil),
+  openedAt: at(openedAt),
+  resultAt: null,
+  resultRunId: null,
+});
+/** "Mark unread" of a turn that ended at minute 9. */
+const marked = (resultRunId: string | null): ScrollTargetVisit => ({
+  ...visit(0, 20),
+  readUntil: "2026-12-31T10:08:59.999Z",
+  resultAt: at(9),
+  resultRunId,
+});
 
 const talk = [
   message("ask-1", "user", 1),
@@ -27,6 +35,11 @@ const talk = [
   message("reply-2a", "assistant", 6),
   message("reply-2b", "assistant", 8),
 ];
+
+const withRuns = talk.map((entry) => ({
+  ...entry,
+  runId: `run-${entry.id.at(/\d/.exec(entry.id)!.index)}`,
+}));
 
 describe("scrollTargets", () => {
   it.each<{
@@ -110,11 +123,23 @@ describe("scrollTargets", () => {
     },
     { name: "a thread that was never read, all loaded", visit: visit(0, 20), expected: "reply-1" },
     {
-      name: "Mark unread, just before the end of the turn",
-      visit: visit(9, 20, at(9, 1)),
+      name: "Mark unread, 1 ms before the end of the turn",
+      visit: marked("run-2"),
+      messages: withRuns,
       expected: "reply-2b",
     },
-    { name: "a turn that was read", visit: visit(9, 20, at(9)), expected: null },
+    {
+      name: "Mark unread of a failed turn without text",
+      visit: marked("run-3"),
+      messages: [...withRuns, message("ask-3", "user", 8, { runId: "run-3" })],
+      expected: null,
+    },
+    {
+      name: "a failed turn without text after the visit",
+      visit: { ...visit(9, 20), resultAt: at(12), resultRunId: "run-3" },
+      messages: withRuns,
+      expected: null,
+    },
   ])("unread: $name", ({ visit, messages = talk, historyComplete = true, expected }) => {
     expect(scrollTargets({ messages, visit, historyComplete }).unread).toBe(expected);
   });

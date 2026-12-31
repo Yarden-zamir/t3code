@@ -41,7 +41,7 @@ export type ForkTimelineTarget =
       readonly _tag: "message";
       readonly messageId: MessageId;
       /** Set by "Scroll to message": the room above the message, which then gets no highlight. */
-      readonly room?: number;
+      readonly room?: () => number;
       /** The message is in its place. */
       readonly onArrive?: (rowId: string) => void;
     }
@@ -56,6 +56,8 @@ export interface ForkMessageLinkRequest {
   readonly threadKey: string;
   /** The thread caught up with the server, so a message that it lacks is older history. */
   readonly synced: boolean;
+  /** Something newer moved the view, so this stops at any step. */
+  readonly ended?: boolean;
 }
 
 /** Room above the linked message, so it does not sit flush against the top edge. */
@@ -186,7 +188,7 @@ export function useForkMessageLinkTarget({
     requestedPages: Set<string>;
     revealed: boolean;
   } | null>(null);
-  const positioning = request !== null && finishedKey !== request.key;
+  const positioning = request !== null && !request.ended && finishedKey !== request.key;
   const key = positioning ? request.key : null;
   const target = positioning ? request.target : null;
   const rowId = targetRowId(target, rows);
@@ -210,7 +212,8 @@ export function useForkMessageLinkTarget({
     const { messageId } = request.target;
     if (progressRef.current?.key !== request.key) {
       progressRef.current = { key: request.key, requestedPages: new Set(), revealed: false };
-      onManualNavigation();
+      // "Scroll to message" did this itself, and any later navigation ends it.
+      if (request.target.room === undefined) onManualNavigation();
     }
     const progress = progressRef.current;
     const entry = foldInput.timelineEntries.find(
@@ -334,7 +337,7 @@ export function useForkMessageLinkTarget({
         : Math.max(
             0,
             Math.min(
-              rowTop + (position ? position.offsetWithinRow : -(room ?? TOP_MARGIN_PX)),
+              rowTop + (position ? position.offsetWithinRow : -(room?.() ?? TOP_MARGIN_PX)),
               end,
             ),
           );
@@ -368,7 +371,7 @@ export function useForkMessageLinkTarget({
               index,
               animated: false,
               viewPosition: 0,
-              viewOffset: position ? -position.offsetWithinRow : (room ?? TOP_MARGIN_PX),
+              viewOffset: position ? -position.offsetWithinRow : (room?.() ?? TOP_MARGIN_PX),
             }),
     ).then(() => {
       if (!stopped) frame = requestAnimationFrame(settle);

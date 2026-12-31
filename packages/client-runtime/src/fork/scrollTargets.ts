@@ -18,6 +18,7 @@ const SCROLL_TARGET_ORDER = [
 
 type SourceMessage = Parameters<typeof resolveUserMessagePresentation>[0] & {
   readonly id: string;
+  readonly runId?: string | null;
   readonly streaming?: boolean;
   readonly linkedSender?: unknown;
   readonly attachments?: ReadonlyArray<ChatAttachment> | undefined;
@@ -33,6 +34,8 @@ export interface ScrollTargetVisit {
   readonly openedAt: string;
   /** When the latest finished turn ended, as the unread mark of the sidebar reads it. */
   readonly resultAt: string | null;
+  /** The run of that turn, or null when it is not known. */
+  readonly resultRunId: string | null;
 }
 
 export type ScrollTargets = Readonly<Record<ScrollTargetKind, string | null>>;
@@ -80,9 +83,14 @@ function firstUnread({
   );
   const first = replies.find((message) => Date.parse(message.updatedAt) > readUntil);
   if (first) return first.id;
-  // "Mark unread" puts the visit just before the end of the turn, which is after its last message.
-  return visit.resultAt !== null && Date.parse(visit.resultAt) > readUntil
-    ? (replies.at(-1)?.id ?? null)
+  // "Mark unread" puts the visit exactly 1 ms before the end of the turn, which is after its last
+  // message. Only a reply of that turn is meant: a failed turn can have none.
+  const last = replies.at(-1);
+  return visit.resultAt !== null &&
+    Date.parse(visit.resultAt) === readUntil + 1 &&
+    visit.resultRunId !== null &&
+    last?.runId === visit.resultRunId
+    ? last.id
     : null;
 }
 

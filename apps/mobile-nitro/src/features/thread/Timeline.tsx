@@ -2211,7 +2211,7 @@ export const TimelineEntry = memo(function TimelineEntry(props: { readonly row: 
   // Always wrapped, so a sync that starts or ends does not rebuild the cell.
   return (
     <View
-      ref={useForkRowRef(props.row.entry.id)}
+      ref={useForkRowRef(useActions().threadRef, props.row.entry.id)}
       style={props.row.dimmed ? SYNC_DIMMED_STYLE : UNDIMMED_STYLE}
     >
       <TimelineEntryContent row={props.row} />

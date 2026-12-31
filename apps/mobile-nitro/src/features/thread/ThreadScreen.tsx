@@ -2262,7 +2262,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
           top: forkTimelineScroll.topRoom(jumpAnchor),
           bottom: 12,
         }}
-        onScroll={forkTimelineScroll.note}
+        onScroll={forkTimelineScroll.of(rows)}
         layout={{ flex: 1 }}
       />
     ),

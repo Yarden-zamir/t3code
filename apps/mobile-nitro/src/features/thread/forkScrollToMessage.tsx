@@ -23,7 +23,8 @@ import { useTheme } from "../../ui/theme.ts";
 
 /*
  * Fork: the "Scroll to message" pill at the top of a chat, as on web. The menu has no "First unread
- * message": this app records no visits, so `lastVisitedAt` does not know what was read here.
+ * message": this app records a visit as a thread opens, but none while it is read, so
+ * `lastVisitedAt` is older than what was read here.
  */
 
 const START_SLACK = 4;
@@ -31,30 +32,46 @@ const START_SLACK = 4;
 const HOLD_MS = 150;
 const MENU_KINDS = ["reply", "own"] as const satisfies ReadonlyArray<ScrollTargetKind>;
 
-// The native list tells no row positions. Each drawn feed entry registers its view, by entry id.
-const drawnRows = new Map<string, NativeView>();
-const scrollListeners = new Set<() => void>();
+// The native list tells no row positions. Each drawn feed entry registers its view, by entry id. One
+// map per chat, by the thread ref object of its screen: the inspector shows a second chat.
+const drawnRowsOfChat = new WeakMap<ScopedThreadRef, Map<string, NativeView>>();
+const drawnRows = (threadRef: ScopedThreadRef) => {
+  const known = drawnRowsOfChat.get(threadRef);
+  if (known) return known;
+  const rows = new Map<string, NativeView>();
+  drawnRowsOfChat.set(threadRef, rows);
+  return rows;
+};
 
 /** The ref of a feed entry's outer view. A reused cell moves its view to the new entry. */
-export function useForkRowRef(entryId: string) {
+export function useForkRowRef(threadRef: ScopedThreadRef, entryId: string) {
   return useCallback(
     (view: NativeView | null) => {
       if (view === null) return;
-      drawnRows.set(entryId, view);
+      const rows = drawnRows(threadRef);
+      rows.set(entryId, view);
       return () => {
-        if (drawnRows.get(entryId) === view) drawnRows.delete(entryId);
+        if (rows.get(entryId) === view) rows.delete(entryId);
       };
     },
-    [entryId],
+    [threadRef, entryId],
   );
 }
+
+/** The `onScroll` of each list, by its data source, and the pill that listens to it. */
+const scrollsOfList = new WeakMap<object, { listener: (() => void) | null; note: () => void }>();
+const scrollsOf = (rows: object) => {
+  const known = scrollsOfList.get(rows);
+  if (known) return known;
+  const scrolls = { listener: null as (() => void) | null, note: () => scrolls.listener?.() };
+  scrollsOfList.set(rows, scrolls);
+  return scrolls;
+};
 
 /** For the timeline's list. */
 export const forkTimelineScroll = {
   /** Its `onScroll`. */
-  note: () => {
-    for (const listener of scrollListeners) listener();
-  },
+  of: (rows: object) => scrollsOf(rows).note,
   /** Its top padding. A message that a jump put at the top gets more, so the pill never covers it. */
   topRoom: (jump: object | null) => (jump === null ? 8 : 48),
 };
@@ -86,8 +103,11 @@ type Frame = ReturnType<NativeView["getFrameInWindow"]>;
  * host of the list, so this moves the host and back, which draws nothing in between. On iOS a cell
  * that was put away stays in the list, at its true place.
  */
-function listedFrames(host: NativeView | undefined): ReadonlyMap<string, Frame> {
-  const read = () => new Map([...drawnRows].map(([id, view]) => [id, view.getFrameInWindow()]));
+function listedFrames(
+  drawn: ReadonlyMap<string, NativeView>,
+  host: NativeView | undefined,
+): ReadonlyMap<string, Frame> {
+  const read = () => new Map([...drawn].map(([id, view]) => [id, view.getFrameInWindow()]));
   const frames = read();
   if (Platform.OS !== "android" || host === undefined) return frames;
   const { x, y, z } = host.translation;
@@ -97,10 +117,23 @@ function listedFrames(host: NativeView | undefined): ReadonlyMap<string, Frame> 
   return new Map([...frames].filter(([id, frame]) => moved.get(id)?.y !== frame.y));
 }
 
-/** The targets that start above `area`, or null while no row tells where the list is. */
-function readAbove(rows: ReadonlyArray<FeedRow>, frames: ReadonlyMap<string, Frame>, area: Frame) {
+/** The rows of the feed with their targets, read once per change of the data. */
+function readFeed<Types>(source: ListDataSource<Types>) {
+  const rows = feedRows(source);
   const messages = rows.flatMap((row) => (row.message === null ? [] : [row.message]));
-  const targets = scrollTargets({ messages, visit: null, historyComplete: true });
+  return {
+    rows,
+    targets: scrollTargets({ messages, visit: null, historyComplete: true }),
+    indexOf: new Map(rows.map((row, index) => [row.message?.id, index])),
+  };
+}
+
+/** The targets that start above `area`, or null while no row tells where the list is. */
+function readAbove(
+  { rows, targets, indexOf }: ReturnType<typeof readFeed>,
+  frames: ReadonlyMap<string, Frame>,
+  area: Frame,
+) {
   const first = rows.findIndex((row) => {
     const frame = frames.get(row.key);
     return frame !== undefined && frame.y + frame.height > area.y && frame.y < area.y + area.height;
@@ -108,8 +141,8 @@ function readAbove(rows: ReadonlyArray<FeedRow>, frames: ReadonlyMap<string, Fra
   if (first < 0) return null;
   const firstTop = frames.get(rows[first]?.key ?? "")?.y ?? area.y;
   return scrollTargetsAbove(targets, (messageId) => {
-    const index = rows.findIndex((row) => row.message?.id === messageId);
-    return index === first ? firstTop < area.y - START_SLACK : index >= 0 && index < first;
+    const index = indexOf.get(messageId) ?? rows.length;
+    return index === first ? firstTop < area.y - START_SLACK : index < first;
   });
 }
 
@@ -125,7 +158,7 @@ export function ForkScrollToMessage<Types>(props: {
   const [above, setAbove] = useState<ReturnType<typeof scrollTargetsAbove>>([]);
 
   useEffect(() => {
-    let feed = feedRows(rows);
+    let feed = readFeed(rows);
     let timer: ReturnType<typeof setTimeout> | undefined;
     let shown = "";
     let held = "";
@@ -135,7 +168,11 @@ export function ForkScrollToMessage<Types>(props: {
       const next =
         marker === null
           ? null
-          : readAbove(feed, listedFrames(marker.parent), marker.getFrameInWindow());
+          : readAbove(
+              feed,
+              listedFrames(drawnRows(threadRef), marker.parent),
+              marker.getFrameInWindow(),
+            );
       if (next === null) return;
       const key = next.map((target) => `${target.kind}:${target.messageId}`).join();
       if (key !== held) {
@@ -151,17 +188,18 @@ export function ForkScrollToMessage<Types>(props: {
       timer ??= setTimeout(measure, HOLD_MS);
     };
     schedule();
-    scrollListeners.add(schedule);
+    const scrolls = scrollsOf(rows);
+    scrolls.listener = schedule;
     const stopRows = rows.subscribe(() => {
-      feed = feedRows(rows);
+      feed = readFeed(rows);
       schedule();
     });
     return () => {
-      scrollListeners.delete(schedule);
+      scrolls.listener = null;
       stopRows();
       if (timer !== undefined) clearTimeout(timer);
     };
-  }, [rows]);
+  }, [rows, threadRef]);
 
   const [primary] = above;
   const labels: Record<(typeof MENU_KINDS)[number], string> = {
