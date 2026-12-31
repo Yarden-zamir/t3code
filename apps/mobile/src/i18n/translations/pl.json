@@ -9331,6 +9331,7 @@
   "d90a7666137fbfd8": "Open check details",
   "f509bc13bde0aa73": "Copy name",
   "85070393668c6a27": "This app build has no push service. Install a newer build.",
+  "ba23bf0db59ef426": "Usługa push Google nie odpowiedziała. Sprawdź połączenie i spróbuj ponownie.",
   "06137f24e850b333": "No connected environment accepted this device. Notifications start when an environment connects.",
   "6fc9884db98c17aa": "Test sent",
   "3c3f9ad3e9ebd711": ["Sent a test notification from ", ["count", "plural", { "one": [["count"], " environment"], "other": [["count"], " environments"] }], "."],

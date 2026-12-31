@@ -19,6 +19,7 @@ class T3FirebaseMessagingService : FirebaseMessagingService() {
 
   override fun onMessageReceived(message: RemoteMessage) {
     super.onMessageReceived(message)
+    if (ForkNativePush.receive(this, message.data)) return
     if (message.data["t3_kind"] == "agent_activity") {
       T3AgentNotifications.receive(this, message.data)
       return

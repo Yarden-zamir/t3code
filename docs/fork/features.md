@@ -280,7 +280,6 @@ A second signed Android app, "T3 Nitro", built from `apps/mobile-nitro`. It will
 - **Links:** the app opens `t3nitro-fork://` links. `t3-thread://` links still open the old app, `t3nitro://` links open upstream's Nitro app, and `https://app.t3.codes` links open neither fork app by themselves.
 - **Limits:**
   - No data moves from the old app. Connect the machines again.
-  - No push notifications until the fork's Firebase project has the package `com.yardenzamir.t3code.nitro`.
   - arm64 phones only.
 
 ### Updates
@@ -1046,15 +1045,18 @@ A phone gets thread notifications while the installed app is closed, from each s
 
 ### Native push
 
-The fork Android APK gets thread notifications from each connected server while the app is closed, without T3 Connect.
+The fork's phone apps get thread notifications from each connected server while the app is closed, without T3 Connect.
 
-- **Setting:** Settings > Notifications > "Device Notifications" in the APK (off until you turn it on). "Send a test notification" asks each connected server for a test push.
+- **Setting:** Settings > Notifications > "Device Notifications" in the app (off until you turn it on). The app asks for the notification permission and contacts Firebase only then. "Send a test notification" asks each connected server for a test push.
 - **Setup:** each server needs the FCM service account of the fork's Firebase project. Run `t3 native-push set-key < service-account.json` on the machine. `t3 native-push clear-key` removes it. The server reads the key at the next push, so it needs no restart.
-- **Works on:** the fork Android APK. Each server sends the pushes itself through FCM, on the same events as [Web Push](#web-push).
-- The phone makes its own AES-256-GCM key and registers it with each server. Each push is encrypted with that key, so FCM sees no thread titles. Turning the setting off removes the device from each connected server and deletes the key.
+- **Works on:** the [Nitro APK](#nitro-apk) and the older [Android APK](#android-apk). Each server sends the pushes itself through FCM, on the same events as [Web Push](#web-push). The iOS app hides the page.
+- The phone makes its own AES-256-GCM key and registers it with each server. Each push is encrypted with that key, so FCM sees no thread titles. Turning the setting off removes the device from each connected server and deletes the key. The Nitro app keeps the key in Android's encrypted storage.
+- A tap opens the thread. In the Nitro app, a thread that you open on this phone also loses its notification.
 - **Limits:**
   - A push shows an alert only. The ongoing activity card needs T3 Connect. Revisit if the owner wants the card from fork servers.
-  - A server that is offline when you turn the setting off keeps the device until the phone registers again. Its pushes no longer decrypt, so the phone shows nothing.
+  - A server that is offline when you turn the setting off keeps the device until FCM drops its token. Its pushes no longer decrypt, so the phone shows nothing.
+  - Both apps on one phone are two devices for a server. With the setting on in both, each event notifies twice, so turn it off in the old app.
+  - A thread that you read on another device keeps its notification, because servers send no message for that.
 
 ### Themes
 
