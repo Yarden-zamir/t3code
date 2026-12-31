@@ -24,6 +24,8 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { ProjectFavicon, type ProjectFaviconSource } from "../../ui/ProjectFavicon.tsx";
 import { type Theme, useTheme } from "../../ui/theme.ts";
 import { ProviderIcon, ProviderInstanceIcon } from "../modelPicker/ProviderIcon.tsx";
+import { ForkThreadCard, type ThreadCardSource } from "./ForkThreadCard.tsx";
+import { useThreadCardLayout } from "./forkThreadCardLayout.ts";
 
 const TITLE_LINE_HEIGHT = 23;
 const METADATA_LINE_HEIGHT = 17;
@@ -475,11 +477,19 @@ export function ThreadRowLines(props: {
   readonly status?: ReactNode;
   readonly topTrailing?: ReactNode;
   readonly belowTitle?: ReactNode;
+  /** Fork: draws the card in the layout of the thread's machine, when it has one. */
+  readonly source?: ThreadCardSource;
 }) {
   const theme = useTheme();
   const m = useMessages();
   const { content, layout } = props;
   const status = props.status ?? null;
+  const cardLayout = useThreadCardLayout(content.environmentId);
+  if (cardLayout !== null && props.source !== undefined) {
+    return (
+      <ForkThreadCard {...props} {...{ source: props.source, layout: cardLayout, theme, m }} />
+    );
+  }
   const titleLine =
     VISIBLE_ROW_LINES.find((line) => layout[line].some((token) => token.id === "title")) ?? "top";
   const titleLineIndex = VISIBLE_ROW_LINES.indexOf(titleLine);
