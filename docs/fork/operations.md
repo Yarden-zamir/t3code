@@ -461,6 +461,14 @@ Vite holds a PID lock for the tool process. Live or unrecognized locks block rem
 - The build cache has its own key, `fork-nitro-android-v1-<native fingerprint>`. Do not use `setup-gradle` here: it also keeps downloads, which fill the 10 GB.
 - An `ubuntu-24.04` runner is enough. On 2026-12-30 the job took 21 minutes without the cache and 6 minutes with it. The build used at most 9 of 16 GB memory and left 70 GB of the disk free. The cache takes 277 MB of the 10 GB that all caches of the repository share, so it holds only compiler results and no downloads.
 
+### Check the takeover
+
+The [assistant panel](features.md#android-assistant-panel) uses internals of Nitro UI in `RuntimeHandover.kt`. `forkAssistantRuntime.test.ts` keeps a hash of each framework file that this depends on, and fails when an update changes one. Then:
+
+1. Compare the file with its last version. Change `RuntimeHandover.kt` if it relied on what changed. The comments there say on what.
+2. Build the APK and install it on an emulator that has T3 Nitro as the digital assistant. Run `scripts/fork-check-assistant-takeover.sh <serial>`. It force-stops the app, opens the panel, opens the app, and fails when the app started twice or stopped.
+3. Put the new hash into the test.
+
 ## Android emulator on a Mac
 
 1. Use the T3 Device panel first: `device_list`, then `device_open`. Follow its returned AgentDevice command and target arguments.

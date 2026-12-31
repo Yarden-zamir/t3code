@@ -19,6 +19,7 @@ android {
     sourceSets {
       debug.res.srcDir "src/fork/res"
       release.res.srcDir "src/fork/res"
+      release.manifest.srcFile "src/fork/AndroidManifest.xml"
     }
   }
 }

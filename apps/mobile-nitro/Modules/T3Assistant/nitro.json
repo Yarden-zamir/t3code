@@ -1,0 +1,12 @@
+{
+  "environment": "bare",
+  "cxxNamespace": ["app", "t3assistant"],
+  "apple": {
+    "moduleName": "T3Assistant"
+  },
+  "android": {
+    "namespace": ["app", "t3assistant"],
+    "cxxLibName": "T3Assistant"
+  },
+  "ignorePaths": ["**/node_modules", "**/.build", "**/.swiftpm"]
+}

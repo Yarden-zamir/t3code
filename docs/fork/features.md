@@ -773,7 +773,16 @@ An x next to the project name in "What should we build in <project>?" starts a d
 
 ### Android assistant panel
 
-Planned for Nitro: the Android assistant button opens T3 Code over the current app, with the screenshot and the screen text, and sends to a new or an existing thread. The old phone app had it, see [The old phone app](operations.md#the-old-phone-app).
+T3 Nitro can be the Android digital assistant. The assistant button or gesture opens a panel over the app in front. You type or speak a message, and it starts a new thread or goes to an existing one. The default is a new thread in the project of the last new thread. The title of the panel opens a picker with a search, the recent threads and the projects of all machines. The panel attaches a screenshot of the app in front and the text on the screen. Each one is a pill; a tap leaves it out or attaches it again. "Ask T3 Code" in the Android share sheet opens the same panel with the shared text or image. The arrow on top continues in the app: it moves the text and the attachments into the composer there. Text that was not sent comes back when the panel opens again within a minute.
+
+- **Setting:** first choose T3 Nitro in the Android setting Default apps > Digital assistant app. Settings > Assistant leads there. That page also has: attach a screenshot (on), attach the text on the screen (on), start with voice (off), send right after speaking (off), and after sending: close the panel or open the thread (close). The values stay on the phone. When a capture is off, the app drops it at once and shows no pill.
+- **Works on:** mobile, Android 10 or later.
+- **Privacy:** the screenshot and the screen text stay in memory. A file exists only from the moment you send or continue in the app. They are gone when the panel closes, and the panel closes as soon as it leaves the screen. Password fields are left out. An app that forbids screenshots gives no content. The app never logs any of it.
+- **Locked phone:** the button does nothing, and a locked phone closes an open panel. Nothing is captured or sent. A message that you sent before still goes out when its machine connects.
+- **Other apps** can only start the share target. Shared text goes into the message as a quote. It never sends, approves or pairs by itself, and it never turns on the microphone.
+- **Sending:** a new thread goes through the outbox of the app. A message to an existing thread goes through an outbox of the panel (`forkMessageOutbox.ts` in `packages/client-runtime`), because the app's own takes only new threads. Both save the message before the panel closes, wait for the connection, and repeat a try with the same command id, which the server runs once. When the server refuses a message to a thread, the thread's composer gets it back.
+- **How it works:** Nitro UI allows one window per process, so the panel borrows a view from the runtime of the app. After a cold start, the panel starts the runtime, and the next main window takes it over. All of that is in `RuntimeHandover.kt`. `forkAssistantRuntime.test.ts` fails when an update changes the framework files that it uses, see [Check the takeover](operations.md#check-the-takeover).
+- **Limits:** voice uses the transcription of Settings > Voice, so it needs a machine or a phone that can transcribe. A share takes one text and one image. Swiping the app out of the recent apps closes an open panel. The panel does not show replies. While T3 Nitro is the digital assistant, Android keeps its process alive.
 
 ### Issue links from pull request titles
 

@@ -1,0 +1,3 @@
+<resources>
+  <bool name="fork_assistant">true</bool>
+</resources>

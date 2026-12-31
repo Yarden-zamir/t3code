@@ -75,6 +75,7 @@ import { ProviderSessionsScreen } from "./ProviderSessionsScreen.tsx";
 import { ProvidersScreen } from "./ProvidersScreen.tsx";
 import { ScheduledTaskBranchScreen, ScheduledTaskThreadScreen } from "./ScheduledTaskPickers.tsx";
 import { ScheduledTaskScreen, ScheduledTasksScreen } from "./ScheduledTasksScreen.tsx";
+import { ForkAssistantScreen } from "../assistant/ForkAssistantScreen.tsx";
 import { HomeWidgetsScreen } from "./HomeWidgetsScreen.tsx";
 import { SERVER_SETTINGS_TITLES, ServerSettingsScreen } from "./ServerSettingsScreen.tsx";
 import { SettingsScreen } from "./SettingsScreen.tsx";
@@ -124,6 +125,7 @@ const StandardThreadRowsScreen = standardSettings(ThreadRowsScreen);
 const StandardNavigationTabsScreen = standardSettings(NavigationTabsScreen);
 const StandardChatScreen = standardSettings(ChatScreen);
 const StandardKeyboardScreen = standardSettings(KeyboardScreen);
+const StandardAssistantScreen = standardSettings(ForkAssistantScreen);
 const StandardVoiceScreen = standardSettings(VoiceScreen);
 const StandardVoiceAdvancedScreen = standardSettings(VoiceAdvancedScreen);
 const StandardVoiceModelsScreen = standardSettings(VoiceModelsScreen);
@@ -273,6 +275,12 @@ export function SettingsTab() {
         component={StandardKeyboardScreen}
         getId={() => "Keyboard"}
         options={{ title: m(msg("Keyboard")) }}
+      />
+      <SettingsStack.Screen
+        name="Assistant"
+        component={StandardAssistantScreen}
+        getId={() => "Assistant"}
+        options={{ title: m(msg("Assistant")) }}
       />
       <SettingsStack.Screen
         name="Voice"
