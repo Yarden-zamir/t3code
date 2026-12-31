@@ -18,12 +18,13 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /**
- * Fork: pushes from the user's own servers, encrypted with the key of this phone. `forkNativePush.ts`
- * keeps the key in the secure store and registers it. Without a key every push is dropped.
+ * Fork: pushes from the user's own servers, encrypted with a key that this phone made for that
+ * server. `forkNativePush.ts` keeps the keys by machine in the secure store. A push without its key
+ * is dropped.
  */
 object ForkNativePush {
   private const val KIND = "agent_activity_enc"
-  private const val IDENTITY_KEY = "t3code.fork-native-push.v1"
+  private const val MACHINES_KEY = "t3code.fork-native-push.v1"
   private const val MAX_MESSAGE_AGE_MS = 10 * 60 * 1000L
 
   @Volatile private var threadOnScreen: String? = null
@@ -42,13 +43,13 @@ object ForkNativePush {
   }
 
   private fun open(context: Context, message: Map<String, String>): Map<String, String>? = try {
-    val identity = AndroidSecureStore.getWithContext(context, IDENTITY_KEY)?.let(::JSONObject)
-    val deviceId = identity?.getString("deviceId")
-    if (identity == null || message["device_id"] != deviceId) {
-      null
-    } else {
-      decrypt(identity.getString("key"), message["iv"].orEmpty(), message["ct"].orEmpty())
-        .takeIf { it["device_id"] == deviceId }
+    val deviceId = message["device_id"]
+    val machines = AndroidSecureStore.getWithContext(context, MACHINES_KEY)?.let(::JSONObject)
+    val identity = machines?.keys()?.asSequence()?.map(machines::getJSONObject)
+      ?.firstOrNull { it.getString("deviceId") == deviceId }
+    identity?.let {
+      decrypt(it.getString("key"), message["iv"].orEmpty(), message["ct"].orEmpty())
+        .takeIf { data -> data["device_id"] == deviceId }
     }
   } catch (_: GeneralSecurityException) {
     null

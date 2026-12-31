@@ -26,7 +26,7 @@ async function explainDenied(): Promise<void> {
 
 async function turnOn(): Promise<void> {
   if ((await t3Platform().requestNotificationPermission()) !== "granted") return explainDenied();
-  let accepted: number;
+  let accepted: number | null;
   try {
     accepted = await nativePush.enable();
   } catch (cause) {
@@ -39,7 +39,7 @@ async function turnOn(): Promise<void> {
     );
     return;
   }
-  if (accepted > 0) return;
+  if (accepted !== 0) return;
   void showAlert(
     mNow(msg("Couldn't finish enabling notifications")),
     mNow(
@@ -108,8 +108,9 @@ function NativePushScreen() {
             ),
           )}
           value={enabled}
-          disabled={busy}
-          onChange={(next) => void run(next ? turnOn : nativePush.disable)}
+          // Turning off never waits for a server.
+          disabled={busy && !enabled}
+          onChange={(next) => (next ? void run(turnOn) : nativePush.disable())}
         />
         {enabled ? (
           <ActionRow

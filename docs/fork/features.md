@@ -1050,11 +1050,13 @@ The fork's phone apps get thread notifications from each connected server while 
 - **Setting:** Settings > Notifications > "Device Notifications" in the app (off until you turn it on). The app asks for the notification permission and contacts Firebase only then. "Send a test notification" asks each connected server for a test push.
 - **Setup:** each server needs the FCM service account of the fork's Firebase project. Run `t3 native-push set-key < service-account.json` on the machine. `t3 native-push clear-key` removes it. The server reads the key at the next push, so it needs no restart.
 - **Works on:** the [Nitro APK](#nitro-apk) and the older [Android APK](#android-apk). Each server sends the pushes itself through FCM, on the same events as [Web Push](#web-push). The iOS app hides the page.
-- The phone makes its own AES-256-GCM key and registers it with each server. Each push is encrypted with that key, so FCM sees no thread titles. Turning the setting off removes the device from each connected server and deletes the key. The Nitro app keeps the key in Android's encrypted storage.
+- The phone makes AES-256-GCM keys and registers them with the servers, which encrypt each push. So the phone and its servers know the keys, and FCM sees no thread titles. The Nitro app makes one key for each machine and keeps them in Android's encrypted storage. The old app uses one key for all machines.
+- Turning the setting off deletes the keys at once and removes the phone from each connected server. In the Nitro app, removing a machine deletes its key too, so it can no longer notify, also if it was offline. A machine that is offline or switched off in the app keeps its key.
 - A tap opens the thread. In the Nitro app, a thread that you open on this phone also loses its notification.
 - **Limits:**
   - A push shows an alert only. The ongoing activity card needs T3 Connect. Revisit if the owner wants the card from fork servers.
-  - A server that is offline when you turn the setting off keeps the device until FCM drops its token. Its pushes no longer decrypt, so the phone shows nothing.
+  - A server that is offline when you turn the setting off or remove it keeps the device until FCM drops its token. Its pushes no longer decrypt, so the phone shows nothing.
+  - Firebase can change the token of the app. A change while the app stays open reaches the servers at the next connection, start or return to the app.
   - Both apps on one phone are two devices for a server. With the setting on in both, each event notifies twice, so turn it off in the old app.
   - A thread that you read on another device keeps its notification, because servers send no message for that.
   - When notifications of several threads wait, Android can bundle them. A tap on the closed bundle opens only the app. Open the bundle first, then tap the thread.
