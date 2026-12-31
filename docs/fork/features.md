@@ -729,6 +729,17 @@ Thread links in chat open the thread in T3 Code, each message has a link of its 
   - The app keeps the position of each history entry in memory, so after a reload Back opens the message of the entry again. In T3 Nitro, a jump in the same thread adds no Back step.
   - Copy thread, the thread chip and **Copy thread** in T3 Nitro copy a Markdown `t3-thread://v2` link, not upstream's `https://app.t3.codes/threads/…` link. That hosted link opens only the browser, because the fork APK is not associated with app.t3.codes. A pasted hosted link still becomes a chip. Revisit when the fork has a hosted app with App Links for `com.yardenzamir.t3code`.
 
+### Scroll to message
+
+A pill at the top of a chat goes to the start of the last message from the agent, for example after you read a long reply to its end. Its menu also goes to your last message and to the first unread message.
+
+- **Setting:** client setting `scrollToMessage` (on by default), Settings > General > Display > "Scroll to message". The keys work without the pill. T3 Nitro has no setting for it.
+- **Works on:** web and desktop, side chats, pop-outs and guest pages. T3 Nitro has the pill and the menu, without the unread entry.
+- The pill shows only while a target starts above the view. When the last reply already starts on screen, the pill names and opens the first unread message instead, or else your last message.
+- **Keys:** `timeline.scrollToReply` (`mod+arrowup`), `timeline.scrollToOwnMessage` (`mod+shift+arrowup`) and `timeline.scrollToUnread` (`u`), while the timeline has focus. See [Keyboard focus levels](#keyboard-focus-levels). The command palette has all three.
+- **Unread:** messages from the agent that came after `lastVisitedAt`, as it was when you opened the thread or came back to its window. The app stores and sends nothing for it.
+- **Limits:** only messages in the loaded and unfolded part of the thread are targets. While an agent works, a visit moves `lastVisitedAt` at most once a minute, so after you leave in the middle of a turn the first unread message can be one that you saw. T3 Nitro records no visits, so its unread entry would name messages that you read on the phone.
+
 ### Message pins
 
 Pin a message with the pin button beside its copy buttons, or with the command palette item "Pin or unpin message" for the message under the timeline cursor. Bind `timeline.pinMessage` in Settings > Keybindings if needed. A pinned message keeps its buttons visible. **Pins** in thread details lists the pins of the thread. A pin button next to Usage in the sidebar footer lists the pins of all connected environments; it shows only while one pin or more exists. A click on a pin opens the thread at that message.

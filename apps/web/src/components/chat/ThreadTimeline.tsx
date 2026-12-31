@@ -11,6 +11,7 @@ import {
 } from "../ChatView.logic";
 import { FileLinkOpenerContext } from "../files/fileLinkOpener";
 import { openFileLinkFromChat } from "../files/FilePreviewDialog";
+import { useForkScrollToMessage } from "./ForkScrollToMessage";
 import { MessagesTimeline } from "./MessagesTimeline";
 
 /**
@@ -64,9 +65,16 @@ export function ThreadTimeline({
     }
     rememberReadyThreadTimeline({ threadKey: activeThreadKey, entries });
   }, [activeThreadKey, detailLoading, entries]);
+  const scrollToMessage = useForkScrollToMessage(timelineProps, threadDetailRef);
   return (
     <FileLinkOpenerContext value={openFileLinkFromChat}>
-      <MessagesTimeline {...timelineProps} syncing={syncing} timelineEntries={displayedEntries} />
+      <MessagesTimeline
+        {...timelineProps}
+        {...scrollToMessage.props}
+        syncing={syncing}
+        timelineEntries={displayedEntries}
+      />
+      {scrollToMessage.pill}
     </FileLinkOpenerContext>
   );
 }

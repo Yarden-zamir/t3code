@@ -88,4 +88,7 @@ export const FORK_DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   { key: "mod+f", command: "settings.find", when: "settingsPageOpen" },
   // Ctrl+/ is undo in shells, so the terminal keeps it.
   { key: "mod+/", command: "keyboard.cheatSheet", when: "!terminalFocus" },
+  { key: "mod+arrowup", command: "timeline.scrollToReply", when: TIMELINE_KEYS },
+  { key: "mod+shift+arrowup", command: "timeline.scrollToOwnMessage", when: TIMELINE_KEYS },
+  { key: "u", command: "timeline.scrollToUnread", when: TIMELINE_KEYS },
 ];

@@ -250,6 +250,36 @@ export function MessagePinsSettingsRow() {
   );
 }
 
+/** Fork: `scrollToMessage`. */
+export function ScrollToMessageSettingsRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  return (
+    <SettingsRow
+      {...searchableSetting("scroll-to-message")}
+      description="A button at the top of a chat goes to the start of the last message from the agent. Its menu goes to your last message or the first unread one."
+      resetAction={
+        settings.scrollToMessage !== DEFAULT_UNIFIED_SETTINGS.scrollToMessage ? (
+          <SettingResetButton
+            ariaLabel="Reset scroll to message to default"
+            onClick={() =>
+              updateSettings({ scrollToMessage: DEFAULT_UNIFIED_SETTINGS.scrollToMessage })
+            }
+          />
+        ) : null
+      }
+      control={
+        <Switch
+          checked={settings.scrollToMessage}
+          onCheckedChange={(checked) => updateSettings({ scrollToMessage: Boolean(checked) })}
+          aria-label="Scroll to message"
+        />
+      }
+    />
+  );
+}
+
 /** Fork: `backgroundWorkDetails`. */
 export function BackgroundWorkDetailsSettingsRow() {
   const searchableSetting = useSearchableSetting();
