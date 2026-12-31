@@ -1,26 +1,17 @@
-import { describe, expect, it } from "@effect/vitest";
-import * as Effect from "effect/Effect";
-import * as Socket from "effect/socket/Socket";
+import { afterEach, describe, expect, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
 
-import { layerWebSocketConstructor, setRequestHeaderRules } from "./requestHeaders";
+import { setRequestHeaderRules, webSocketWithRequestHeaders } from "./requestHeaders";
 
-describe("layerWebSocketConstructor", () => {
-  it.effect("merges per-origin Cloudflare headers with direct bearer WebSocket headers", () =>
-    Effect.gen(function* () {
-      const calls: Array<{
-        readonly url: string;
-        readonly protocols: unknown;
-        readonly options: unknown;
-      }> = [];
-      const FakeWebSocket = vi.fn(function FakeWebSocket(
-        url: string,
-        protocols?: unknown,
-        options?: unknown,
-      ) {
-        calls.push({ url, protocols, options });
-      });
-      vi.stubGlobal("WebSocket", FakeWebSocket);
+afterEach(() => {
+  setRequestHeaderRules([]);
+  vi.unstubAllGlobals();
+});
+
+describe("webSocketWithRequestHeaders", () => {
+  it.each([true, false])(
+    "merges per-origin Cloudflare headers with bearer headers (native headers: %s)",
+    (supportsHeaders) => {
       setRequestHeaderRules([
         {
           origin: "https://mac.example.com",
@@ -30,49 +21,30 @@ describe("layerWebSocketConstructor", () => {
           ],
         },
       ]);
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          setRequestHeaderRules([]);
-          vi.unstubAllGlobals();
-        }),
-      );
-
-      const construct = yield* Socket.WebSocketConstructor;
-      construct("wss://mac.example.com/ws", {
-        headers: { authorization: "Bearer session-token" },
+      const app: unknown[][] = [];
+      const reactNative: unknown[][] = [];
+      vi.stubGlobal("WebSocket", function RecordingWebSocket(...args: unknown[]) {
+        reactNative.push(args);
       });
-      construct("wss://other.example.com/ws", {
-        headers: { authorization: "Bearer session-token" },
-      });
+      const construct = webSocketWithRequestHeaders((...args) => {
+        app.push(args);
+        return {} as WebSocket;
+      }, supportsHeaders);
+      const authorization = "Bearer session-token";
+      construct("wss://mac.example.com/ws", { headers: { authorization } });
+      construct("wss://other.example.com/ws", { headers: { authorization } });
       construct("wss://other.example.com/ws");
 
-      expect(calls).toEqual([
-        {
-          url: "wss://mac.example.com/ws",
-          protocols: null,
-          options: {
-            headers: {
-              "CF-Access-Client-Id": "cf-id",
-              "CF-Access-Client-Secret": "cf-secret",
-              authorization: "Bearer session-token",
-            },
-          },
-        },
-        {
-          url: "wss://other.example.com/ws",
-          protocols: null,
-          options: {
-            headers: {
-              authorization: "Bearer session-token",
-            },
-          },
-        },
-        {
-          url: "wss://other.example.com/ws",
-          protocols: undefined,
-          options: undefined,
-        },
-      ]);
-    }).pipe(Effect.scoped, Effect.provide(layerWebSocketConstructor)),
+      const cloudflare = { "CF-Access-Client-Id": "cf-id", "CF-Access-Client-Secret": "cf-secret" };
+      const withHeaders = [
+        ["wss://mac.example.com/ws", { headers: { ...cloudflare, authorization } }],
+        ["wss://other.example.com/ws", { headers: { authorization } }],
+      ];
+      const plain = ["wss://other.example.com/ws", undefined];
+      expect(app).toEqual(supportsHeaders ? [...withHeaders, plain] : [plain]);
+      expect(reactNative).toEqual(
+        supportsHeaders ? [] : withHeaders.map(([url, options]) => [url, null, options]),
+      );
+    },
   );
 });

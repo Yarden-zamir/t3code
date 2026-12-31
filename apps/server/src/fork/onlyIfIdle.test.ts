@@ -75,6 +75,7 @@ describe("onlyIfIdle", () => {
     pendingRuntimeRequest: null,
     limitRecovery: null,
     snoozedUntil: null,
+    lineage: {},
   };
   const armed = { runId: "run", resetAt: limited.usageLimitResetAt, autoResume: true };
 

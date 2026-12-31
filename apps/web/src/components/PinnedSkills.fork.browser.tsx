@@ -210,7 +210,8 @@ it("a blocked pinned skill gives the text and the attachment back with the reaso
   )!;
   input.files = files.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
-  await expect.element(page.getByText("build.log").first()).toBeVisible();
+  // The chip also names the upload error.
+  await expect.element(page.getByText(/build\.log/).first()).toBeVisible();
   const ref = scopeThreadRef(ENVIRONMENT_ID, thread.id);
   const draft = () => useComposerDraftStore.getState().getComposerDraft(ref);
   // One character below the limit, so the skill's name makes the message too long to send.
