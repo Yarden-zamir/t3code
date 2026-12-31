@@ -6,6 +6,7 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { Platform } from "nitro-ui-core";
 
@@ -20,6 +21,7 @@ import { connectedEnvironmentIdsAtom } from "../../state/threadList.ts";
 /** `ForkNativePush.kt` reads this item too, to decrypt while JavaScript does not run. */
 const MACHINES_KEY = "t3code.fork-native-push.v1";
 const TOKEN_WAIT_MS = 15_000;
+const LEAVE_WAIT_MS = 1_000;
 
 /** iOS would need a push certificate on each server. */
 export const supportsNativePush = Platform.OS === "android";
@@ -82,6 +84,13 @@ export const nativePush = createNativePush({
     void (await run(unregisterDevice, { environmentId, input })),
   test: (environmentId, input) => run(testDevice, { environmentId, input }),
 });
+
+/** Before a removal: its connection closes with it, so the server gets a moment to answer. */
+export const leaveMachine = (environmentId: EnvironmentId): Promise<unknown> =>
+  Promise.race([
+    nativePush.leave(environmentId),
+    new Promise((resolve) => setTimeout(resolve, LEAVE_WAIT_MS)),
+  ]);
 
 /**
  * Follows connections and removed machines. A return to the app also picks up a new FCM token.

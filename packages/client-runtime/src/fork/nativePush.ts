@@ -67,16 +67,18 @@ export function createNativePush(deps: NativePushDeps) {
     return next;
   };
 
-  /** Deletes the keys of these machines at once. The servers hear about it in the background. */
-  const forget = (gone: (id: string) => boolean) => {
+  /** Deletes the keys of these machines at once. Resolves when their servers know, or cannot. */
+  const forget = (gone: (id: string) => boolean): Promise<unknown> => {
     const removed = Object.entries(deps.load() ?? {}).filter(([id]) => gone(id));
-    if (removed.length === 0) return;
+    if (removed.length === 0) return Promise.resolve();
     deps.save(Object.fromEntries(Object.entries(deps.load() ?? {}).filter(([id]) => !gone(id))));
-    for (const [key, { deviceId }] of removed) {
-      const id = key as EnvironmentId;
-      const link = links.get(id);
-      if (link) void inOrder(link, () => deps.unregister(id, { deviceId })).catch(() => undefined);
-    }
+    return Promise.allSettled(
+      removed.map(([key, { deviceId }]) => {
+        const id = key as EnvironmentId;
+        const link = links.get(id);
+        return link && inOrder(link, () => deps.unregister(id, { deviceId }));
+      }),
+    );
   };
 
   /** The identity for a machine that the owner keeps, made on first use. Null while off. */
@@ -139,7 +141,7 @@ export function createNativePush(deps: NativePushDeps) {
     sync: async () => {
       if (deps.load() === null) return;
       const saved = deps.savedEnvironmentIds();
-      if (saved !== null) forget((id) => !saved.has(id as EnvironmentId));
+      if (saved !== null) void forget((id) => !saved.has(id as EnvironmentId));
       const token = await deps.readToken().catch(() => null);
       if (token !== null) await registerWithAll(token);
     },
@@ -158,12 +160,15 @@ export function createNativePush(deps: NativePushDeps) {
 
     /** Turns push off at once. */
     disable: () => {
-      forget(() => true);
+      void forget(() => true);
       deps.save(null);
       changed();
     },
 
-    /** Call it before the owner's removal of a machine, while its server can still be told. */
+    /**
+     * Call it before the owner's removal of a machine. The key goes at once. Resolves when the server
+     * knows, and right away for a machine that is not connected.
+     */
     leave: (id: EnvironmentId) => forget((each) => each === id),
 
     /** Asks each connected server for a test push. */

@@ -112,8 +112,7 @@ it("forgets the key of a removed machine, also an offline one, and leaves the ot
   expect(state.phone).toEqual({ [mac]: before?.[mac] });
   expect(state.registrations).toBe(2);
 
-  push.leave(mac);
-  await settle();
+  await push.leave(mac);
   expect(state.phone).toEqual({});
   expect(state.servers.has(mac)).toBe(false);
 });
