@@ -198,7 +198,7 @@ Settings > Machines shows how to join this machine to kitshn, and the kitshn set
 
 ### Device invites
 
-A phone or a desktop app joins kitshn with its own device token (K-1601). On the kitshn map, "Add device" gives a one-time link `https://<kitshn>/join/device#code=…`. It works once and expires after 15 minutes.
+A phone or a desktop app joins kitshn with its own device token (K-1601). On the kitshn map, open Who, press "+ Add member" and pick "Device". Join a group that has access to the T3 cards, or the app finds no machine. This gives a one-time link `https://<kitshn>/join/device#code=…`. It works once and expires after 15 minutes.
 
 - **Phone:** scan the link in Add environment, or paste it in Address. "Refresh machines" is in Settings > Environments.
 - **Desktop:** open the invite in T3 Code from the kitshn invite page, and confirm the kitshn host. Or paste the link in Settings > Machines > "Join with a device invite". The desktop app never uses the machine token of the kitshn daemon.
