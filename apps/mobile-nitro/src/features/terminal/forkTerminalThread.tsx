@@ -4,7 +4,6 @@ import { terminalThreadState } from "@t3tools/client-runtime/state/fork-terminal
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { TerminalSessionState } from "@t3tools/client-runtime/state/terminal";
-import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { AuthOrchestrationOperateScope, AuthTerminalOperateScope } from "@t3tools/contracts/auth";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
@@ -15,6 +14,7 @@ import {
 } from "@t3tools/contracts/forkTerminalThreads";
 import { DEFAULT_TERMINAL_ID } from "@t3tools/contracts/terminal";
 import { terminalThreadLaunch } from "@t3tools/shared/terminalThreadLaunch";
+import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { msg } from "gt-i18n";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
@@ -249,7 +249,7 @@ export function useForkTerminalThreadView(
         id: "terminal-thread-copy-link",
         title: m(msg("Copy thread link")),
         icon: "link",
-        onPress: () => copyText(threadChipCopyTarget(threadRef, thread.title, mNow).value),
+        onPress: () => copyText(formatThreadLink(threadRef, thread.title)),
       },
     ],
     footer: !enabled ? (
