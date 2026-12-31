@@ -23,8 +23,8 @@ import { useTheme } from "../../ui/theme.ts";
 
 /*
  * Fork: the "Scroll to message" pill at the top of a chat, as on web. The menu has no "First unread
- * message": this app records a visit as a thread opens, but none while it is read, so
- * `lastVisitedAt` is older than what was read here.
+ * message": it needs the mark from before the visit that opening a thread sends, see
+ * `forkUnreadVisit.ts` on web.
  */
 
 const START_SLACK = 4;
