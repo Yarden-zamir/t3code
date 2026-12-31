@@ -6,6 +6,7 @@ import type {
   EnvironmentProject,
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
+import { resolveThreadListRowStatus as resolveStatus } from "@t3tools/client-runtime/state/thread-list";
 import { msg } from "gt-i18n";
 
 import { m } from "../../i18n/messages.ts";
@@ -64,9 +65,12 @@ export function withProjectProgramNotice(
     : question;
 }
 
-/** Fork: the row status of a terminal thread, which its main terminal fills in while no run does. */
-export const terminalRowStatus = <Status extends Parameters<typeof terminalThreadRowStatus>[0]>(
-  thread: Pick<EnvironmentThreadShell, "terminal" | "lastVisitedAt">,
-  status: Status,
+/** Fork: the row status, which the main terminal of a terminal thread fills in while no run does. */
+export const resolveThreadListRowStatus = (
+  thread: Parameters<typeof resolveStatus>[0] &
+    Pick<EnvironmentThreadShell, "terminal" | "lastVisitedAt">,
 ) =>
-  terminalThreadRowStatus(status, terminalThreadStatusLabel(thread.terminal, thread.lastVisitedAt));
+  terminalThreadRowStatus(
+    resolveStatus(thread),
+    terminalThreadStatusLabel(thread.terminal, thread.lastVisitedAt),
+  );

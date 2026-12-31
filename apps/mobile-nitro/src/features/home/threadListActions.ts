@@ -39,11 +39,7 @@ import {
   steadyShellsHoldingEnvironmentIdsAtom,
   threadEnvironment,
 } from "../../state/threads.ts";
-import {
-  confirmEndingPrograms,
-  programBlocksArchive,
-  refusesArchive,
-} from "./forkTerminalProgram.ts";
+import * as Program from "./forkTerminalProgram.ts";
 import { alert, chooseOption, impactHaptic, pickDate, prompt } from "../../ui/uikit.ts";
 import { snoozeUndoPlan, undoStands } from "./forkUndoStands.ts";
 import { showThreadUndoNotice } from "./threadUndoNotice.ts";
@@ -160,7 +156,7 @@ async function executeAction(
       alert(title, m(msg("This thread is working. Interrupt it first, then try again.")));
       return false;
     }
-    if (action === "archive" && refusesArchive(thread, title)) return false;
+    if (action === "archive" && Program.refusesArchive(thread, title)) return false;
     if (action === "unsettle") ThreadUndo.invalidate("settle", key);
     options.onStarted?.();
     const target = { environmentId: thread.environmentId, input: { threadId: thread.id } };
@@ -354,7 +350,7 @@ export function archiveThread(thread: Thread) {
 export async function confirmDeleteThread(thread: Thread) {
   const live = liveThread(thread);
   if (!checkPermission(live, m(ACTION_FAILURE_TITLES.delete))) return false;
-  const confirmed = await confirmEndingPrograms([live], {
+  const confirmed = await Program.confirmEndingPrograms([live], {
     title: m(msg("Delete thread?")),
     message: m(
       msg`“${{ title: live.title }}” will be permanently deleted, including its terminal history.`,
@@ -1506,7 +1502,7 @@ export async function archiveThreads(inputThreads: ReadonlyArray<Thread>): Promi
       failures.push(m(msg("This thread is working. Interrupt it first, then try again.")));
       continue;
     }
-    const programRuns = programBlocksArchive(thread);
+    const programRuns = Program.programBlocksArchive(thread);
     if (programRuns !== null) {
       failures.push(programRuns);
       continue;
@@ -1568,7 +1564,7 @@ export async function confirmDeleteThreads(
   try {
     const count = targets.length;
     const only = count === 1 ? targets[0]! : null;
-    const confirmed = await confirmEndingPrograms(targets, {
+    const confirmed = await Program.confirmEndingPrograms(targets, {
       title:
         only !== null
           ? m(msg("Delete thread?"))
