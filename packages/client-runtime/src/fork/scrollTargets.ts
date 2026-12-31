@@ -38,7 +38,7 @@ export interface ScrollTargetVisit {
 export type ScrollTargets = Readonly<Record<ScrollTargetKind, string | null>>;
 
 /** Who wrote the message, or null for a message that is no target: automation, another agent, a guest. */
-export function scrollTargetAuthor(message: SourceMessage): "agent" | "owner" | null {
+function scrollTargetAuthor(message: SourceMessage): "agent" | "owner" | null {
   if (message.role === "assistant") {
     // The rows of a timeline can lack the text of a reply that streams.
     return message.streaming === true || message.text.trim() !== "" ? "agent" : null;

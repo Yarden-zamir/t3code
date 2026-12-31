@@ -43,7 +43,7 @@ export function useForkUnreadVisit(threadRef: ScopedThreadRef) {
     const begin = () => {
       const shell = appAtomRegistry.get(shellAtom);
       if (shell === null) return false;
-      const resultAt = latestResultCompletedAt(shell.source);
+      const resultAt = shell.source ? latestResultCompletedAt(shell.source) : null;
       appAtomRegistry.set(
         visitAtom,
         shell.lastVisitedAt
