@@ -738,7 +738,7 @@ Pin a message with the pin button beside its copy buttons, or with the command p
 
 - **Settings:** client setting `messagePins` (off by default), Settings > General > Display > "Message pins". Server setting `mobileMessagePins` (off by default), Settings > Appearance > Mobile app > "Message pins on mobile", is for mobile.
 - **Works on:** web, desktop and T3 Nitro.
-- **On the phone** (T3 Nitro): the pin button is beside the copy button of a message, and a pinned message shows it in color. The pin button in the header of Chats lists the pins of all machines of the phone. It shows only while one pin or more exists. "Pinned messages" in the menu of a thread lists the pins of that thread. A tap on a pin opens the thread at that message.
+- **On the phone** (T3 Nitro): the pin button is beside the copy button of a message, and a pinned message shows it in color. "Pinned messages" under "More options" in Chats lists the pins of all machines of the phone. It shows only while one pin or more exists. "Pinned messages" in the menu of a thread lists the pins of that thread. A tap on a pin opens the thread at that message.
 - **Storage:** the server setting `pinnedMessages` of the environment, so all its clients show the same pins. Restore defaults keeps the pins. kitshn does not sync them, because thread ids belong to one environment.
 - **Limits:** an environment keeps 200 pins. A pin keeps a 160-character excerpt and the thread title from the time of the pin. A pin of a thread that the sidebar does not list shows "Thread archived or deleted". "Message deleted" shows only for the open thread, when all its history is loaded. Agents have no MCP tool for pins.
 
