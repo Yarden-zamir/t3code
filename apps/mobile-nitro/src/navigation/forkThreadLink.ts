@@ -9,7 +9,7 @@ import {
 import { MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { readThreadAppLink, type ThreadAddress } from "@t3tools/shared/threadAddress";
-import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
+import { parseThreadLinkHref, type ThreadLink } from "@t3tools/shared/threadLinks";
 import { threadLinkMessageId } from "@t3tools/shared/threadMessageLinks";
 import type * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
@@ -44,14 +44,17 @@ function requestMessage(threadRef: ScopedThreadRef, fragment: string): void {
   requestThreadMessageJump(threadKey, MessageId.make(first));
 }
 
+/** A thread link with the text it was read from, which can also name a message. */
+export type WrittenLink = ThreadLink & { readonly href?: string };
+
 /** Asks the thread to show the message that a link names, once its screen has the message. */
-export function requestLinkedMessage(threadRef: ScopedThreadRef, href: string): void {
+export function requestLinkedMessage(threadRef: ScopedThreadRef, href = ""): void {
   const fragment = threadLinkMessageId(href);
   if (fragment !== null) requestMessage(threadRef, fragment);
 }
 
 /** A link in a chat opened a thread that the list does not have: its message, or why it is empty. */
-export function openedUnlistedThread(threadRef: ScopedThreadRef, href: string): void {
+export function openedUnlistedThread(threadRef: ScopedThreadRef, href?: string): void {
   requestLinkedMessage(threadRef, href);
   void explainOffline(threadRef);
 }
