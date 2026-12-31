@@ -141,6 +141,29 @@ export function followOpenThread(
     : { tabId, followed: threadKey, held };
 }
 
+const tabIds = new WeakMap<
+  CompiledTabs,
+  { readonly context: ThreadRuleContext; readonly byThread: WeakMap<object, string> }
+>();
+
+/** The tab of a thread, worked out once while neither the tabs, the context nor the thread change. */
+function threadTabIdOf(
+  thread: EnvironmentThreadShell,
+  compiled: CompiledTabs,
+  context: ThreadRuleContext,
+): string {
+  let known = tabIds.get(compiled);
+  if (known?.context !== context) {
+    known = { context, byThread: new WeakMap() };
+    tabIds.set(compiled, known);
+  }
+  const before = known.byThread.get(thread);
+  if (before !== undefined) return before;
+  const tabId = resolveSidebarThreadTabId(thread, compiled, context);
+  known.byThread.set(thread, tabId);
+  return tabId;
+}
+
 /** Whether a tab shows a thread, with the row that the open tab keeps. */
 export function openTabShowsThread(
   { tabId, held }: OpenSidebarTab,
@@ -155,7 +178,7 @@ export function openTabShowsThread(
       ...tabs,
       tabId,
       thread,
-      threadTabId: resolveSidebarThreadTabId(thread, tabs.compiled, tabs.context),
+      threadTabId: threadTabIdOf(thread, tabs.compiled, tabs.context),
     })
   );
 }
