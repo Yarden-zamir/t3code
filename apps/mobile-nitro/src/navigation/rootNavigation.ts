@@ -238,6 +238,14 @@ export function toggleActiveInspector(): boolean {
   return true;
 }
 
+/** Fork: the Chats list itself, without the screens above it. */
+export function openChatsList(): void {
+  openAppLink({ kind: "chats" });
+  const stack = hasTab("Chats") ? stackOf("Chats") : undefined;
+  const count = (stack?.routes.length ?? 1) - 1;
+  if (count > 0) container?.dispatch({ type: "POP", payload: { count }, target: stack?.key });
+}
+
 /** Navigates to NewChat using the already-prepared `newChatDraftAtom`. */
 export function openNewChatWithDraft(): void {
   if (container === null || !container.isReady()) return;

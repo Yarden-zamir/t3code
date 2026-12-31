@@ -2060,10 +2060,10 @@ export const Composer = memo(function Composer(props: {
       {recording || transcribing ? <DictationLevelPill levels={dictation.levels} /> : null}
       {queuedEdit !== null || redirectsApproval || props.run?.userInput ? null : (
         <PinnedSkillRow
-          {...{ environmentId, cwd }}
+          {...{ threadRef: props.threadRef, cwd }}
           provider={local.provider}
           enabled={canSendSkill}
-          onSend={(name) => void send("queue", name)}
+          onSend={send}
         />
       )}
       {props.accessory}

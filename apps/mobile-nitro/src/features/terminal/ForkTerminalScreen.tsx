@@ -11,9 +11,13 @@ import { useMessages } from "../../i18n/messages.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import { useKnownTerminalSessions } from "../../state/terminal.ts";
 import { environmentThreadDetails, environmentThreadShells } from "../../state/threads.ts";
+import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
+import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
-import { NavigateOnly } from "./forkNavigateOnly.ts";
+import { ForkUpNextLine } from "../upNext/ForkUpNextLine.tsx";
+import { upNextEnabledAtom } from "../upNext/forkUpNextState.ts";
+import { NavigateOnly, WithUpNextLine } from "./forkNavigateOnly.ts";
 import { useForkTerminalThreadView } from "./forkTerminalThread.tsx";
 import { ThreadTerminalScreen } from "./ThreadTerminalScreen.tsx";
 
@@ -23,6 +27,7 @@ import { ThreadTerminalScreen } from "./ThreadTerminalScreen.tsx";
  * link attaches to a running shell only, and without one the user starts it here.
  */
 export function ForkTerminalScreen() {
+  const theme = useTheme();
   const route = useRoute().params as DetailRoutes["ThreadTerminal"];
   const { environmentId, threadId, terminalId, fromOutside } = route;
   const threadRef = { environmentId, threadId };
@@ -35,11 +40,41 @@ export function ForkTerminalScreen() {
   const navigateOnly =
     fromOutside === true && isMain && (thread === null || isTerminalThread(thread));
   const gone = sessions?.every(({ target }) => target.terminalId !== DEFAULT_TERMINAL_ID) === true;
-  if (navigateOnly && gone && shell !== null) return <EndedTerminal threadRef={threadRef} />;
+  const hasLine = isMain && shell !== null && isTerminalThread(shell);
   return (
-    <NavigateOnly value={navigateOnly}>
-      <ThreadTerminalScreen key={String(navigateOnly)} />
-    </NavigateOnly>
+    <WithUpNextLine value={hasLine}>
+      <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
+        <View layout={{ flex: 1 }}>
+          {navigateOnly && gone && shell !== null ? (
+            <EndedTerminal threadRef={threadRef} />
+          ) : (
+            <NavigateOnly value={navigateOnly}>
+              <ThreadTerminalScreen key={String(navigateOnly)} />
+            </NavigateOnly>
+          )}
+        </View>
+        {hasLine ? <UpNextBelow threadRef={threadRef} /> : null}
+      </View>
+    </WithUpNextLine>
+  );
+}
+
+/** Up next, where a chat has its composer. The keyboard covers it, so the shell keeps its rows. */
+function UpNextBelow(props: { readonly threadRef: ScopedThreadRef }) {
+  const bottom = useBottomInset();
+  const { left, right } = useSafeArea("left", "right");
+  if (!useAtomValue(upNextEnabledAtom)) return null;
+  return (
+    <View
+      layout={{
+        paddingTop: 8,
+        paddingBottom: bottom + 8,
+        paddingLeft: left + 12,
+        paddingRight: right + 12,
+      }}
+    >
+      <ForkUpNextLine threadRef={props.threadRef} />
+    </View>
   );
 }
 

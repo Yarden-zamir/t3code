@@ -41,6 +41,7 @@ import {
 } from "../../state/threads.ts";
 import { programBlocksArchive, confirmEndingPrograms } from "./forkTerminalProgram.ts";
 import { alert, chooseOption, impactHaptic, pickDate, prompt } from "../../ui/uikit.ts";
+import { snoozeUndoPlan, undoStands } from "./forkUndoStands.ts";
 import { showThreadUndoNotice } from "./threadUndoNotice.ts";
 
 // apps/mobile's useThreadListActions, as plain functions: Nitro's list rows call them from
@@ -205,6 +206,7 @@ async function runUndoPlan(
   action: "Settled" | "Snoozed" | "Unpinned",
   plan: ThreadUndo.ThreadUndoPlan,
 ) {
+  if (!undoStands(action, thread, plan)) return;
   let cancelledOnDevice = false;
   await ThreadUndo.executeThreadUndo(
     plan,
@@ -473,7 +475,7 @@ export async function snoozeThread(input: Thread, snoozedUntil: string) {
     }
     impactHaptic();
     const sequence = ThreadUndo.nextSequence();
-    const plan = ThreadUndo.planThreadUndo("snooze", thread);
+    const plan = snoozeUndoPlan(thread, snoozedUntil);
     // Pinning clears snooze on the server, so older Unpinned/Settled undos must not re-pin over this snooze.
     ThreadUndo.invalidate("pin", key);
     ThreadUndo.invalidate("settle", key);
@@ -1102,7 +1104,7 @@ export async function snoozeThreads(
   await Promise.all(
     eligible.map(async (thread) => {
       const key = threadKey(thread);
-      const plan = ThreadUndo.planThreadUndo("snooze", thread);
+      const plan = snoozeUndoPlan(thread, snoozedUntil);
       ThreadUndo.invalidate("pin", key);
       ThreadUndo.invalidate("settle", key);
       const claim = ThreadUndo.begin("snooze", key);

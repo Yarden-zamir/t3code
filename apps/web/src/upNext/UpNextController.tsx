@@ -1,17 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { type UpNextThread, upNextThreadKey } from "@t3tools/client-runtime/fork/upNext";
 import {
-  buildUpNext,
-  isOpenThreadKnown,
-  upNextEvent,
-  type UpNextThread,
-  upNextThreadKey,
-} from "@t3tools/client-runtime/fork/upNext";
-import { NEW_ROUND } from "@t3tools/client-runtime/fork/upNextRound";
-import { forkEffectiveSnoozed } from "@t3tools/client-runtime/state/fork-terminal-threads";
+  buildUpNextSnapshot,
+  createUpNextHelpersAtom,
+} from "@t3tools/client-runtime/fork/upNextSnapshot";
+import { EMPTY_UP_NEXT } from "@t3tools/client-runtime/fork/upNextState";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
-import { threadRuleRowStatus } from "@t3tools/client-runtime/fork/threadRules";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   compileSidebarTabs,
@@ -35,7 +31,7 @@ import { useSidebarFilters } from "../components/sidebar/useSidebarFilters";
 import { useSidebarTabStore } from "../components/sidebar/sidebarTabStore";
 import { withLocalVisit } from "../components/sidebar/sidebarTabs.logic";
 import { sidebarTabRuleContext } from "../components/sidebar/useSidebarTabs";
-import { useUnsentDraftKeysStore } from "../composerDraftStore";
+import { type DraftId, useUnsentDraftKeysStore } from "../composerDraftStore";
 import { useClientSettings } from "../hooks/useSettings";
 import { useSharedPrimarySetting } from "../hooks/useSharedPrimarySetting";
 import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
@@ -55,15 +51,9 @@ const upNextThreadShellsAtom = quietThreadShellList(
   environmentThreadShells.visibleThreadShellsAtom,
 );
 
-/** The helper threads that ask through a listed thread. The shells say which threads have some. */
-const upNextHelpersAtom = Atom.make((get) => {
-  const helpers = new Map<string, ReadonlyArray<EnvironmentThreadShell>>();
-  for (const thread of get(upNextThreadShellsAtom)) {
-    if (thread.pendingSubagentRequest == null) continue;
-    const ref = scopeThreadRef(thread.environmentId, thread.id);
-    helpers.set(upNextThreadKey(thread), get(environmentThreadShells.childThreadInputsAtom(ref)));
-  }
-  return helpers;
+const upNextHelpersAtom = createUpNextHelpersAtom({
+  shellsAtom: upNextThreadShellsAtom,
+  childThreadInputsAtom: environmentThreadShells.childThreadInputsAtom,
 });
 
 /** The threads that the sidebar may list: its filters and project scope apply here too. */
@@ -133,7 +123,6 @@ function ActiveUpNextController() {
   const pinnedFirst = useClientSettings((settings) => settings.upNextPinnedFirst);
   const machines = useEnvironmentIdentities();
   const connected = new Set(useConnectedEnvironmentIds());
-  const isOnline = (thread: EnvironmentThreadShell) => connected.has(thread.environmentId);
   const projects = useProjects();
   const listed = useListedThreads(shells);
   const tabs = useTabs();
@@ -171,117 +160,38 @@ function ActiveUpNextController() {
       compiled: tabs.compiled,
       context,
     });
-  const list = (threads: ReadonlyArray<EnvironmentThreadShell>) =>
-    buildUpNext({
-      threads,
-      helpers,
-      drafts,
-      queued,
-      ignoresRead,
-      pinnedFirst,
-      rules,
-      context,
-      tabs: tabsMode,
-      tabIdOf,
-      inOpenTab,
-    });
-  const waiting = list(listed.filter(isOnline));
-  const entries = waiting.filter(({ key }) => key !== openKey);
-  const offline = list(listed.filter((thread) => !isOnline(thread))).filter(
-    ({ key }) => key !== openKey,
-  );
-
   const [visit, setVisit] = useState({ key: openKey, fromList: false });
   if (visit.key !== openKey) {
     const before = readUpNext()?.entries ?? [];
     setVisit({ key: openKey, fromList: before.some((entry) => entry.key === openKey) });
   }
 
-  // The open thread and its request count also when a filter hides it from the list.
-  const threads = new Map(shells.map((thread) => [upNextThreadKey(thread), thread]));
-  const openThread = openKey === null ? undefined : threads.get(openKey);
-  const openHelpers = (openKey === null ? null : helpers.get(openKey)) ?? [];
-  const event = openThread && upNextEvent(openThread, openHelpers, context.now, live ?? []);
-  const open = openThread && {
-    key: upNextThreadKey(openThread),
-    thread: openThread,
-    waitsFor: event!.waitsFor,
-    event: event!.id,
-    fromList: visit.key === openKey && visit.fromList,
-  };
-  const inPlay = new Set(
-    listed
-      .filter(
-        (thread) =>
-          thread.settledOverride !== "settled" &&
-          !forkEffectiveSnoozed(thread, { now: context.now }),
-      )
-      .map(upNextThreadKey),
-  );
-  // Opening a finished thread can end its wait. A question and an unsent message stay.
-  const openStays =
-    event?.waitsFor != null ||
-    (ignoresRead && openThread !== undefined) ||
-    (openKey !== null && drafts.has(openKey))
-      ? openKey
-      : null;
-  const snapshot = {
-    entries,
-    waiting: waiting.flatMap(({ key }) => (key !== openKey || key === openStays ? key : [])),
+  const snapshot = buildUpNextSnapshot<DraftId>({
+    shells,
+    listed,
+    isOnline: (thread) => connected.has(thread.environmentId),
+    helpers,
+    drafts,
+    queued,
+    ignoresRead,
+    pinnedFirst,
+    rules,
+    context,
     tabs: tabsMode,
-    routeKey,
-    route: routeRef ?? draftId,
-    open: open ?? null,
-    isKnown:
-      routeRef === null ||
-      isOpenThreadKnown({
-        isListed: open !== undefined,
-        isLoaded: live !== null,
-        phase: phase ?? null,
-      }),
-    threads,
-    // Without "read" no card stays behind dimmed: a thread is in the list or in its group.
-    isListed: (key: string) => !ignoresRead && inPlay.has(key),
-    isInOpenTab: (key: string) => {
-      const thread = threads.get(key);
-      return tabsMode === "all" || thread === undefined || inOpenTab(thread);
-    },
-    canQueue: (key: string) => {
-      const thread = threads.get(key);
-      return (
-        key !== openKey &&
-        inPlay.has(key) &&
-        thread != null &&
-        thread.archivedAt === null &&
-        isOnline(thread)
-      );
-    },
-    pinned: new Set(
-      pinnedFirst
-        ? shells.flatMap((thread) => (thread.pinnedAt == null ? [] : upNextThreadKey(thread)))
-        : [],
-    ),
-    groupOf: (key: string) => {
-      const thread = threads.get(key);
-      return !thread || tabsMode === "all" || inOpenTab(thread) ? "" : tabIdOf(thread);
-    },
-    // One list for all tabs has another order than one that starts with the open tab.
-    rules: JSON.stringify([rules, ignoresRead, pinnedFirst, tabsMode === "all"]),
     tabNames: tabs?.names ?? NO_NAMES,
-    workingCount: listed.filter(
-      (thread) => isOnline(thread) && threadRuleRowStatus(thread) === "working",
-    ).length,
-    offline,
-    now: context.now,
-    names: new Map<string, string>([
-      ...machines.map((machine) => [machine.environmentId, machine.label] as const),
-      ...projects.map(
-        (project) => [`${project.environmentId}:${project.id}`, project.title] as const,
-      ),
-    ]),
-    navigate: (ref: ReturnType<typeof scopeThreadRef>) =>
+    tabIdOf,
+    inOpenTab,
+    route: routeRef ?? draftId,
+    routeKey,
+    openKey,
+    fromList: visit.key === openKey && visit.fromList,
+    live,
+    phase: phase ?? null,
+    machines,
+    projects,
+    navigate: (ref) =>
       void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) }),
-  };
+  });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the list to the store that the key handlers read outside React
   useEffect(() => publishUpNext(snapshot), [snapshot]);
 
@@ -297,13 +207,7 @@ function ActiveUpNextController() {
     window.addEventListener("keydown", takeNextKey, options);
     return () => {
       abort.abort();
-      useUpNextStore.setState({
-        snapshot: null,
-        round: NEW_ROUND,
-        queued: new Set(),
-        stop: null,
-        passingDraft: null,
-      });
+      useUpNextStore.setState({ ...EMPTY_UP_NEXT, leaving: useUpNextStore.getState().leaving });
     };
   }, []);
   return null;
