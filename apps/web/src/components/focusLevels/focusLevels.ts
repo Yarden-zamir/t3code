@@ -2,8 +2,10 @@
  * Fork: focus levels are the screen areas (composer, timeline, right panel, sidebar) that keyboard
  * focus moves between. The DOM is the only state: the level is the area that holds
  * `document.activeElement`. Chat shortcut code low in the import graph imports this module, so it
- * imports nothing from the app.
+ * imports nothing from the app but the helpers for pop-out windows.
  */
+
+import { isElementOfAnyWindow } from "../../lib/ownerWindow";
 
 export type FocusLevel = "composer" | "timeline" | "rightPanel" | "sidebar";
 
@@ -43,15 +45,22 @@ function levelSelector(level: FocusLevel): string {
 }
 
 export function focusLevelOf(target: EventTarget | null): FocusLevel | null {
-  if (!(target instanceof Element)) return null;
+  if (!isElementOfAnyWindow(target)) return null;
   for (const [level, selector] of FOCUS_LEVEL_SELECTORS) {
     if (target.closest(selector)) return level;
   }
   return null;
 }
 
-export function focusLevelElement(level: FocusLevel): HTMLElement | null {
-  return document.querySelector<HTMLElement>(levelSelector(level));
+export function focusLevelElement(level: FocusLevel, doc: Document = document): HTMLElement | null {
+  return doc.querySelector<HTMLElement>(levelSelector(level));
+}
+
+/** Whether a timeline shows the chat of the composer that holds `target`. A side chat has its own. */
+export function isTimelineOfComposer(timeline: HTMLElement, target: EventTarget | null): boolean {
+  let area = isElementOfAnyWindow(target) ? target.parentElement : null;
+  while (area && !area.querySelector(levelSelector("timeline"))) area = area.parentElement;
+  return area?.querySelector(levelSelector("timeline")) === timeline;
 }
 
 /** The `when` flags of the focus levels while `keyboardFocusLevels` is off. */
@@ -76,11 +85,11 @@ export function focusLevelContext(target: EventTarget | null) {
   };
 }
 
-function focusTarget(level: FocusLevel): HTMLElement | null {
-  const root = focusLevelElement(level);
+function focusTarget(level: FocusLevel, doc: Document): HTMLElement | null {
+  const root = focusLevelElement(level, doc);
   // Fork: on a terminal thread, its shell takes the place of the composer.
   if (!root && level === "composer") {
-    return document.querySelector<HTMLElement>('[data-terminal-owner="terminal-thread"] textarea');
+    return doc.querySelector<HTMLElement>('[data-terminal-owner="terminal-thread"] textarea');
   }
   if (!root) return null;
   switch (level) {
@@ -104,12 +113,12 @@ function focusTarget(level: FocusLevel): HTMLElement | null {
 }
 
 /** Moves focus into a level. False when the level is not on screen. */
-export function focusLevel(level: FocusLevel): boolean {
-  const target = focusTarget(level);
+export function focusLevel(level: FocusLevel, doc: Document = document): boolean {
+  const target = focusTarget(level, doc);
   if (!target) return false;
   target.focus({ preventScroll: level !== "sidebar" });
   if (level === "sidebar") target.scrollIntoView({ block: "nearest" });
-  return document.activeElement === target || target.contains(document.activeElement);
+  return doc.activeElement === target || target.contains(doc.activeElement);
 }
 
 const UP: Record<FocusLevel, FocusLevel | null> = {
@@ -119,20 +128,24 @@ const UP: Record<FocusLevel, FocusLevel | null> = {
   sidebar: null,
 };
 
-export function focusLevelUp(from: FocusLevel): boolean {
+export function focusLevelUp(from: FocusLevel, doc: Document = document): boolean {
   const next = UP[from];
-  return next !== null && focusLevel(next);
+  return next !== null && focusLevel(next, doc);
 }
 
 /** Left to right on screen: sidebar, then the chat column, then the right panel. */
-export function focusLevelSideways(from: FocusLevel, direction: "left" | "right"): boolean {
+export function focusLevelSideways(
+  from: FocusLevel,
+  direction: "left" | "right",
+  doc: Document = document,
+): boolean {
   if (direction === "left") {
-    if (from === "rightPanel") return focusLevel("timeline");
-    if (from === "composer" || from === "timeline") return focusLevel("sidebar");
+    if (from === "rightPanel") return focusLevel("timeline", doc);
+    if (from === "composer" || from === "timeline") return focusLevel("sidebar", doc);
     return false;
   }
-  if (from === "sidebar") return focusLevel("timeline");
-  if (from === "composer" || from === "timeline") return focusLevel("rightPanel");
+  if (from === "sidebar") return focusLevel("timeline", doc);
+  if (from === "composer" || from === "timeline") return focusLevel("rightPanel", doc);
   return false;
 }
 

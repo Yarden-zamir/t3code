@@ -21,6 +21,7 @@ import {
 } from "@t3tools/shared/keybindings";
 import { foldSearchText } from "@t3tools/shared/path";
 import { mSource, msg, type Msg } from "gt-react";
+import { FORK_COMMAND_LABELS } from "./forkCommandLabels";
 
 import type { MessageResolver } from "../../i18n/messages";
 import {
@@ -733,53 +734,6 @@ const LATE_COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "view.reopenClosed": msg("Reopen Closed Tab"),
   "preview.focusUrl": msg("Preview: Focus URL"),
   "preview.find": msg("Preview: Find on Page"),
-};
-
-const FORK_COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
-  "focus.up": msg("Focus: Up"),
-  "focus.left": msg("Focus: Left"),
-  "focus.right": msg("Focus: Right"),
-  "focus.composer": msg("Focus: Composer"),
-  "focus.timeline": msg("Focus: Timeline"),
-  "focus.sidebar": msg("Focus: Sidebar"),
-  "focus.rightPanel": msg("Focus: Right Panel"),
-  "sidebar.previousItem": msg("Sidebar: Previous Item"),
-  "sidebar.nextItem": msg("Sidebar: Next Item"),
-  "sidebar.openItem": msg("Sidebar: Open Item"),
-  "sidebar.previousTab": msg("Sidebar: Previous Tab"),
-  "sidebar.nextTab": msg("Sidebar: Next Tab"),
-  "sidebar.search": msg("Sidebar: Search"),
-  "sidebar.filter": msg("Sidebar: Filter"),
-  "timeline.previous": msg("Timeline: Previous"),
-  "timeline.next": msg("Timeline: Next"),
-  "timeline.deeper": msg("Timeline: Deeper"),
-  "timeline.shallower": msg("Timeline: Shallower"),
-  "timeline.extendUp": msg("Timeline: Extend Up"),
-  "timeline.extendDown": msg("Timeline: Extend Down"),
-  "timeline.cite": msg("Timeline: Cite"),
-  "timeline.citeWithNote": msg("Timeline: Cite With Note"),
-  "timeline.copyMessageLink": msg("Timeline: Copy Message Link"),
-  "timeline.pinMessage": msg("Timeline: Pin Message"),
-  "timeline.jumpToLatest": msg("Timeline: Jump To Latest"),
-  "thread.archive": msg("Thread: Archive"),
-  "thread.snooze": msg("Thread: Snooze"),
-  "thread.rename": msg("Thread: Rename"),
-  "thread.markUnread": msg("Thread: Mark Unread"),
-  "sideChat.openAsThread": msg("Side Chat: Open as Thread"),
-  "approval.approve": msg("Approval: Approve"),
-  "approval.alwaysAllow": msg("Approval: Always Allow"),
-  "approval.decline": msg("Approval: Decline"),
-  "rightPanel.previousTab": msg("Right Panel: Previous Tab"),
-  "rightPanel.nextTab": msg("Right Panel: Next Tab"),
-  "settings.open": msg("Settings: Open"),
-  "settings.find": msg("Settings: Find"),
-  "keyboard.cheatSheet": msg("Keyboard: Cheat Sheet"),
-  "chat.newTerminal": msg("Chat: New Terminal"),
-  "chat.newTerminalLocal": msg("Chat: New Terminal Local"),
-  "chat.compactContext": msg("Chat: Compact Context"),
-  "composer.toggleCompactBeforeSend": msg("Composer: Toggle Compact Before Send"),
-  "commandPalette.actions": msg("Command Palette: Search Actions"),
-  "commandPalette.threads": msg("Command Palette: Search Threads"),
 };
 
 export function commandLabel(
