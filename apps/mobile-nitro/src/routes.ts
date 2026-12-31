@@ -79,6 +79,8 @@ export type DetailRoutes = AddProjectRoutes & {
     readonly threadId: ThreadId;
     readonly title: string;
     readonly subtitle: string;
+    /** Fork: another app opened it, so a terminal thread shows and starts nothing. */
+    readonly fromOutside?: boolean | undefined;
   };
   PullRequest: {
     readonly environmentId: EnvironmentId;
@@ -142,7 +144,8 @@ export type DetailRoutes = AddProjectRoutes & {
   ThreadTerminal: {
     readonly environmentId: EnvironmentId;
     readonly threadId: ThreadId;
-    readonly terminalId?: string;
+    readonly fromOutside?: boolean | undefined;
+    readonly terminalId?: string | undefined;
   };
   /** apps/mobile's TerminalContextSheet: picks lines of captured output to attach to the draft. */
   ThreadTerminalOutput: {

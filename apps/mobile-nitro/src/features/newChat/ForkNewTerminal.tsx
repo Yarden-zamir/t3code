@@ -26,6 +26,7 @@ import { type ComponentType, useEffect, useEffectEvent, useState } from "react";
 
 import { m as mNow, type MessageResolver, useMessages } from "../../i18n/messages.ts";
 import { openForkThread } from "../../navigation/forkThreadLink.ts";
+import { useIsFocused } from "../../lib/screenState.ts";
 import { randomUUID } from "../../platform/native.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import { type NewChatDraft, newChatDraftAtom, updateNewChat } from "../../state/newChat.ts";
@@ -156,7 +157,18 @@ function NewTerminal(props: { readonly draft: NewChatDraft }) {
       : context.isGitRepo
         ? context.baseBranch
         : REPOSITORY_DEFAULTS_BASE;
-  const [threadId] = useState(() => ThreadId.make(randomUUID()));
+  // What the user asked for. The same choices try the same thread again, others make a new one.
+  const choice = JSON.stringify([
+    environmentId,
+    project?.id,
+    shell,
+    worktree?.worktreePath,
+    newWorktree ? [baseRef, context.startFromOrigin] : null,
+  ]);
+  const [attempt, setAttempt] = useState<{
+    readonly choice: string;
+    readonly threadId: ThreadId;
+  } | null>(null);
   const [creation, setCreation] = useState<Creation>({ phase: "idle" });
   const busy = creation.phase !== "idle" && creation.phase !== "failed";
   // A worktree whose thread did not start stays for the next try with the same choices.
@@ -166,8 +178,8 @@ function NewTerminal(props: { readonly draft: NewChatDraft }) {
   } | null>(null);
   const setup = AsyncResult.getOrElse(
     useAtomValue(
-      environmentId !== null && creation.phase === "preparing"
-        ? vcsEnvironment.worktreeSetup({ environmentId, input: { threadId } })
+      environmentId !== null && attempt !== null && creation.phase === "preparing"
+        ? vcsEnvironment.worktreeSetup({ environmentId, input: { threadId: attempt.threadId } })
         : NO_SETUP,
     ),
     () => null,
@@ -175,15 +187,19 @@ function NewTerminal(props: { readonly draft: NewChatDraft }) {
 
   const created = useAtomValue(
     // A lost answer reads as a failure, so a thread that did start still opens.
-    environmentId !== null && (creation.phase === "opening" || creation.phase === "failed")
-      ? environmentThreadShells.threadShellAtom({ environmentId, threadId })
+    environmentId !== null &&
+      attempt !== null &&
+      (creation.phase === "opening" || (creation.phase === "failed" && attempt.choice === choice))
+      ? environmentThreadShells.threadShellAtom({ environmentId, threadId: attempt.threadId })
       : NO_THREAD,
   );
   const open = useEffectEvent(() => {
     // The thread takes the place of the new thread, whose prompt stays for the next one.
-    if (environmentId !== null) openForkThread({ environmentId, threadId });
+    if (created !== null)
+      openForkThread({ environmentId: created.environmentId, threadId: created.id });
   });
-  const arrived = created !== null;
+  // Over a picker or another tab, it waits until the user is back.
+  const arrived = useIsFocused() && created !== null;
   useEffect(() => {
     if (arrived) open();
   }, [arrived]);
@@ -207,6 +223,8 @@ function NewTerminal(props: { readonly draft: NewChatDraft }) {
   };
   const start = async () => {
     if (busy || blocked !== null || environmentId === null || project === null) return;
+    const threadId = attempt?.choice === choice ? attempt.threadId : ThreadId.make(randomUUID());
+    setAttempt({ choice, threadId });
     let target: { readonly worktreePath: string | null; readonly branch: string | null } =
       worktree ?? { worktreePath: null, branch: context.currentBranch };
     if (newWorktree) {
@@ -214,7 +232,6 @@ function NewTerminal(props: { readonly draft: NewChatDraft }) {
       const chosen = context.repositorySelection.strategyRepositories;
       const input = {
         projectId: project.id,
-        threadId,
         baseRef,
         startFromOrigin: context.startFromOrigin,
         ...(chosen === undefined ? {} : { repositories: chosen }),
@@ -226,7 +243,7 @@ function NewTerminal(props: { readonly draft: NewChatDraft }) {
         const result = await runAtomCommand(
           appAtomRegistry,
           vcsEnvironment.prepareDraftWorktree,
-          { environmentId, input },
+          { environmentId, input: { ...input, threadId } },
           { reportFailure: false },
         );
         if (result._tag === "Failure") {
@@ -264,11 +281,11 @@ function NewTerminal(props: { readonly draft: NewChatDraft }) {
     );
   };
   const cancelSetup = () => {
-    if (environmentId === null) return;
+    if (environmentId === null || attempt === null) return;
     void runAtomCommand(
       appAtomRegistry,
       vcsEnvironment.cancelWorktreeSetup,
-      { environmentId, input: { threadId } },
+      { environmentId, input: { threadId: attempt.threadId } },
       { reportFailure: false },
     );
   };

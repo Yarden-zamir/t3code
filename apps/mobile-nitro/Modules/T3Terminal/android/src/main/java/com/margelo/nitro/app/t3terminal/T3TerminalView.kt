@@ -107,6 +107,7 @@ class T3TerminalView(context: Context) : LinearLayout(context) {
   private var measuredRows = 0
   private var clearingInput = false
   private var imeBottomInsetPx = 0
+  private val forkRoom = ForkTerminalRoom(this)
 
   private var backgroundColorValue = Color.parseColor("#24292E")
   private var foregroundColorValue = Color.parseColor("#D1D5DA")
@@ -345,22 +346,13 @@ class T3TerminalView(context: Context) : LinearLayout(context) {
     } else {
       rawBottom
     }
-    val edges = forkUncoveredEdges(insets)
+    val edges = forkRoom.uncoveredEdges(insets)
+    post { forkRoom.report(measuredRows, onAccessoryAction) }
     if (bottom != imeBottomInsetPx || edges != Insets.of(paddingLeft, paddingTop, paddingRight, 0)) {
       imeBottomInsetPx = bottom
       setPadding(edges.left, edges.top, edges.right, imeBottomInsetPx)
       post { emitResize() }
     }
-  }
-
-  // Fork: without the header above it, the text would run under the clock and the camera.
-  private fun forkUncoveredEdges(insets: WindowInsetsCompat): Insets {
-    val all = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-    val bars = insets.getInsets(all)
-    val (x, y) = IntArray(2).also(::getLocationInWindow)
-    val right = bars.right - (rootView.width - x - width)
-    // Clamped, because the view is off its place while the screen slides in.
-    return Insets.of((bars.left - x).coerceIn(0, bars.left), max(0, bars.top - y), right.coerceIn(0, bars.right), 0)
   }
 
   override fun onAttachedToWindow() {
@@ -626,6 +618,7 @@ class T3TerminalView(context: Context) : LinearLayout(context) {
       measuredRows = nextRows
       onResize?.invoke(measuredCols, measuredRows)
     }
+    forkRoom.report(measuredRows, onAccessoryAction)
     applyGrid()
   }
 

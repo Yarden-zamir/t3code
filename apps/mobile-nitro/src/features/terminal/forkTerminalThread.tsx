@@ -64,23 +64,27 @@ export function useTerminalId(
   return asked?.trim() ? asked : terminalThread ? DEFAULT_TERMINAL_ID : null;
 }
 
-// With the header hidden, a phone in landscape shows about five rows above the keyboard. Between
-// the limits nothing changes, so the header does not flicker.
-const HIDE_HEADER_AT_ROWS = 4;
-const SHOW_HEADER_ABOVE_ROWS = 14;
-
 /**
- * Hides the header while the terminal has almost no rows left, as in landscape with the keyboard
- * open, so the prompt stays in view. Returns what takes the measured rows.
+ * Hides the header while the native terminal says that the keyboard leaves it almost no rows, as in
+ * landscape, so the prompt stays in view. Returns what takes the keys of the native view, and tells
+ * whether the key was this one. Only Android sends it, see ForkTerminalRoom.kt.
  */
-export function useHeaderRoom(ownsHeader: boolean): (size: { readonly rows: number }) => void {
+export function useHeaderRoom(shown: boolean): (key: string) => boolean {
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
-  const [hidden, setHidden] = useState(false);
+  const [tight, setTight] = useState(false);
+  // The next terminal view starts with room again.
+  if (tight && !shown) setTight(false);
+  const hidden = tight && shown;
   useEffect(() => {
-    if (ownsHeader) navigation.setOptions({ headerShown: !hidden });
-  }, [hidden, navigation, ownsHeader]);
-  return ({ rows }) =>
-    setHidden((current) => rows <= (current ? SHOW_HEADER_ABOVE_ROWS : HIDE_HEADER_AT_ROWS));
+    if (!hidden) return;
+    navigation.setOptions({ headerShown: false });
+    return () => navigation.setOptions({ headerShown: true });
+  }, [hidden, navigation]);
+  return (key) => {
+    if (key !== "fork-tight" && key !== "fork-roomy") return false;
+    setTight(key === "fork-tight");
+    return true;
+  };
 }
 
 /** How a terminal ends: the main one of a terminal thread stays on screen with its output. */

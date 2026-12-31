@@ -478,9 +478,7 @@ function ThreadTerminal(props: {
     void pasteSession.write(resolved.data, writeInput);
   };
 
-  const fitHeader = Fork.useHeaderRoom(props.inspector === undefined);
   const handleResize = (size: { readonly cols: number; readonly rows: number }) => {
-    fitHeader(size);
     cacheTerminalGridSize({ environmentId, threadId, terminalId }, size);
     terminalSessionDriver.reportGridSize(size);
   };
@@ -529,6 +527,7 @@ function ThreadTerminal(props: {
     });
 
   const handleAccessoryAction = (key: string) => {
+    if (fitHeader(key)) return;
     if (key === "dismiss") {
       surface.current?.dismissKeyboard();
       return;
@@ -565,6 +564,7 @@ function ThreadTerminal(props: {
     !(canOperate && launchLocation === null) &&
     (canOperate || hasTerminalTarget) &&
     !(terminal.error !== null && (!canOperate || terminal.status === "error"));
+  const fitHeader = Fork.useHeaderRoom(showsSurface && props.inspector === undefined);
 
   const menuItems: ReadonlyArray<MenuItem> = isEnvironmentReady
     ? [

@@ -37,7 +37,7 @@ import { PullRequestScreen } from "../features/pull-requests/PullRequestScreen.t
 import { ReviewCommentScreen } from "../features/review/ReviewCommentScreen.tsx";
 import { ThreadReviewScreen } from "../features/review/ThreadReviewScreen.tsx";
 import { TerminalOutputScreen } from "../features/terminal/TerminalOutputScreen.tsx";
-import { ThreadTerminalScreen } from "../features/terminal/ThreadTerminalScreen.tsx";
+import { ForkTerminalScreen } from "../features/terminal/ForkTerminalScreen.tsx";
 import { GitBranchesScreen } from "../features/thread/git/GitBranchesScreen.tsx";
 import { GitCommitScreen } from "../features/thread/git/GitCommitScreen.tsx";
 import { GitConfirmScreen } from "../features/thread/git/GitConfirmScreen.tsx";
@@ -188,7 +188,7 @@ export function detailScreens(m: MessageResolver) {
       />
       <DetailStack.Screen
         name="ThreadTerminal"
-        component={ThreadTerminalScreen}
+        component={ForkTerminalScreen}
         options={{ title: m(msg("Terminal")) }}
       />
       <DetailStack.Screen

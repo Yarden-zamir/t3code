@@ -33,6 +33,7 @@ import { appAtomRegistry } from "../state/registry.ts";
 import { environmentProjects, environmentThreadShells } from "../state/threads.ts";
 import { setComposeTabHidden } from "../ui/uikit.ts";
 import { type AppLink, parseAppLink } from "./appLinks.ts";
+import { noteShownScreen } from "./forkAttempt.ts";
 import { openForkThreadLink } from "./forkThreadLink.ts";
 import { notificationLinkFromBody, threadDeepLinkOnScreen } from "./notificationLinks.ts";
 import { isPresentedRoute } from "./routePresentations.ts";
@@ -105,7 +106,9 @@ export function useSelectedSplitDetail(tab: keyof TabRoutes): SelectedSplitDetai
 }
 
 let container: Container | null = null;
-let queued: AppLink | null = null;
+let queued: OpenedLink | null = null;
+/** Fork: a link from another app only navigates, so it starts no terminal. */
+type OpenedLink = AppLink & { readonly fromOutside?: boolean };
 
 /** The `ref` for App's NavigationContainer. */
 export function attachRootNavigation(ref: Container | null): void {
@@ -407,7 +410,7 @@ function resolveScheduledTaskEnvironmentId(preferred?: string): EnvironmentId | 
 }
 
 /** Opens the screen `link` names, after the navigation tree mounts if it has not yet. */
-export function openAppLink(link: AppLink): void {
+export function openAppLink(link: OpenedLink): void {
   if (container === null || !container.isReady()) {
     queued = link;
     return;
@@ -501,7 +504,8 @@ export function openAppLink(link: AppLink): void {
     case "thread-git-commit":
     case "thread-git-branches":
     case "thread-mcp-app": {
-      const thread = threadParams(link.environmentId, link.threadId);
+      const { fromOutside } = link;
+      const thread = { ...threadParams(link.environmentId, link.threadId), fromOutside };
       const ref = { environmentId: thread.environmentId, threadId: thread.threadId };
       if (link.kind === "thread" && link.promptSearch) {
         takeThreadPromptLink(ref, link.promptSearch);
@@ -520,7 +524,7 @@ export function openAppLink(link: AppLink): void {
           case "thread-terminal":
             return {
               name: "ThreadTerminal" as const,
-              params: link.terminalId ? { ...ref, terminalId: link.terminalId } : ref,
+              params: { ...ref, terminalId: link.terminalId, fromOutside },
             };
           case "thread-files":
             return { name: "ThreadFiles" as const, params: ref };
@@ -706,6 +710,7 @@ export function recordRootNavigationState(): void {
 
   // Record each tab's root detail route (route index 1) for expanded split sidebar highlighting.
   const tabs = tabsState();
+  noteShownScreen(tabs);
   if (tabs !== undefined) {
     const prevMap = appAtomRegistry.get(selectedSplitDetailsAtom);
     let changed = false;
@@ -742,7 +747,7 @@ export function installAppLinks(): void {
   platform.setOpenURLListener((url) => {
     if (openForkThreadLink(url)) return;
     const link = parseAppLink(url);
-    if (link !== null) openAppLink(link);
+    if (link !== null) openAppLink({ ...link, fromOutside: true });
   });
   platform.setNotificationResponseListener((body) => {
     const link = notificationLinkFromBody(body);

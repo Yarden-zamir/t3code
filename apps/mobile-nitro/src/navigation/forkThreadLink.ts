@@ -21,6 +21,8 @@ import { peerLinkEnvironment } from "../state/peerLinks.ts";
 import { appAtomRegistry } from "../state/registry.ts";
 import { environmentThreadDetails, environmentThreadShells } from "../state/threads.ts";
 import { showAlert } from "../ui/uikit.ts";
+import { startAttempt } from "./forkAttempt.ts";
+import { firstFound } from "./forkFirstFound.ts";
 import {
   activeNavigationRouteAtom,
   goBackInActiveStack,
@@ -99,6 +101,7 @@ export function openForkThreadLink(url: string): boolean {
   openForkThread(
     { ...address, threadId: ThreadId.make(threadId) },
     {
+      fromOutside: true,
       fragment: threadLinkMessageId(url) ?? address.messageId,
       otherThreadId: otherThreadId === null ? undefined : ThreadId.make(otherThreadId),
     },
@@ -106,11 +109,10 @@ export function openForkThreadLink(url: string): boolean {
   return true;
 }
 
-let latest = 0;
-
 /**
  * Opens `address`, also before the app finished its cold start. A machine this app did not add
- * opens read only through a connected machine that links to it, or an alert names it.
+ * opens read only through a connected machine that links to it, or an alert names it. Nothing opens
+ * late once the owner went to another screen.
  */
 export function openForkThread(
   address: ThreadAddress,
@@ -118,35 +120,28 @@ export function openForkThread(
     readonly fragment?: string | undefined;
     /** The other spelling of the thread id, for when only that thread exists. */
     readonly otherThreadId?: ThreadId | undefined;
+    /** Another app asks for it, so a terminal thread starts no shell. */
+    readonly fromOutside?: boolean | undefined;
   } = { fragment: address.messageId },
 ): void {
-  const request = ++latest;
+  const isWanted = startAttempt();
   const { environmentId } = address;
   const threadRef = { environmentId, threadId: address.threadId };
   const show = (ref: ScopedThreadRef) => {
     if (link.fragment !== undefined) requestMessage(ref, link.fragment);
-    openAppLink({ kind: "thread", ...ref });
+    openAppLink({ kind: "thread", ...ref, fromOutside: link.fromOutside === true });
   };
   whenCatalogReady(async () => {
-    // A later link wins over one that waited for the start or for the links of a machine.
-    if (request !== latest) return;
+    if (!isWanted()) return;
     if (appAtomRegistry.get(environmentCatalog.catalogValueAtom).entries.has(environmentId)) {
       show(threadRef);
       if (isListed(threadRef)) return;
       const other = await explainEmptyThread(threadRef, link.otherThreadId);
-      if (other !== null && request === latest) show(other);
+      if (other !== null) show(other);
       return;
     }
-    // At a cold start, a machine that links to this one may still be connecting.
-    await waitFor(environmentPresentations.presentationsAtom, (presentations) =>
-      [...presentations.values()].every(
-        ({ connection, serverConfig }) =>
-          connection.phase !== "connecting" &&
-          (connection.phase !== "connected" || serverConfig !== null),
-      ),
-    );
-    const found = await findLinkingMachine(threadRef);
-    if (request !== latest) return;
+    const found = await findLinkingMachine(environmentId);
+    if (!isWanted()) return;
     if (found === null) showUnknownMachine(environmentId);
     // Known limit: the read-only view opens at its end, not at the message.
     else openTabDetail("Chats", "LinkedThread", { ...found, ...threadRef });
@@ -251,23 +246,27 @@ function whenCatalogReady(then: () => Promise<void>): void {
   });
 }
 
-async function findLinkingMachine({ environmentId }: ScopedThreadRef) {
-  const presentations = appAtomRegistry.get(environmentPresentations.presentationsAtom);
-  const found = await Promise.all(
-    [...presentations].map(async ([viaEnvironmentId, presentation]) => {
-      if (presentation.connection.phase !== "connected") return null;
-      if (!offersLinkedEnvironments(presentation.serverConfig)) return null;
-      const result = await executeAtomQuery(
-        appAtomRegistry,
-        peerLinkEnvironment.names({ environmentId: viaEnvironmentId, input: {} }),
-        { label: "thread link environments", reportFailure: false },
-      );
-      const link =
-        result._tag === "Success"
-          ? result.value.links.find((entry) => entry.environmentId === environmentId)
-          : undefined;
-      return link === undefined ? null : { viaEnvironmentId, label: link.label };
-    }),
-  );
-  return found.find((entry) => entry !== null) ?? null;
+/** The first connected machine that links to `environmentId`. One that does not answer holds up no other. */
+function findLinkingMachine(environmentId: ScopedThreadRef["environmentId"]) {
+  const { presentationsAtom } = environmentPresentations;
+  const lookups = [...appAtomRegistry.get(presentationsAtom).keys()].map(async (via) => {
+    // At a cold start, the machine may still be connecting.
+    await waitFor(presentationsAtom, (presentations) => {
+      const machine = presentations.get(via);
+      const phase = machine?.connection.phase;
+      return phase === "connected" ? machine?.serverConfig !== null : phase !== "connecting";
+    });
+    const machine = appAtomRegistry.get(presentationsAtom).get(via);
+    if (machine?.connection.phase !== "connected") return null;
+    if (!offersLinkedEnvironments(machine.serverConfig)) return null;
+    const result = await executeAtomQuery(
+      appAtomRegistry,
+      peerLinkEnvironment.names({ environmentId: via, input: {} }),
+      { label: "thread link environments", reportFailure: false },
+    );
+    if (result._tag !== "Success") return null;
+    const link = result.value.links.find((entry) => entry.environmentId === environmentId);
+    return link === undefined ? null : { viaEnvironmentId: via, label: link.label };
+  });
+  return firstFound(lookups, CONNECT_WAIT_MS);
 }
