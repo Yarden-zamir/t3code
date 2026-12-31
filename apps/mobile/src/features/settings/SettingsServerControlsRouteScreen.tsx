@@ -57,7 +57,6 @@ import {
 } from "./components/SourceControlWritingSections";
 import { InstructionsSheet } from "./InstructionsSheet";
 import { SettingsProjectOverridesSection } from "./components/SettingsProjectOverridesSection";
-import { ForkMobileNewThreadsServerSection, ForkMobileThreadsSection } from "./forkMobileSettings";
 import { ModelSettingRow } from "./ModelSetting";
 import { SaveTextsOnLeave, useWorktreeTexts } from "./useWorktreeTexts";
 import {
@@ -560,9 +559,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     onChange={(value) => write({ enableAgentBrowserAccess: value })}
                   />
                 </SettingsSection>
-                <ForkMobileNewThreadsServerSection />
                 <AutoSettleSettingsRows write={write} pending={pendingWrites > 0} />
-                <ForkMobileThreadsSection />
                 <SettingsSection
                   separated
                   title={gt`Text generation`}

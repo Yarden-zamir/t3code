@@ -2,8 +2,6 @@ import { MOBILE_SHAPE } from "../../lib/designTokens";
 import { Children, Fragment, isValidElement, useEffect, type ReactNode } from "react";
 import { AccessibilityInfo, Platform, StyleSheet, View } from "react-native";
 
-import { cn } from "../../lib/cn";
-import { useThemeRadius, useThemeRaised } from "../../lib/forkThemeStyle";
 import { AppText as Text } from "./AppText";
 
 export const LIST_SECTION_RADIUS =
@@ -21,9 +19,6 @@ export function ListSection(props: {
   /** Draws a hairline between rows, for forms. */
   readonly separated?: boolean;
 }) {
-  // Fork: a published theme sets the radius, the outline and the shadow (lib/forkThemeStyle.ts).
-  const radius = useThemeRadius(LIST_SECTION_RADIUS);
-  const raised = useThemeRaised();
   return (
     <View className="gap-2">
       {props.title ? (
@@ -44,8 +39,8 @@ export function ListSection(props: {
         </View>
       ) : null}
       <View
-        className={cn("overflow-hidden border-continuous bg-grouped-card", raised.className)}
-        style={[{ borderRadius: radius }, raised.style]}
+        className="overflow-hidden border-continuous bg-grouped-card"
+        style={{ borderRadius: LIST_SECTION_RADIUS }}
       >
         {props.separated
           ? Children.toArray(props.children).map((row, index) => (

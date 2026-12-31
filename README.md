@@ -26,7 +26,7 @@ If upstream T3 Code Nightly is already installed on macOS or Linux, the command 
 curl -fsSL https://raw.githubusercontent.com/Yarden-zamir/t3code/main/scripts/fork-install/install.sh | bash -s -- --force
 ```
 
-The fork uses the same data folder as upstream, `~/.t3`, and gets its updates from the [fork releases](https://github.com/Yarden-zamir/t3code/releases). The Mac app is not notarized. If macOS blocks the first start, try to open the app once, then select Open Anyway in System Settings > Privacy & Security. For Android, see [Android APK](docs/fork/features.md#android-apk). The fork publishes no iOS app.
+The fork uses the same data folder as upstream, `~/.t3`, and gets its updates from the [fork releases](https://github.com/Yarden-zamir/t3code/releases). The Mac app is not notarized. If macOS blocks the first start, try to open the app once, then select Open Anyway in System Settings > Privacy & Security. For Android, see [Nitro APK](docs/fork/features.md#nitro-apk). The fork publishes no iOS app.
 
 ## Fork features
 
@@ -38,8 +38,6 @@ The fork uses the same data folder as upstream, `~/.t3`, and gets its updates fr
 - **[Trusted sibling environments](docs/fork/features.md#trusted-sibling-environments):** one browser page pairs with and reaches the other hosts.
 - **[Block background network contact](docs/fork/features.md#block-background-network-contact):** one on/off switch per kind of contact that no user action starts. By default updates and kitshn are on, telemetry and T3 Connect off. The Welcome page shows the switches.
 - **[Quiet reconnect after restart](docs/fork/features.md#quiet-reconnect-after-restart):** right after the app starts, the composer waits before it warns that a server is reconnecting (off by default).
-- **[Sync timings on mobile](docs/fork/features.md#sync-timings-on-mobile):** Settings > About > Diagnostics shows how long each step of a chat sync takes, per environment.
-- **[Message cache warm-up on mobile](docs/fork/features.md#message-cache-warm-up-on-mobile):** the mobile app loads the newest chats into its message cache, so they open without a wait.
 - **[Credential prefixes and masking](docs/fork/features.md#credential-prefixes-and-masking):** pairing codes and access tokens carry a prefix that secret scanners find, and T3 masks them in threads and logs.
 
 **[kitshn](https://github.com/Yarden-zamir/kitshn)** connects the machines of one owner. Each line needs kitshn 3 on the machine.
@@ -64,8 +62,7 @@ The fork uses the same data folder as upstream, `~/.t3`, and gets its updates fr
 
 - **[Fork releases](docs/fork/features.md#fork-releases):** nightly desktop apps for macOS, Windows and Linux, and Linux server archives, from fork main.
 - **[Daily release](docs/fork/operations.md#daily-release):** at most once a day, the newest complete nightly becomes a release with highlighted notes. One with a Mac app goes first. A day without a new nightly has no release.
-- **[Android APK](docs/fork/features.md#android-apk):** a signed APK of fork main that installs next to the store app.
-- **[Nitro APK](docs/fork/features.md#nitro-apk):** a second Android app, built from `apps/mobile-nitro`, that installs next to the Android APK.
+- **[Nitro APK](docs/fork/features.md#nitro-apk):** T3 Nitro, the fork's phone app: a signed Android APK of fork main that installs next to the store app. It replaces the [old Android APK](docs/fork/features.md#old-android-apk), which gets no more updates.
 - **[Updates](docs/fork/features.md#updates):** one install command per OS, and one update policy for the desktop app and the server: the newest release, when idle, automatic or manual.
 - **[Changelog](docs/fork/features.md#changelog):** a timeline of fork releases, the upstream commits that the fork does not have yet, and the open upstream merge.
 - **[Machine checks in t3 doctor](docs/fork/features.md#machine-checks-in-t3-doctor):** `t3 doctor` names conflicting `service.env` keys, missing provider executables, broken scheduled task dependencies and wrong file owners, with a fix for each.
@@ -92,10 +89,10 @@ The fork uses the same data folder as upstream, `~/.t3`, and gets its updates fr
 - **[History retention](docs/fork/features.md#history-retention):** storage cleanup shortens command and tool output after 14 days and clears it after 90, and "Clear all past tool outputs" clears it now after a dry run, from Settings or a kitshn op, without touching messages or running work.
 - **[Auto-settle waits for background commands](docs/fork/features.md#auto-settle-waits-for-background-commands):** auto-settle skips a thread while its agent runs a background command (off by default).
 - **[Middle-click to settle](docs/fork/features.md#middle-click-to-settle):** on web and desktop, a middle click settles a sidebar thread without opening it.
-- **[Sidebar tabs](docs/fork/features.md#sidebar-tabs):** tabs above the sidebar list that hold threads, filled by drag or by rules. Mobile shows and edits them too.
+- **[Sidebar tabs](docs/fork/features.md#sidebar-tabs):** tabs above the sidebar list that hold threads, filled by drag or by rules.
 - **[Up next](docs/fork/features.md#up-next):** one key takes you through threads from every machine. Pick the next thread from a notification.
 - **[Waiting shelf](docs/fork/features.md#waiting-shelf):** threads that wait on other threads or background work get their own shelf under Working.
-- **[Message pins](docs/fork/features.md#message-pins):** pin messages, and list the pins in thread details, in the sidebar and in the mobile Settings.
+- **[Message pins](docs/fork/features.md#message-pins):** pin messages, and list the pins in thread details and in the sidebar.
 - **[Pinned skills](docs/fork/features.md#pinned-skills):** a skill as a composer button with its own key, and skills in thread menus that send without opening the thread.
 - **[Thread addressing](docs/fork/features.md#thread-addressing):** thread links in chat show as attached-thread chips, each message has a link of its own, and a thread address from Slack or GitHub opens the desktop app (off by default).
 - **[Side chats as threads](docs/fork/features.md#side-chats-as-threads):** a side chat becomes a normal thread, and agents start side chats.
@@ -103,9 +100,7 @@ The fork uses the same data folder as upstream, `~/.t3`, and gets its updates fr
 - **[Send and go to next unread thread](docs/fork/features.md#send-and-go-to-next-unread-thread):** send, then open the next unread thread in the sidebar.
 - **[Go past a thread with an empty composer](docs/fork/features.md#go-past-a-thread-with-an-empty-composer):** the send-and-go-to-next key sends nothing and opens the next thread, also while the agent works.
 - **[Clear the project from the new thread heading](docs/fork/features.md#clear-the-project-from-the-new-thread-heading):** an x next to the project name starts a draft without a project.
-- **[New thread on mobile](docs/fork/features.md#new-thread-on-mobile):** New thread in the mobile app opens the project list, the last project, or no project.
-- **[Android assistant panel](docs/fork/features.md#android-assistant-panel):** the Android assistant button starts a thread with the screen.
-- **[Read aloud on mobile](docs/fork/features.md#read-aloud-on-mobile):** hold a reply's read-aloud button to auto-read every new reply of that thread, or read the first reply from the Android assistant panel.
+- **[Android assistant panel](docs/fork/features.md#android-assistant-panel):** the Android assistant button starts a thread with the screen. Planned for Nitro.
 - **[Issue links from pull request titles](docs/fork/features.md#issue-links-from-pull-request-titles):** a Jira or Linear key in the title of a linked pull request links that issue to the thread.
 - **[Idle compaction per project](docs/fork/features.md#idle-compaction-per-project):** a project sets its own idle compaction mode for a Claude instance, and thread details show the prompt cache expiry.
 
@@ -133,12 +128,11 @@ The fork uses the same data folder as upstream, `~/.t3`, and gets its updates fr
 - **[Installed web app](docs/fork/features.md#installed-web-app):** each server web app installs as an app, with an offline page and an app badge.
 - **[In-app notification options](docs/fork/features.md#in-app-notification-options):** choose which notifications appear and how long they stay. Open a thread now or make it next.
 - **[Web Push](docs/fork/features.md#web-push):** a phone gets thread notifications from the installed web app while the app is closed.
-- **[Native push](docs/fork/features.md#native-push):** the fork phone apps (Android) get encrypted thread notifications from each server through FCM, without T3 Connect.
+- **[Native push](docs/fork/features.md#native-push):** encrypted thread notifications on the phone from each server through FCM, without T3 Connect.
 - **[Thread card layouts](docs/fork/features.md#thread-card-layouts):** build the thread card from its elements, for desktop, mobile and the browser extension.
 - **[Local server groups](docs/fork/features.md#local-server-groups):** the browser Local servers list also shows servers that no T3 terminal started.
-- **[Themes](docs/fork/features.md#themes):** the theme that you select carries its shape, fonts, canvas pattern, user CSS and icons, and the phone can follow it. The fork app uses the Tick3d lightning icon.
+- **[Themes](docs/fork/features.md#themes):** the theme that you select carries its shape, fonts, canvas pattern, user CSS and icons. The fork app uses the Tick3d lightning icon.
 - **[Provider instance icons](docs/fork/features.md#provider-instance-icons):** each provider account can have its own icon, emoji, monogram or small image, and all accounts of one kind can share one.
-- **[Fork settings on mobile](docs/fork/features.md#fork-settings-on-mobile):** a Fork page in the mobile Settings.
 - **[Back and forward](docs/fork/features.md#back-and-forward):** back and forward buttons in the title bar, and a desktop back history that stays after a restart.
 - **[Hide T3 branding](docs/fork/features.md#hide-t3-branding):** a setting hides the sidebar wordmark and the build pill.
 - **[Settings reopens the last page](docs/fork/features.md#settings-reopens-the-last-page):** Settings opens on the page that you viewed last on this device.

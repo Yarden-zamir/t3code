@@ -32,7 +32,6 @@ import {
   parseStartupCrashRecords,
   type StartupCrashRecord,
 } from "./crash-log-model";
-import { ForkSyncTimingsSection } from "./ForkSyncTimingsSection";
 
 // expo-updates retains only seven days of logs.
 const LOG_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -156,8 +155,6 @@ export function SettingsDiagnosticsRouteScreen() {
             </T>
           </Text>
         </View>
-
-        <ForkSyncTimingsSection />
       </ScrollView>
     </SettingsScreen>
   );

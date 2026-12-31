@@ -306,7 +306,7 @@ export function resolveActiveReferenceCopyTarget(
         if (input.panelEnvironmentId) {
           const ref = scopeThreadRef(input.panelEnvironmentId, activeSurface.threadId);
           return threadCopyTarget(
-            threadChipCopyTarget(ref, input.sideThreadTitle ?? "", resolve),
+            threadChipCopyTarget(ref, input.sideThreadTitle ?? "", undefined, resolve),
             resolve,
           );
         }
@@ -315,7 +315,7 @@ export function resolveActiveReferenceCopyTarget(
       case "linked-thread": {
         const ref = scopeThreadRef(activeSurface.environmentId, activeSurface.threadId);
         const title = linkedThreadTitle(activeSurface, activeSurface.label);
-        return threadCopyTarget(threadChipCopyTarget(ref, title, resolve), resolve);
+        return threadCopyTarget(threadChipCopyTarget(ref, title, undefined, resolve), resolve);
       }
       case "pull-requests":
       case "subagents":

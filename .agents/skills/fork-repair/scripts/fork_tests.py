@@ -22,6 +22,8 @@ import common
 
 TEST_SUFFIXES = (".test.ts", ".test.tsx", ".story.ts")
 WEB = "apps/web/"
+# Upstream's app, unchanged. The fork neither builds nor tests it.
+OLD_PHONE_APP = "apps/mobile/"
 OOM_EXIT_CODES = {137, -9}
 
 
@@ -32,7 +34,7 @@ class Chunk:
 
 
 def select_tests(changed: list[str]) -> list[str]:
-    return sorted({file for file in changed if file.endswith(TEST_SUFFIXES)})
+    return sorted({file for file in changed if file.endswith(TEST_SUFFIXES) and not file.startswith(OLD_PHONE_APP)})
 
 
 def filter_prefixes(files: list[str], only: list[str], exclude: list[str]) -> list[str]:

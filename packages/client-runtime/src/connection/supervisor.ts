@@ -39,7 +39,6 @@ import type { ConnectionPersistenceError } from "../platform/persistence.ts";
 import { safeErrorLogAttributes } from "../errors/safeLog.ts";
 import { RELAY_TIMEOUT_HINT } from "../errors/network.ts";
 import * as ConnectionWakeups from "./wakeups.ts";
-import { syncTimings } from "../fork/syncTimings.ts";
 import {
   connectionRouteId,
   connectionRouteKind,
@@ -1532,7 +1531,6 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
           continue;
         }
         if (probeEvent._tag === "SocketSilent") {
-          syncTimings.probe(target.environmentId, "silent");
           // The host is reachable, so replace the socket at once, even while
           // the network reports offline.
           yield* stopSilentSocketCheck;
@@ -1546,7 +1544,6 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
             deadline = (yield* Clock.monotonicTimeNanos) + Duration.toNanosUnsafe(probeTimeout);
             continue;
           }
-          syncTimings.probe(target.environmentId, "timed-out");
           yield* stopSilentSocketCheck;
           // A long suspension leaves the socket suspect even when the network
           // reports offline, so it is replaced like a silent one.
@@ -1560,10 +1557,6 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
         }
         if (probeEvent._tag === "ProbeCompleted") {
           if (silentSocket) yield* Fiber.interrupt(silentSocket);
-          syncTimings.probe(
-            target.environmentId,
-            Exit.isSuccess(probeEvent.exit) ? "alive" : "failed",
-          );
           if (Exit.isSuccess(probeEvent.exit)) {
             yield* Ref.set(probeUnanswered, false);
             yield* cancelLosingReplacement;

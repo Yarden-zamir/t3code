@@ -67,15 +67,14 @@ export function ComposerModelControl(props: {
       disabled={props.disabled}
       emphasized
       renderIcon={(size) =>
-        badge?.showBadge || badge?.customIcon ? (
+        badge?.showBadge ? (
           <ProviderInstanceIcon
             iconUrl={props.modelOption?.providerIconUrl}
             provider={props.modelOption?.providerDriver}
             displayName={badge.displayName}
             accentColor={badge.accentColor}
-            customIcon={badge.customIcon}
             badgeText={badge.initials}
-            showBadge={badge.showBadge}
+            showBadge
             surfaceColor={props.surfaceColor}
             size={size}
           />

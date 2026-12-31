@@ -454,8 +454,7 @@ export function useThreadComposerState(input: {
   const canSteerActiveTurn = steerAwaitsStop && !stopRequested;
   // A stop or a restart holds the queue, completion wakes included, until it
   // is resumed; the queue sheet lists only the user's own messages.
-  // Fork: the server keeps a usage-limited queue held, so Resume would do nothing there.
-  const queueHeld = queueWorkflow?.isHeld === true && !queueWorkflow.heldByUsageLimit;
+  const queueHeld = queueWorkflow?.isHeld === true;
   const lastErrorClass = selectedThreadRuntime?.lastErrorClass;
   const selectResumableRunId = useMemo(
     () => (structure: ThreadStructure | null) =>
@@ -994,8 +993,6 @@ export function useThreadComposerState(input: {
         : followUpDispatchMode === null
           ? {}
           : { dispatchMode: followUpDispatchMode }),
-      // Fork: Queue holds in a thread that looks idle too, because another device can start work.
-      ...(followUpOverride === "queue" && { dispatchMode: "queue" as const }),
       ...(freshContext ? { freshContext: true } : {}),
       createdAt: metadata.createdAt,
     });
@@ -1029,14 +1026,10 @@ export function useThreadComposerState(input: {
     return messageId;
   };
 
-  // Side chats nest only with the server's Labs setting, never start from subagents, and need a
-  // server that forks them.
+  // Side chats do not nest or start from subagents, and need a server that forks them.
   const sideChatUnavailableReason = (() => {
     const serverConfig = selectedEnvironmentRuntime?.serverConfig;
-    if (
-      selectedThreadShell?.lineage.sideChat === true &&
-      serverConfig?.settings.nestedSideChatsEnabled !== true
-    )
+    if (selectedThreadShell?.lineage.sideChat === true)
       return resolve(msg("Side chats cannot start side chats."));
     if (selectedThreadShell?.lineage.relationshipToParent === "subagent") {
       return resolve(msg("Subagent threads cannot start side chats."));

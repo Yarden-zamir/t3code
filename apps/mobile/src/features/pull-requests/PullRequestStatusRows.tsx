@@ -1,7 +1,5 @@
 import { parsePullRequestAnchor } from "@t3tools/shared/pullRequestAnchor";
 import { usePullRequestConnected } from "./usePullRequestConnected";
-import { LongPressMenu } from "../../components/LongPressMenu";
-import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
 import type { PullRequestAction, PullRequestDetail } from "@t3tools/contracts/pullRequest";
@@ -193,42 +191,15 @@ export function PullRequestChecksRow(props: RowProps) {
               const status = checkStatus(check, m);
               const url = check.url;
               return (
-                <LongPressMenu
+                <PullRequestCardRow
                   key={`${check.name}:${url}`}
-                  entries={[
-                    url
-                      ? {
-                          id: "open",
-                          title: gt`Open check details`,
-                          image: "arrow.up.right",
-                          run: () => void tryOpenExternalUrl(url, "pull-request"),
-                        }
-                      : null,
-                    {
-                      id: "copy-name",
-                      title: gt`Copy name`,
-                      image: "doc.on.doc",
-                      run: () => void tryCopyTextWithHaptic(check.name, { target: "check name" }),
-                    },
-                    url
-                      ? {
-                          id: "copy-link",
-                          title: gt`Copy link`,
-                          image: "link",
-                          run: () => void tryCopyTextWithHaptic(url, { target: "check link" }),
-                        }
-                      : null,
-                  ]}
-                >
-                  <PullRequestCardRow
-                    title={check.name}
-                    icon={status.icon}
-                    tint={status.tint}
-                    value={status.label}
-                    detail={check.description ?? undefined}
-                    onPress={url ? () => void tryOpenExternalUrl(url, "pull-request") : undefined}
-                  />
-                </LongPressMenu>
+                  title={check.name}
+                  icon={status.icon}
+                  tint={status.tint}
+                  value={status.label}
+                  detail={check.description ?? undefined}
+                  onPress={url ? () => void tryOpenExternalUrl(url, "pull-request") : undefined}
+                />
               );
             })}
           {!props.pr.checks.length ? (

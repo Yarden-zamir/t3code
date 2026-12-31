@@ -6,7 +6,7 @@ Choose **Set up** on Welcome or **Settings → Providers → Claude Code**. Choo
 
 To add another Claude account, open **Settings → Accounts** and select **Add account**. T3 Code makes a folder for it, shares your conversations, settings and skills with it, and starts the sign-in. It also takes over a folder that you already use, such as `~/.claude_personal`, with its sign-in. On mobile, the accounts are at the top of **Settings → Providers**.
 
-On web and desktop, accounts that you put in one group show as one entry in the model picker, with the name of the group. New threads start on the first account of the group that is on and signed in. To use another one, choose it under **Account** in the picker. The mobile apps show each account as its own entry.
+On web and desktop, accounts that you put in one group show as one entry in the model picker, with the name of the group. New threads start on the first account of the group that is on and signed in. To use another one, choose it under **Account** in the picker. The mobile app shows each account as its own entry.
 
 For a router preset, or an account that shares nothing, use a separate `CLAUDE_CONFIG_DIR`: add a Claude instance with **Add provider** in **Settings → Providers** and point **Config folder** to its own folder (leave empty for the default directory). Always use `CLAUDE_CONFIG_DIR` rather than `HOME` so system keychain paths stay intact.
 
@@ -19,7 +19,7 @@ For a router preset, or an account that shares nothing, use a separate `CLAUDE_C
 Send `/compact` or set **Auto-compact after** on the instance. For threads over 200k tokens use **Settings → Providers → Advanced → Compact idle threads**. Choose **Keep** at send time for full history, or **Never** to disable idle and scheduled compaction. **Settings → Labs → Background compaction** can use tokens even for unused summaries. Set `"precomputeCompactionEnabled": false` in Claude settings to skip them.
 
 - To set idle compaction for one project, select it in **Settings**, then use **Compact idle threads in this project** on the Claude provider's page. `composer.toggleCompactBeforeSend` (`mod+alt+shift+k`) switches the **Compact** or **Keep** chip from the keyboard.
-- **Prompt cache details**: On web and desktop, turn on **Prompt cache** in **Settings → Appearance → Thread details**. Hover the **Cache** row to see when the prompt cache expires, which mode applies and where it is set, and when an idle compaction runs. The row also has **Compact now** and **Change for this project…**. On mobile, open **Usage** from the thread's info menu to see the same cache state.
+- **Prompt cache details**: On web and desktop, turn on **Prompt cache** in **Settings → Appearance → Thread details**. Hover the **Cache** row to see when the prompt cache expires, which mode applies and where it is set, and when an idle compaction runs. The row also has **Compact now** and **Change for this project…**.
 
 ## Skills and MCP sign-in
 

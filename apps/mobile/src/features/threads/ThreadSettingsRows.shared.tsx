@@ -64,15 +64,14 @@ export function ModelRowContent(
         {props.leadingSelection}
         {props.showProvider ? (
           <View className="w-[20px] shrink-0 items-center justify-center">
-            {badge?.showBadge || badge?.customIcon ? (
+            {badge?.showBadge ? (
               <ProviderInstanceIcon
                 iconUrl={props.option.providerIconUrl}
                 provider={props.option.providerDriver}
                 displayName={badge.displayName}
                 accentColor={badge.accentColor}
-                customIcon={badge.customIcon}
                 badgeText={badge.initials}
-                showBadge={badge.showBadge}
+                showBadge
                 surfaceClassName={props.selected ? "border-grouped-card" : "border-screen"}
                 size={20}
               />

@@ -27,7 +27,6 @@ import {
   type FilePreviewSource,
   type FilePreviewItem,
 } from "../../components/ui/FilePreviewModal";
-import { withRequestHeaders } from "../../connection/requestHeaders";
 
 export const PullRequestMediaVisibleContext = createContext(true);
 
@@ -183,9 +182,7 @@ export function PullRequestImageAttachment(props: {
       >
         <View className="overflow-hidden rounded-2xl border border-border-subtle bg-grouped-card">
           <Image
-            source={
-              media.uri ? withRequestHeaders({ uri: media.uri, cacheKey: media.cacheKey }) : null
-            }
+            source={media.uri ? { uri: media.uri, cacheKey: media.cacheKey } : null}
             style={{ width: 174, height: 112 }}
             contentFit="contain"
             cachePolicy="memory-disk"

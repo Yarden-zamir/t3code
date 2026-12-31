@@ -45,7 +45,6 @@ import type { MessageResolver } from "../../i18n/messages";
 import { useWorkspaceState } from "../../state/workspace";
 
 import { useIncomingShare } from "../sharing/IncomingShareProvider";
-import { useForkNewThreadStart } from "./forkNewThreadStart";
 import { useNewTaskFlow } from "./new-task-flow-provider";
 import {
   filterProjectScopes,
@@ -339,23 +338,6 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
     await selectProject(result.value, request.signal);
     if (pendingScratchRef.current === request) pendingScratchRef.current = null;
   }
-
-  // Fork: `mobileNewThreadProject` can skip the picker for a plain new thread. Not on the way
-  // back from a draft, which selectProject also detects through the route before this one.
-  const forkRootNavigation = navigation.getState()?.routeNames.includes("NewTaskProject")
-    ? navigation
-    : navigation.getParent();
-  const forkRootState = forkRootNavigation?.getState();
-  useForkNewThreadStart({
-    enabled:
-      !isDraftThreadRoute(forkRootState?.routes[forkRootState.index - 1]) &&
-      routeShareId === undefined &&
-      Object.values(route.params ?? {}).every((value) => value === undefined),
-    projects,
-    canStartScratch,
-    startScratch,
-    selectProject,
-  });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- navigates to the incoming share's reserved destination draft once its project loads and the screen is focused
   useEffect(() => {

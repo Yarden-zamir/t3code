@@ -22,7 +22,6 @@ import { authClientMetadata } from "../lib/authClientMetadata";
 import * as Runtime from "../lib/runtime";
 import * as MobileStorage from "../persistence/mobile-storage";
 import { appAtomRegistry } from "../state/atom-registry";
-import { syncTimings } from "@t3tools/client-runtime/fork/syncTimings";
 import { mobileApplicationActiveWakeup } from "./app-state-wakeups";
 import { appState } from "./background-activity";
 import * as EnvironmentOwnedDataCleanup from "./environment-owned-data-cleanup";
@@ -48,18 +47,13 @@ const layerWakeups = Wakeups.layer({
             const nowMs = yield* Clock.currentTimeMillis;
             let backgroundedAtMs = AppState.currentState === "background" ? nowMs : null;
             return AppState.addEventListener("change", (state) => {
-              if (state !== "active") syncTimings.leftForeground();
               if (state === "background") {
                 backgroundedAtMs = Date.now();
                 return;
               }
               if (state === "active") {
                 const wakeup = mobileApplicationActiveWakeup(backgroundedAtMs, Date.now());
-                if (wakeup !== null) {
-                  // Fork: each return to the foreground starts a run of the sync timings.
-                  syncTimings.startRun(wakeup);
-                  Queue.offerUnsafe(queue, wakeup);
-                }
+                if (wakeup !== null) Queue.offerUnsafe(queue, wakeup);
                 backgroundedAtMs = null;
               }
             });

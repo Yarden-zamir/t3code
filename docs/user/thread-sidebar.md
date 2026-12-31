@@ -65,7 +65,7 @@ On web or desktop send `/side <question>` or `/btw <question>`, or select reply 
 
 - **Agents**: Ask an agent to start a side chat on a thread, and it starts one for you.
 - **Context**: When the provider cannot copy the parent's conversation, the side chat starts from a summary. Its "Context from" divider then says **summary** and how many earlier items the summary left out.
-- **Keep as a thread**: Click **Open as thread** in the side chat header, press `Mod+Alt+O`, or run **Open side chat as thread** from the command palette. On mobile, long-press the side chat and choose **Open as thread**. Agents can do this too. The side chat then shows in the sidebar, search, and the command palette, and stays when its parent is archived or deleted. It keeps working in its parent's folder, as a fork does, and takes checkpoints from its next turn. You cannot undo this; archive or delete the thread instead. It is available after the side chat's first message.
+- **Keep as a thread**: Click **Open as thread** in the side chat header, press `Mod+Alt+O`, or run **Open side chat as thread** from the command palette. Agents can do this too. The side chat then shows in the sidebar, search, and the command palette, and stays when its parent is archived or deleted. It keeps working in its parent's folder, as a fork does, and takes checkpoints from its next turn. You cannot undo this; archive or delete the thread instead. It is available after the side chat's first message.
 
 ![The right panel, highlighted, open beside a thread. Its + button opens a new tab: Browser, Terminal, Files, Diff, Pull request, Linked items, Device, or Side chat](./images/right-panel.webp)
 

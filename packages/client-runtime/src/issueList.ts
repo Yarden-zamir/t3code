@@ -2,7 +2,6 @@ import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type {
   IssueListCursors,
   IssueListEntry,
-  IssueListFilters as TrackerFilters,
   IssueListProjectError,
   IssueListResult,
   IssueListSort,
@@ -390,18 +389,16 @@ export interface IssueListFilters {
   readonly labels: ReadonlyArray<string>;
   /** Kept with the name the picker showed, so the chip can say who without the candidates. */
   readonly assignee: { readonly login: string; readonly name: string | null } | null;
-  /** The tracker's own filter fields, such as Jira's component and sprint. */
-  readonly fields: TrackerFilters;
 }
 
 /** The picks the listed scopes no longer offer, which a picker still lists so they can be removed. */
 export function unofferedIssueFilters(
-  filters: Omit<IssueListFilters, "fields">,
+  filters: IssueListFilters,
   offered: {
     readonly labels: ReadonlyArray<{ readonly name: string }>;
     readonly assignees: ReadonlyArray<{ readonly login: string }>;
   },
-): Omit<IssueListFilters, "fields"> {
+): IssueListFilters {
   const login = filters.assignee?.login;
   return {
     labels: filters.labels.filter((name) => !offered.labels.some((label) => label.name === name)),

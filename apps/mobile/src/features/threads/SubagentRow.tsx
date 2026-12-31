@@ -212,15 +212,14 @@ export function SubagentProviderMark(props: {
   readonly size: number;
 }) {
   const { provider, showBadge, driver } = props.provider;
-  return provider && (showBadge || provider.customIcon) ? (
+  return showBadge && provider ? (
     <ProviderInstanceIcon
       provider={provider.driver}
       iconUrl={provider.iconUrl}
       size={props.size}
       displayName={resolveProviderInstanceDisplayName(provider)}
       accentColor={provider.accentColor}
-      customIcon={provider.customIcon}
-      showBadge={showBadge}
+      showBadge
     />
   ) : driver === undefined ? (
     <SymbolView name="robot" size={props.size - 1} tintColorClassName="accent-icon-muted" />

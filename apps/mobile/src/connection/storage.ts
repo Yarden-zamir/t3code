@@ -1,7 +1,6 @@
 import {
   lastConnectedRoutesFromCatalog,
   markDpopTunnelFailedInCatalog,
-  putCredentialInCatalog,
   putRemoteDpopTokenInCatalog,
   registerConnectionInCatalog,
   forgetRemovedConnectionsInCatalog,
@@ -9,7 +8,7 @@ import {
   setConnectionEnabledInCatalog,
   setConnectionPinnedInCatalog,
   setLastConnectedRouteInCatalog,
-  updateRoutesInCatalog,
+  setRoutesInCatalog,
   removeCatalogValue,
   replaceCatalogValue,
   Persistence,
@@ -22,7 +21,6 @@ import {
   ProfileStore,
   PullRequestRoutingPermissions,
   makePullRequestRoutingPermissions,
-  RequestHeaderStore,
 } from "@t3tools/client-runtime/connection";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -31,7 +29,6 @@ import * as Option from "effect/Option";
 
 import { mobileThreadTriageOutboxStore } from "../state/thread-triage-outbox-storage";
 import * as CatalogStore from "./catalog-store";
-import { makeRequestHeaderStore } from "./requestHeaders";
 
 function targetPersistenceError(
   operation:
@@ -94,9 +91,9 @@ export const layer = Layer.effectContext(
             .pipe(Effect.mapError((error) => targetPersistenceError("register-connection", error))),
       ),
       setRoutes: Effect.fn("Persistence.ConnectionRegistrationStore.setRoutes")(
-        (environmentId, routes, known) =>
+        (environmentId, routes) =>
           catalog
-            .update((document) => updateRoutesInCatalog(document, environmentId, routes, known))
+            .update((document) => setRoutesInCatalog(document, environmentId, routes))
             .pipe(
               Effect.mapError((error) => targetPersistenceError("set-connection-routes", error)),
             ),
@@ -168,7 +165,13 @@ export const layer = Layer.effectContext(
           ),
         ),
       put: (connectionId, credential) =>
-        catalog.update((document) => putCredentialInCatalog(document, connectionId, credential)),
+        catalog.update((document) => ({
+          ...document,
+          credentials: replaceCatalogValue(document.credentials, (value) => value.connectionId, {
+            connectionId,
+            credential,
+          }),
+        })),
       remove: (connectionId) =>
         catalog.update((document) => ({
           ...document,
@@ -209,7 +212,6 @@ export const layer = Layer.effectContext(
       Context.add(ProfileStore.ConnectionProfileStore, profileStore),
       Context.add(CredentialStore.ConnectionCredentialStore, credentialStore),
       Context.add(TokenStore.RemoteDpopAccessTokenStore, remoteTokenStore),
-      Context.add(RequestHeaderStore, makeRequestHeaderStore(catalog)),
       Context.add(ThreadTriageOutboxStore, mobileThreadTriageOutboxStore),
     );
   }),

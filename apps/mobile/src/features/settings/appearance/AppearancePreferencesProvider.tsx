@@ -54,15 +54,6 @@ import {
   type MobileThemeMode,
 } from "../../../lib/mobileTheme";
 import {
-  availableMobileThemeIds,
-  publishedThemeStyleOf,
-  publishedThemeStyleVariables,
-  type PublishedMobileTheme,
-  type PublishedMobileThemeStyle,
-} from "../../../lib/forkPublishedThemes";
-import { usePublishedMobileThemes } from "../../../state/forkPublishedThemes";
-import { ThemeStyleContext } from "../../../lib/forkThemeStyle";
-import {
   createMobileThemeRuntimeOperations,
   getMobileUniwindThemeName,
   type MobileThemeRuntimeState,
@@ -92,10 +83,6 @@ interface AppearancePreferencesContextValue {
   >;
   readonly systemColorPalettes: ReturnType<typeof readSystemColorPalettes>;
   readonly isReady: boolean;
-  /** Fork: the published themes that the theme picker offers. */
-  readonly publishedThemes: ReadonlyArray<PublishedMobileTheme>;
-  /** Fork: the style fields of the active published theme; empty for every other theme. */
-  readonly themeStyle: PublishedMobileThemeStyle;
   readonly setThemeIdForAppearance: (
     appearance: MobileThemeAppearance,
     value: MobileThemeId,
@@ -269,33 +256,21 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
   );
   const themeMode = normalizeMobileThemeMode(storedPreferences?.themeMode);
   const themeAppearance = themeMode === "system" ? systemColorScheme : themeMode;
-  const { themes: publishedThemes, paletteVersion } = usePublishedMobileThemes({
-    storedPreferences,
-    savePreferences,
-  });
-  const resolvedThemeIds = availableMobileThemeIds(
-    resolveMobileThemeIds(storedPreferences ?? {}),
-    publishedThemes,
-  );
+  const resolvedThemeIds = resolveMobileThemeIds(storedPreferences ?? {});
   const themeIds = useMemo<MobileThemeIds>(
     () => ({ light: resolvedThemeIds.light, dark: resolvedThemeIds.dark }),
     [resolvedThemeIds.dark, resolvedThemeIds.light],
   );
   const customThemes = useAtomValue(customThemesAtom);
   const themeId = themeIds[themeAppearance];
-  const themeStyle = publishedThemeStyleOf(themeId, publishedThemes);
   const systemColorsActive = themeId === "material-you" && isSystemColorsAvailable;
   const systemColorPalettes = useAtomValue(systemColorPalettesAtom);
-  const themeVariablesByAppearance = useMemo(
-    () => resolveThemeVariablesByAppearance(themeIds, systemColorPalettes, customThemes),
-    // oxlint-disable-next-line react/memo-dependencies -- Fork: `paletteVersion` changes when a server republishes a theme under the same id.
-    [themeIds, systemColorPalettes, customThemes, paletteVersion],
+  const themeVariablesByAppearance = resolveThemeVariablesByAppearance(
+    themeIds,
+    systemColorPalettes,
+    customThemes,
   );
   const themeVariables = themeVariablesByAppearance[themeAppearance];
-  const scopedVariables = useMemo(
-    () => ({ ...themeVariables, ...publishedThemeStyleVariables(themeStyle) }),
-    [themeStyle, themeVariables],
-  );
   const activeThemeName = getMobileUniwindThemeName(themeId, themeAppearance);
   const { baseFontSize, codeFontSize, codeWordBreak, terminalFontSize } = preferences;
   const appearance = useMemo(
@@ -426,23 +401,15 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       themeVariablesByAppearance,
       systemColorPalettes,
       isReady,
-      publishedThemes,
-      themeStyle,
       setThemeIdForAppearance,
       setThemeIdForBothAppearances,
       setThemeMode,
       setBaseFontSize,
       fontId,
-      // Fork: a published theme font wins over the font setting (lib/forkPublishedThemes.ts).
-      fontFamilies: {
-        regular: themeStyle.fonts?.regular ?? MOBILE_FONT_FAMILIES[fontId].regular,
-        medium: themeStyle.fonts?.medium ?? MOBILE_FONT_FAMILIES[fontId].medium,
-        semibold: themeStyle.fonts?.semibold ?? MOBILE_FONT_FAMILIES[fontId].semibold,
-        bold: themeStyle.fonts?.bold ?? MOBILE_FONT_FAMILIES[fontId].bold,
-      },
+      fontFamilies: MOBILE_FONT_FAMILIES[fontId],
       setFontId,
       monoFontId,
-      monoFontFamily: themeStyle.fonts?.mono ?? MOBILE_MONO_FONT_FAMILIES[monoFontId],
+      monoFontFamily: MOBILE_MONO_FONT_FAMILIES[monoFontId],
       setMonoFontId,
       setTerminalFontSize,
       setCodeFontSize,
@@ -466,8 +433,6 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       themeVariablesByAppearance,
       systemColorPalettes,
       isReady,
-      publishedThemes,
-      themeStyle,
       setThemeIdForAppearance,
       setThemeIdForBothAppearances,
       setThemeMode,
@@ -487,9 +452,7 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
   return (
     <AppearancePreferencesContext.Provider value={value}>
       <ScopedTheme theme={activeThemeName}>
-        <ScopedVariables variables={scopedVariables}>
-          <ThemeStyleContext value={themeStyle}>{props.children}</ThemeStyleContext>
-        </ScopedVariables>
+        <ScopedVariables variables={themeVariables}>{props.children}</ScopedVariables>
       </ScopedTheme>
     </AppearancePreferencesContext.Provider>
   );

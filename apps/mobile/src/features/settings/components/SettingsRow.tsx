@@ -6,12 +6,7 @@ import { ListRow } from "../../../components/ui/ListRow";
 import { ListRowLayout } from "../../../components/ui/ListRowLayout";
 import { RowPressable } from "../../../components/ui/RowPressable";
 import { cn } from "../../../lib/cn";
-import {
-  isForkSettingsPageTarget,
-  type ForkSettingsPageTarget,
-  type SettingsLegalDocumentTarget,
-  type SettingsPageTarget,
-} from "./settings-page-targets";
+import type { SettingsLegalDocumentTarget, SettingsPageTarget } from "./settings-page-targets";
 import { SettingsSidebarContext } from "./SettingsSection";
 import { openSettings, pushSettingsPage, selectedSettingsRowTarget } from "../settings-navigation";
 
@@ -21,7 +16,7 @@ export function SettingsRow(props: {
   readonly label: string;
   readonly value?: string;
   readonly valuePosition?: "below" | "trailing";
-  readonly target?: SettingsPageTarget | ForkSettingsPageTarget;
+  readonly target?: SettingsPageTarget;
   readonly fullScreenTarget?: SettingsLegalDocumentTarget;
   readonly onPress?: () => void;
 }) {
@@ -40,11 +35,7 @@ export function SettingsRow(props: {
     disabled: props.disabled,
   };
   const onPress = () => {
-    if (props.target && isForkSettingsPageTarget(props.target)) {
-      // Fork: a call of its own keeps each target union within the 25 that TypeScript checks.
-      if (inList) openSettings(navigation, props.target);
-      else navigation.navigate(props.target);
-    } else if (props.target) {
+    if (props.target) {
       if (inList) openSettings(navigation, props.target);
       else pushSettingsPage(navigation, props.target);
     } else if (props.fullScreenTarget) {

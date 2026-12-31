@@ -162,9 +162,6 @@ import {
 } from "./thread-route-hydration";
 import { ThreadHeader } from "./ThreadHeader";
 import { resumeThread } from "@t3tools/client-runtime/state/resume-thread";
-import { DEFAULT_TERMINAL_ID } from "@t3tools/contracts/terminal";
-import { isTerminalThread } from "@t3tools/contracts/forkTerminalThreads";
-import { terminalThreadLaunch } from "@t3tools/shared/terminalThreadLaunch";
 import {
   useAndroidWorkspaceBack,
   useWorkspaceBackNavigation,
@@ -179,7 +176,6 @@ import {
   forgetWorkspaceThread,
   workspaceThreadReopening,
 } from "../layout/workspace/workspace-selection-store";
-import { useForkMessageLinkParam } from "./forkMessageLinks";
 
 const selectHasDeferredTurnWork = (rows: ReadonlyArray<ThreadStructureVisibleTurnItem>) =>
   rows.some((row) => row.item.deferredWork?.deferredTurn === true);
@@ -256,8 +252,6 @@ type ThreadRouteScreenRouteProps = StaticScreenProps<{
   readonly draft?: NewTaskDraftRouteParams;
   readonly inspector?: ThreadInspectorTarget;
   readonly prompt?: string | string[];
-  /** Fork: the message that a message link opens the thread at. See forkMessageLinks. */
-  readonly message?: string | string[];
 }>;
 
 interface ThreadRouteScreenProps extends ThreadRouteScreenRouteProps {
@@ -857,14 +851,12 @@ function ThreadRouteContent(
           environmentId: selectedThread.environmentId,
           input: { threadId: selectedThread.id, gapSeamItemId },
         }),
-      onLoadEarlier: (throughEntryId?: string) =>
-        loadEarlierHistory({
+      onLoadEarlier: () => {
+        void loadEarlierHistory({
           environmentId: selectedThread.environmentId,
-          input: {
-            threadId: selectedThread.id,
-            ...(throughEntryId === undefined ? {} : { throughEntryId }),
-          },
-        }),
+          input: { threadId: selectedThread.id },
+        });
+      },
       onLoadThrough: (throughEntryId: string) => {
         void loadEarlierHistory({
           environmentId: selectedThread.environmentId,
@@ -912,7 +904,6 @@ function ThreadRouteContent(
   const environmentIdRaw = firstRouteParam(params.environmentId);
   const environmentId = environmentIdRaw ? EnvironmentId.make(environmentIdRaw) : null;
   const threadId = firstRouteParam(params.threadId);
-  const forkMessageLink = useForkMessageLinkParam(params.message);
   const routeThreadIdentity =
     environmentIdRaw !== null && threadId !== null ? `${environmentIdRaw}:${threadId}` : null;
   // The chosen mode survives thread switches; "route" only applies while the route
@@ -1206,58 +1197,6 @@ function ThreadRouteContent(
       ...(nextTerminalId ? { terminalId: nextTerminalId } : {}),
     });
   };
-
-  // Fork: a terminal thread opens on its native terminal screen. The replace keeps the thread
-  // list as the screen behind it. Limit: the thread has no timeline, so the messages that a
-  // schedule or an agent sent show only in the terminal. Revisit when the terminal screen needs them.
-  const terminalThreadRedirected = useRef<string | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Fork: navigates to the terminal screen once the thread and its permissions load.
-  useEffect(() => {
-    if (!selectedThread || !isTerminalThread(selectedThread)) return;
-    if (!canReadTerminal && !canOperateTerminal) return;
-    // A client that can only read terminals shows the session read only and never starts it.
-    const workspaceRoot = selectedThreadProject?.workspaceRoot;
-    if (canOperateTerminal && !workspaceRoot) return;
-    const redirectKey = `${selectedThread.environmentId}:${selectedThread.id}`;
-    if (terminalThreadRedirected.current === redirectKey) return;
-    terminalThreadRedirected.current = redirectKey;
-    if (canOperateTerminal && workspaceRoot) {
-      const launch = terminalThreadLaunch({
-        workspaceRoot,
-        worktreePath: resolvePreferredThreadWorktreePath({
-          threadShellWorktreePath: selectedThread.worktreePath ?? null,
-          threadDetailWorktreePath: selectedThreadDetailWorktreePath,
-        }),
-      });
-      stagePendingTerminalLaunch({
-        target: {
-          environmentId: selectedThread.environmentId,
-          threadId: selectedThread.id,
-          terminalId: DEFAULT_TERMINAL_ID,
-        },
-        launch: { cwd: launch.cwd, worktreePath: launch.worktreePath, env: { ...launch.env } },
-      });
-    }
-    const terminalRoute = {
-      environmentId: String(selectedThread.environmentId),
-      threadId: String(selectedThread.id),
-      terminalId: DEFAULT_TERMINAL_ID,
-    };
-    // The inspector has no terminal route, so the parent stack takes it: push keeps the parent thread.
-    navigation.dispatch(
-      props.inspectorPresentation
-        ? StackActions.push("ThreadTerminal", terminalRoute)
-        : StackActions.replace("ThreadTerminal", terminalRoute),
-    );
-  }, [
-    props.inspectorPresentation,
-    canOperateTerminal,
-    canReadTerminal,
-    navigation,
-    selectedThread,
-    selectedThreadDetailWorktreePath,
-    selectedThreadProject,
-  ]);
 
   const handleOpenNewTerminal = () => {
     if (
@@ -1798,8 +1737,6 @@ function ThreadRouteContent(
         respondingUserInputId={requests.respondingUserInputId}
         connectionStateLabel={routeConnectionState}
         historyControls={historyControls}
-        forkMessageLink={forkMessageLink}
-        forkThreadSynced={props.detailStatus === "live"}
         activeThreadBusy={composer.activeThreadBusy}
         canStopThread={stopTarget !== null}
         queuedRunEdit={composer.queuedRunEdit}

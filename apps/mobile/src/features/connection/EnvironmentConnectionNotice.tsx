@@ -2,8 +2,6 @@ import { msg, useGT, useMessages } from "gt-react-native";
 import { Button } from "../../components/ui/Button";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { ConnectionTraceId } from "./ConnectionTraceId";
-import { connectionNoticeAction } from "./connectionNoticeAction";
-import { usePairAgain } from "./forkPairAgain";
 import {
   connectionErrorText,
   type EnvironmentConnectionPhase,
@@ -105,9 +103,6 @@ export function EnvironmentConnectionNotice(props: {
   const m = useMessages();
   const isRetrying =
     props.connection.phase === "connecting" || props.connection.phase === "reconnecting";
-  // Fork: a refused pairing offers "Pair again" instead of "Retry now" (forkPairAgain.ts).
-  const action = connectionNoticeAction(props.connection);
-  const pairAgain = usePairAgain();
 
   return (
     <View className="flex-1 items-center justify-center px-8">
@@ -144,13 +139,9 @@ export function EnvironmentConnectionNotice(props: {
           ) : null}
         </Text>
 
-        {action !== null ? (
+        {props.connection.phase !== "offline" && props.connection.phase !== "unsupported" ? (
           <View className="mt-1">
-            <Button
-              label={action === "pair-again" ? gt`Pair again` : gt`Retry now`}
-              tone="secondary"
-              onPress={action === "pair-again" ? pairAgain : props.onRetry}
-            />
+            <Button label={gt`Retry now`} tone="secondary" onPress={props.onRetry} />
           </View>
         ) : null}
       </View>

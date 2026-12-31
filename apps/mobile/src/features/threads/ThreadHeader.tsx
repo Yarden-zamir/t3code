@@ -12,8 +12,6 @@ import {
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useNavigation } from "@react-navigation/native";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { serverEnvironment } from "../../state/server";
@@ -42,7 +40,6 @@ import {
   useThreadGitMenuDefinition,
   type ThreadGitControlsProps,
 } from "./ThreadGitControls";
-import { environmentThreadShells } from "../../state/threads";
 import { useThreadServersMenu } from "./useThreadServersMenu";
 
 export function ThreadHeader(props: {
@@ -181,17 +178,11 @@ export function ThreadHeader(props: {
     gitMenu && props.activityMenu
       ? { ...gitMenu, items: [...props.activityMenu.items, ...gitMenu.items] }
       : (gitMenu ?? props.activityMenu);
-  const infoMenu = useThreadInfoMenu(
-    environmentId,
-    ThreadId.make(String(props.gitControls.threadId)),
-    props.draft !== true,
-  );
   const menus = [
     threadMenu,
     terminalMenu && serversMenu
       ? { ...terminalMenu, items: [...terminalMenu.items, serversMenu] }
       : terminalMenu,
-    infoMenu,
   ].filter((menu): menu is AppBarMenu => menu != null);
 
   const bar = (
@@ -227,47 +218,4 @@ export function ThreadHeader(props: {
       </View>
     </>
   );
-}
-
-/** The thread's usage and its linked issues; a draft has neither yet. */
-function useThreadInfoMenu(
-  environmentId: EnvironmentId,
-  threadId: ThreadId,
-  enabled: boolean,
-): AppBarMenu | null {
-  const gt = useGT();
-  const navigation = useNavigation();
-  const thread = useAtomValue(
-    environmentThreadShells.threadShellAtom(scopeThreadRef(environmentId, threadId)),
-  );
-  if (!enabled || thread === null) return null;
-  const params = { environmentId, threadId };
-  const issueCount = thread.issues?.length ?? 0;
-  const watchingCount = thread.issues?.filter((issue) => issue.watch !== undefined).length ?? 0;
-  return {
-    title: gt`Thread`,
-    icon: "info.circle",
-    items: [
-      {
-        id: "thread-usage",
-        title: gt`Usage`,
-        icon: "chart.bar.xaxis",
-        onPress: () => navigation.navigate("ThreadUsage", params),
-      },
-      ...(issueCount === 0
-        ? []
-        : [
-            {
-              id: "thread-issues",
-              title: gt`Linked issues`,
-              subtitle:
-                watchingCount === 0
-                  ? gt`${{ linked: issueCount }} linked`
-                  : gt`${{ linked: issueCount }} linked · ${{ watching: watchingCount }} watching`,
-              icon: "circle.inset.filled",
-              onPress: () => navigation.navigate("ThreadIssues", params),
-            },
-          ]),
-    ],
-  };
 }

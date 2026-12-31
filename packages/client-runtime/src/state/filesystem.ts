@@ -275,7 +275,8 @@ export function canPreloadBrowsePath(
 
 export function createFilesystemEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
-  projectAtom: ReturnType<typeof createEnvironmentProjectAtoms>["projectAtom"],
+  /** Fork: upstream's apps/mobile passes none, and its folder list does not follow the project. */
+  projectAtom?: ReturnType<typeof createEnvironmentProjectAtoms>["projectAtom"],
 ) {
   return {
     getMetadata: createEnvironmentRpcQueryAtomFamily(runtime, {
@@ -310,7 +311,7 @@ export function createFilesystemEnvironmentAtoms<R, E>(
         request(WS_METHODS.workspaceListFolders, { projectId, includeCommitStatus }),
       // Settings refreshes its own list. A draft behind it still needs updated worktree choices.
       refreshTrigger: ({ environmentId, input }) =>
-        input.includeCommitStatus
+        input.includeCommitStatus && projectAtom
           ? Atom.map(
               projectAtom({ environmentId, projectId: input.projectId }),
               (project) => project?.trackedFolders,
