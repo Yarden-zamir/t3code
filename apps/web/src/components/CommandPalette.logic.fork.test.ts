@@ -68,7 +68,7 @@ describe("command palette @ filter (fork)", () => {
     ]);
   });
 
-  it("lists open threads before settled ones, also past the limit and in messages", () => {
+  it("lists open threads before settled ones, also past the limit", () => {
     const thread = (value: string, title: string, settled: boolean): CommandPaletteActionItem => ({
       ...item(value, title),
       threadSearch: { title, activityAt: null, settled },
@@ -93,15 +93,10 @@ describe("command palette @ filter (fork)", () => {
           })),
           thread("open", "Trip notes", false),
         ],
-        threadMessageItems: [
-          thread("old-message", "Packing", true),
-          thread("open-message", "Booking", false),
-        ],
         now: NOW,
       }).flatMap((group) => group.items.map((entry) => entry.value));
     expect(values("@")).toEqual(["open", "old-0", "old-1"]);
     expect(values("@notes")[0]).toBe("open");
-    expect(values("@notes").slice(-2)).toEqual(["open-message", "old-message"]);
     expect(values("notes")[0]).not.toBe("open");
   });
 

@@ -4,7 +4,7 @@ import { openThreadsFirst } from "./openThreadsFirst.ts";
 
 const thread = (name: string, match: object = {}) => ({
   name,
-  match: { quality: 1, strong: true, ...match },
+  match: { score: 1, quality: 1, strong: true, ...match },
 });
 const names = (ranked: ReturnType<typeof thread>[]) =>
   openThreadsFirst(ranked).map(({ name }) => name);
@@ -22,7 +22,7 @@ describe("openThreadsFirst", () => {
   });
 
   it("keeps a settled thread first that the query names or that was picked for it", () => {
-    for (const named of [{ quality: 1.5 }, { linked: true }, { pickedAt: 1 }]) {
+    for (const named of [{ quality: 1.5 }, { linked: true }, { pickedExactly: true }]) {
       expect(names([thread("settled", { settled: true, ...named }), thread("open")])).toEqual([
         "settled",
         "open",

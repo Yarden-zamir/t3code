@@ -1,5 +1,4 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { openItemsFirst, openThreadsFirst } from "@t3tools/client-runtime/fork/openThreadsFirst";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import {
   foldSearchQuery,
@@ -8,7 +7,6 @@ import {
   PALETTE_SECONDARY_LIMIT,
   PALETTE_THREAD_LIMIT,
   projectSearchPathTerm,
-  rankSearchGroups,
   scoreSearchTerms,
   scoreThreadSearch,
   type SearchMatchHint,
@@ -47,7 +45,7 @@ import { type ReactNode } from "react";
 import { mSource, msg } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
-import { parseCommandPaletteQuery } from "./forkCommandPaletteFilter";
+import { paletteFilter, rankPaletteGroups } from "./forkCommandPaletteFilter";
 import type { Project, SidebarThreadSummary, Thread } from "../types";
 
 export const RECENT_THREAD_LIMIT = 12;
@@ -650,24 +648,12 @@ export function filterCommandPaletteGroups(
     );
   }
 
-  const parsedQuery = parseCommandPaletteQuery(input.query);
-  // Fork: a submenu has no threads, so `@` there is plain text.
-  const filter = input.isInSubmenu && parsedQuery.filter === "threads" ? null : parsedQuery.filter;
-  const isActionsFilter = filter === "actions";
-  // Fork: `@` lists open threads before settled ones.
-  const isThreadsFilter = filter === "threads";
-  const searchQuery = filter ? parsedQuery.search : input.query;
+  const palette = paletteFilter(input);
+  const { filter, isActionsFilter, searchQuery } = palette;
   const normalizedQuery = foldSearchQuery(searchQuery);
 
   if (normalizedQuery.length === 0) {
-    if (filter) {
-      const kept = isActionsFilter ? "actions" : "recent-threads";
-      return input.activeGroups
-        .filter((group) => group.value === kept)
-        .map((group) =>
-          isActionsFilter ? group : { ...group, items: openItemsFirst(group.items) },
-        );
-    }
+    if (filter) return palette.withoutQuery(input.activeGroups);
     return [...input.activeGroups];
   }
 
@@ -716,20 +702,19 @@ export function filterCommandPaletteGroups(
     }
   }
 
-  const foundInMessages = searchesThreads ? (input.threadMessageItems ?? []) : [];
-  const messageItems = isThreadsFilter ? openItemsFirst(foundInMessages) : foundInMessages;
+  const messageItems = searchesThreads ? (input.threadMessageItems ?? []) : [];
   const currentQuery = searchQuery.trim();
   const phraseItems = messageItems.filter(
     (item) =>
-      !(isThreadsFilter && item.threadSearch?.settled) &&
       item.threadContentMatch?.query === currentQuery &&
       isMessagePhraseMatch(item.threadContentMatch.quality),
   );
   const phraseValues = new Set(phraseItems.map((item) => item.value));
   const now = input.now ?? Date.now();
-  const ranked = rankSearchGroups(
+  const ranked = rankPaletteGroups(
+    filter,
     searchableGroups.map((group) => {
-      if (group.value !== "threads-search" || isThreadsFilter) return { group, items: group.items };
+      if (group.value !== "threads-search") return { group, items: group.items };
       let secondaryCount = 0;
       for (const item of group.items) {
         if (item.secondary) secondaryCount += 1;
@@ -757,15 +742,12 @@ export function filterCommandPaletteGroups(
     // Hints are built only for the rows shown.
     const exactItems: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
     const items: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
-    for (const { item, match } of (isThreadsFilter ? openThreadsFirst(entries) : entries).toSorted(
+    for (const { item, match } of entries.toSorted(
       (left, right) => Number(left.item.secondary ?? false) - Number(right.item.secondary ?? false),
     )) {
       if (exactItems.length + items.length >= limit) break;
       const namePhrase =
-        !item.secondary &&
-        !(isThreadsFilter && item.threadSearch?.settled) &&
-        phraseValues.size > 0 &&
-        isNamePhraseMatch(match.quality);
+        !item.secondary && phraseValues.size > 0 && isNamePhraseMatch(match.quality);
       if (!namePhrase && phraseValues.has(item.value)) continue;
       const matchHint = match.ranges.length === 0 ? match.explain?.() : undefined;
       const result = matchHint ? { ...item, matchHint } : item;

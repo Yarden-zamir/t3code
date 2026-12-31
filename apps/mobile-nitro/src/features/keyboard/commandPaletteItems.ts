@@ -1,5 +1,5 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { openItemsFirst, openThreadsFirst } from "@t3tools/client-runtime/fork/openThreadsFirst";
+import { openFirst, rankPaletteGroups } from "@t3tools/client-runtime/fork/openThreadsFirst";
 import { insertLead } from "@t3tools/client-runtime/state/thread-search";
 import {
   foldSearchQuery,
@@ -7,7 +7,6 @@ import {
   isNamePhraseMatch,
   PALETTE_SECONDARY_LIMIT,
   PALETTE_THREAD_LIMIT,
-  rankSearchGroups,
   scoreSearchTerms,
   scoreThreadSearch,
   type SearchMatchHint,
@@ -59,20 +58,17 @@ export function filterCommandPaletteItems(
 ): CommandPaletteResult[] {
   const { filter, search } = parseCommandPaletteQuery(query);
   const actionsOnly = filter === "actions";
-  // Fork: `@` lists open threads before settled ones.
-  const threadsOnly = filter === "threads";
   const normalizedQuery = foldSearchQuery(filter ? search : query);
   // Fork: `@` keeps only threads.
   const keptKind = actionsOnly ? "action" : filter === "threads" ? "thread" : null;
-  const candidates = keptKind ? items.filter((item) => item.kind === keptKind) : items;
-  if (!normalizedQuery) {
-    return threadsOnly
-      ? openItemsFirst(candidates)
-      : candidates.filter((item) => item.kind !== "project");
-  }
+  const kept = keptKind ? items.filter((item) => item.kind === keptKind) : items;
+  const candidates =
+    filter === "threads" ? openFirst(kept, (item) => item.threadSearch?.settled) : kept;
+  if (!normalizedQuery) return candidates.filter((item) => item.kind !== "project");
 
   const kinds = ["action", "thread", "project"] as const;
-  const groups = rankSearchGroups(
+  const groups = rankPaletteGroups(
+    filter,
     kinds.map((kind) => ({ group: kind, items: candidates.filter((item) => item.kind === kind) })),
     (
       item,
@@ -90,14 +86,10 @@ export function filterCommandPaletteItems(
     },
   );
   const threadsMatch = groups.some(({ group }) => group === "thread");
-  const settledKeys = new Set(
-    threadsOnly ? items.flatMap((item) => (item.threadSearch?.settled ? item.key : [])) : [],
-  );
   const phraseKeys = new Set(
     currentMessageMatches
-      ? messageMatchKeys.filter(
-          (key) =>
-            !settledKeys.has(key) && isMessagePhraseMatch(currentMessageMatches.get(key)?.quality),
+      ? messageMatchKeys.filter((key) =>
+          isMessagePhraseMatch(currentMessageMatches.get(key)?.quality),
         )
       : [],
   );
@@ -111,15 +103,11 @@ export function filterCommandPaletteItems(
           ? PALETTE_SECONDARY_LIMIT
           : entries.length;
     let remaining = limit;
-    for (const { item, match } of (threadsOnly ? openThreadsFirst(entries) : [...entries]).sort(
+    for (const { item, match } of [...entries].sort(
       (left, right) => Number(left.item.secondary ?? false) - Number(right.item.secondary ?? false),
     )) {
       if (remaining === 0) break;
-      const namePhrase =
-        !item.secondary &&
-        !settledKeys.has(item.key) &&
-        phraseKeys.size > 0 &&
-        isNamePhraseMatch(match.quality);
+      const namePhrase = !item.secondary && phraseKeys.size > 0 && isNamePhraseMatch(match.quality);
       if (!namePhrase && phraseKeys.has(item.key)) continue;
       const matchHint = match.explain?.();
       const result = {
@@ -140,10 +128,11 @@ export function filterCommandPaletteItems(
   );
   const phrases: CommandPaletteResult[] = [];
   const fromMessages: CommandPaletteResult[] = [];
-  const found = messageMatchKeys.flatMap((key) => threadByKey.get(key) ?? []);
-  for (const item of threadsOnly ? openItemsFirst(found) : found) {
-    if (listed.has(item.key)) continue;
-    (phraseKeys.has(item.key) ? phrases : fromMessages).push({ ...item, fromMessages: true });
+  for (const key of messageMatchKeys) {
+    const item = threadByKey.get(key);
+    if (item && !listed.has(key)) {
+      (phraseKeys.has(key) ? phrases : fromMessages).push({ ...item, fromMessages: true });
+    }
   }
   const lead = ranked.some((item) => item.contextOnly)
     ? fromMessages.find((item) => item.key === leadKey)

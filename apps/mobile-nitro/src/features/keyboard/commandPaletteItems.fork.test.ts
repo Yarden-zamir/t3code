@@ -42,7 +42,7 @@ describe("command palette @ filter (fork)", () => {
     );
   });
 
-  it("lists open threads before settled ones, also in messages", () => {
+  it("lists open threads before settled ones", () => {
     const settled = (key: string, title: string): CommandPaletteItem => ({
       ...item(key, title, "thread"),
       threadSearch: { title, activityAt: NOW, settled: true },
@@ -53,9 +53,7 @@ describe("command palette @ filter (fork)", () => {
       item("open", "Plan the garden", "thread"),
       item("open-message", "Watering", "thread"),
     ];
-    expect(
-      keys(filterCommandPaletteItems(list, "@garden", ["old-message", "open-message"], NOW)),
-    ).toEqual(["open", "old", "open-message", "old-message"]);
+    expect(keys(filterCommandPaletteItems(list, "@garden", [], NOW))).toEqual(["open", "old"]);
     expect(keys(filterCommandPaletteItems(list, "@", [], NOW))).toEqual([
       "open",
       "open-message",

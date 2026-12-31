@@ -1,3 +1,5 @@
+import { rankPaletteMessages } from "@t3tools/client-runtime/fork/openThreadsFirst";
+import type { CommandPaletteQueryFilter } from "./forkCommandPaletteFilter";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { findForMessageMatch, openThreadFindOnQuery } from "./chat/threadFindStore";
 import {
@@ -11,7 +13,6 @@ import {
   isMessageWordMatch,
   PALETTE_MESSAGE_LIMIT,
   pickedQuery,
-  rankMessageMatches,
 } from "@t3tools/shared/paletteSearch";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useAtomValue } from "@effect/atom-react";
@@ -228,6 +229,7 @@ export function useCommandPaletteThreadItems(input: {
   readonly activeThread: PaletteActiveThread | null;
   readonly threadSearchQuery: string;
   readonly hasInteractedWithResults?: boolean;
+  readonly filter: CommandPaletteQueryFilter;
 }) {
   const { activeThread, threadSearchQuery, hasInteractedWithResults = false } = input;
   const messages = useMessages();
@@ -276,12 +278,12 @@ export function useCommandPaletteThreadItems(input: {
   const itemByValue = new Map(threadItems.map((item) => [item.value, item]));
   const itemForMatch = (match: EnvironmentThreadSearchMatch) =>
     itemByValue.get(`thread:${match.environmentId}:${match.threadId}`);
-  const rankedMessageItems = rankMessageMatches(
+  const rankedMessageItems = rankPaletteMessages(
+    input.filter,
     messageSearch.matches,
     (match) => itemForMatch(match)?.threadSearch,
     foldSearchQuery(threadSearchQuery),
     now,
-    { withoutTitleMatches: true },
   ).flatMap((match) => {
     const item = itemForMatch(match);
     if (!item) return [];
