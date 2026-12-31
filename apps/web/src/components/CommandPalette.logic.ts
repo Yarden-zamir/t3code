@@ -1,4 +1,5 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { openItemsFirst, openThreadsFirst } from "@t3tools/client-runtime/fork/openThreadsFirst";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import {
   foldSearchQuery,
@@ -653,13 +654,19 @@ export function filterCommandPaletteGroups(
   // Fork: a submenu has no threads, so `@` there is plain text.
   const filter = input.isInSubmenu && parsedQuery.filter === "threads" ? null : parsedQuery.filter;
   const isActionsFilter = filter === "actions";
+  // Fork: `@` lists open threads before settled ones.
+  const isThreadsFilter = filter === "threads";
   const searchQuery = filter ? parsedQuery.search : input.query;
   const normalizedQuery = foldSearchQuery(searchQuery);
 
   if (normalizedQuery.length === 0) {
     if (filter) {
       const kept = isActionsFilter ? "actions" : "recent-threads";
-      return input.activeGroups.filter((group) => group.value === kept);
+      return input.activeGroups
+        .filter((group) => group.value === kept)
+        .map((group) =>
+          isActionsFilter ? group : { ...group, items: openItemsFirst(group.items) },
+        );
     }
     return [...input.activeGroups];
   }
@@ -709,10 +716,12 @@ export function filterCommandPaletteGroups(
     }
   }
 
-  const messageItems = searchesThreads ? (input.threadMessageItems ?? []) : [];
+  const foundInMessages = searchesThreads ? (input.threadMessageItems ?? []) : [];
+  const messageItems = isThreadsFilter ? openItemsFirst(foundInMessages) : foundInMessages;
   const currentQuery = searchQuery.trim();
   const phraseItems = messageItems.filter(
     (item) =>
+      !(isThreadsFilter && item.threadSearch?.settled) &&
       item.threadContentMatch?.query === currentQuery &&
       isMessagePhraseMatch(item.threadContentMatch.quality),
   );
@@ -720,7 +729,7 @@ export function filterCommandPaletteGroups(
   const now = input.now ?? Date.now();
   const ranked = rankSearchGroups(
     searchableGroups.map((group) => {
-      if (group.value !== "threads-search") return { group, items: group.items };
+      if (group.value !== "threads-search" || isThreadsFilter) return { group, items: group.items };
       let secondaryCount = 0;
       for (const item of group.items) {
         if (item.secondary) secondaryCount += 1;
@@ -748,12 +757,15 @@ export function filterCommandPaletteGroups(
     // Hints are built only for the rows shown.
     const exactItems: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
     const items: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
-    for (const { item, match } of entries.toSorted(
+    for (const { item, match } of (isThreadsFilter ? openThreadsFirst(entries) : entries).toSorted(
       (left, right) => Number(left.item.secondary ?? false) - Number(right.item.secondary ?? false),
     )) {
       if (exactItems.length + items.length >= limit) break;
       const namePhrase =
-        !item.secondary && phraseValues.size > 0 && isNamePhraseMatch(match.quality);
+        !item.secondary &&
+        !(isThreadsFilter && item.threadSearch?.settled) &&
+        phraseValues.size > 0 &&
+        isNamePhraseMatch(match.quality);
       if (!namePhrase && phraseValues.has(item.value)) continue;
       const matchHint = match.ranges.length === 0 ? match.explain?.() : undefined;
       const result = matchHint ? { ...item, matchHint } : item;

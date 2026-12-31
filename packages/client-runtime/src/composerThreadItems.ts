@@ -4,6 +4,7 @@ import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
 import { foldSearchQuery, rankSearchItems, scoreThreadSearch } from "@t3tools/shared/paletteSearch";
 import { fileBasename } from "@t3tools/shared/path";
 
+import { openThreadsFirst } from "./fork/openThreadsFirst.ts";
 import type { EnvironmentProject, EnvironmentThreadShell } from "./state/models.ts";
 import {
   filterWithoutMovedCopies,
@@ -108,7 +109,7 @@ export function matchComposerThreadItems(
       ...options,
       picks: false,
     });
-  return rankSearchItems(candidates, score)
+  return openThreadsFirst(rankSearchItems(candidates, score))
     .slice(0, COMPOSER_THREAD_RESULT_LIMIT)
     .map(({ item: shell }) => {
       const machine =
