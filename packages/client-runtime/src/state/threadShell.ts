@@ -526,8 +526,11 @@ export function createEnvironmentThreadShellAtoms(input: {
   readonly snapshotAtom: (
     environmentId: EnvironmentId,
   ) => Atom.Atom<OrchestrationV2ShellSnapshot | null>;
-  /** Fork: the terminal thread states of an environment, for `terminal` on its terminal threads. */
-  readonly terminalThreadStatesAtom: (
+  /**
+   * Fork: the terminal thread states of an environment, for `terminal` on its terminal threads.
+   * Upstream's apps/mobile passes none.
+   */
+  readonly terminalThreadStatesAtom?: (
     environmentId: EnvironmentId,
   ) => Atom.Atom<TerminalThreadStates>;
   /** Whether the environment's shell is live, and the threads it saw removed this generation. */
@@ -556,7 +559,7 @@ export function createEnvironmentThreadShellAtoms(input: {
     environmentId: EnvironmentId,
     thread: OrchestrationV2ThreadShell,
   ): TerminalThreadState | undefined =>
-    !isTerminalThread(thread)
+    !input.terminalThreadStatesAtom || !isTerminalThread(thread)
       ? undefined
       : get(input.terminalThreadStatesAtom(environmentId)).get(thread.id);
 

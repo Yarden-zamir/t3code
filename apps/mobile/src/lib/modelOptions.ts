@@ -17,7 +17,6 @@ import { normalizeSelectionOptions } from "@t3tools/shared/model";
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import { resolveUnstartedThreadModelSelection } from "@t3tools/client-runtime/state/unstarted-thread-model";
-import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThreads";
 
 /** The contracts `disallowedProviderMessage` English, as translatable sentences. */
 function disallowedProviderText(m: M, organization: string | undefined, label: string): string {
@@ -391,9 +390,6 @@ function computeModelOptions(
   for (const provider of config?.providers ?? []) {
     if (
       !matchesLockedProvider(provider) ||
-      // Fork: the terminal lists shells, not agent models. The New terminal thread sheet offers them.
-      (provider.instanceId === TERMINAL_THREAD_INSTANCE_ID &&
-        providerInstanceId !== TERMINAL_THREAD_INSTANCE_ID) ||
       isDriverDisallowed(config, provider.driver) ||
       !isProviderEnabledForProject(config, provider, projectId) ||
       !provider.installed ||

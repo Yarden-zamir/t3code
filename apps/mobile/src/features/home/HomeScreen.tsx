@@ -106,7 +106,6 @@ import {
   ThreadListShowMoreRow,
   ThreadListSnoozedShelfHeader,
   ThreadListWorkingShelfHeader,
-  ThreadListWaitingShelfHeader,
 } from "../threads/thread-list-items";
 import { useThreadRowProviderInstanceResolver } from "../threads/thread-provider-instance";
 import { useOpenThreadPullRequests } from "../threads/use-open-thread-pull-requests";
@@ -146,8 +145,6 @@ import {
   useThreadListSelection,
   type BulkThreadListHandlers,
 } from "../threads/ThreadListSelectionBar";
-import { mobileThreadCardLayoutAtom } from "../../state/server";
-import { HomeSidebarTabBar, useHomeSidebarTabs } from "./forkSidebarTabBar";
 
 interface HomeScreenProps {
   /** Whether this list is the one on screen; see `useHomeRouteVisible`. */
@@ -484,7 +481,6 @@ export function HomeScreen(props: HomeScreenProps) {
     snoozedShelfExpanded,
     workingShelfEnabled,
     workingShelfExpanded,
-    waitingShelfExpanded,
     boringSidebarEnabled,
     collapsedProjectFolderKeys,
     toggledGroupKeys,
@@ -492,7 +488,6 @@ export function HomeScreen(props: HomeScreenProps) {
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
-    toggleWaitingShelf,
     toggleProjectFolder,
   } = useThreadListShelfPreferences();
   const [readListedThreadGroups] = useState(createListedThreadGroupsCache);
@@ -512,7 +507,6 @@ export function HomeScreen(props: HomeScreenProps) {
     selectedThreadKey,
   });
   const now = useThreadListNow(props.threads);
-  const cardLayout = useAtomValue(mobileThreadCardLayoutAtom);
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
   const {
     providersByEnvironmentId,
@@ -553,22 +547,6 @@ export function HomeScreen(props: HomeScreenProps) {
   } = useThreadListSnoozePresets(snoozePresetsByEnvironmentId, now);
   const resolveProviderInstance = useThreadRowProviderInstanceResolver(providersByEnvironmentId);
   const pendingOrder = usePendingThreadOrder();
-  const v2ScopedProjectKeys =
-    scopedProjectGroup === null
-      ? null
-      : new Set(
-          scopedProjectGroup.projectRefs.map((projectRef) =>
-            scopedProjectKey(projectRef.environmentId, projectRef.projectId),
-          ),
-        );
-  const sidebarTabs = useHomeSidebarTabs({
-    threads: props.threads,
-    projects: props.projects,
-    environmentId: props.selectedEnvironmentId,
-    projectKeys: v2ScopedProjectKeys,
-    searching: hasSearchQuery,
-    now,
-  });
   const {
     layout: threadListLayout,
     items: threadListItems,
@@ -577,7 +555,6 @@ export function HomeScreen(props: HomeScreenProps) {
     olderSettledFailed,
   } = useThreadList({
     threads: props.threads,
-    ...(sidebarTabs ? { filterListThreads: sidebarTabs.filterThreads } : {}),
     pendingTasks: props.pendingTasks,
     environmentId: props.selectedEnvironmentId,
     projectRefs: scopedProjectGroup === null ? null : scopedProjectGroup.projectRefs,
@@ -597,7 +574,6 @@ export function HomeScreen(props: HomeScreenProps) {
     shelfPreferencesLoaded,
     workingShelfEnabled,
     workingShelfExpanded,
-    waitingShelfExpanded,
     projectFolders,
     snoozedShelfExpanded,
     settledShelfExpanded,
@@ -824,16 +800,6 @@ export function HomeScreen(props: HomeScreenProps) {
         />
       );
     }
-    if (item.type === "list-waiting-shelf") {
-      return (
-        <ThreadListWaitingShelfHeader
-          count={item.count}
-          disabled={item.disabled}
-          expanded={item.expanded}
-          onToggle={toggleWaitingShelf}
-        />
-      );
-    }
     if (item.type === "list-snoozed-shelf") {
       return (
         <ThreadListSnoozedShelfHeader
@@ -912,7 +878,6 @@ export function HomeScreen(props: HomeScreenProps) {
             : null
         }
         environmentMachine={machineByEnvironmentId.get(thread.environmentId)}
-        cardLayout={cardLayout}
         searchMatch={searchMatch}
         // Only rows that show the query get it, so a new one does not render the others.
         searchQuery={searchMatch ? threadSearch.query : ""}
@@ -961,7 +926,6 @@ export function HomeScreen(props: HomeScreenProps) {
     projectByKey,
     projectIconFallbacksByKey,
     projectDisplayNameByKey,
-    cardLayout,
     providersByEnvironmentId,
     machineByEnvironmentId,
     settlementEnvironmentIds,
@@ -1089,7 +1053,6 @@ export function HomeScreen(props: HomeScreenProps) {
   const listHeader = (
     <>
       {topSpacer}
-      {sidebarTabs ? <HomeSidebarTabBar sidebarTabs={sidebarTabs} /> : null}
       {Platform.OS === "ios" && workspace ? (
         <ThreadListFilters
           gutter={sidebarSurface ? 8 : 0}
@@ -1151,15 +1114,6 @@ export function HomeScreen(props: HomeScreenProps) {
         detail={gt`Choose another environment or create a new task.`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
-    ) : sidebarTabs ? (
-      <EmptyState
-        title={gt`No threads in ${{
-          tab:
-            sidebarTabs.tabs.find((tab) => tab.id === sidebarTabs.listTabId)?.name ?? gt`this tab`,
-        }}`}
-        detail={gt`Choose another tab or create a new task.`}
-        variant={Platform.OS === "android" ? "plain" : undefined}
-      />
     ) : (
       <EmptyState
         title={gt`No threads yet`}
@@ -1168,8 +1122,7 @@ export function HomeScreen(props: HomeScreenProps) {
       />
     );
 
-  // The tabs stay on screen above an empty tab.
-  if (Platform.OS === "android" && threadListItems.length === 0 && sidebarTabs === null) {
+  if (Platform.OS === "android" && threadListItems.length === 0) {
     return (
       <View className={containerClassName}>
         <ScreenContent surface="screen">

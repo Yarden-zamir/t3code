@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Builds the fork's Nitro APK (apps/mobile-nitro) with Gradle: arm64 only, with a package of its own,
-# so it installs beside the fork's apps/mobile APK and upstream's Nitro app. Gradle signs it with the
+# so it installs beside upstream's Nitro app. Gradle signs it with the
 # debug key; `scripts/fork-android-apk.sh sign` replaces that signature with the fork key.
-# .github/workflows/fork-android-nitro.yml runs both. See docs/fork/operations.md "Nitro APK build".
+# .github/workflows/fork-android-nitro.yml builds, and fork-android-publish.yml signs. See docs/fork/operations.md "Nitro APK build".
 #
 # Usage:
 #   scripts/fork-android-nitro-apk.sh build <unsigned.apk>

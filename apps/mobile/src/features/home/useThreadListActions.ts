@@ -17,10 +17,6 @@ import * as Dialog from "../../components/ui/Dialog";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { refreshArchivedThreadsForEnvironment } from "../archive/useArchivedThreadSnapshots";
 import { pinOrderKeyBetween } from "@t3tools/client-runtime/state/thread-sort";
-import {
-  TERMINAL_PROGRAM_ARCHIVE_BLOCK_MESSAGE,
-  TERMINAL_PROGRAM_DELETE_NOTICE,
-} from "@t3tools/client-runtime/state/fork-terminal-threads";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentServerConfigsAtom } from "../../state/server";
 import { connectedEnvironmentIdsAtom } from "../../state/presentation";
@@ -202,11 +198,6 @@ function useThreadActionExecutor(
         );
         return false;
       }
-      // Fork: archive ends the program that runs in a terminal thread, as on web.
-      if (action === "archive" && thread.terminal?.running === true) {
-        Dialog.alert(actionFailureTitle(m, action), TERMINAL_PROGRAM_ARCHIVE_BLOCK_MESSAGE);
-        return false;
-      }
       if (action === "unsettle") ThreadUndo.invalidate("settle", key);
       onStarted?.();
       const result = await withThreadDismissal(
@@ -267,13 +258,9 @@ function confirmThreadDeletion(
 ) {
   if (!checkThreadOperationPermission(m, thread, actionFailureTitle(m, "delete"))) return;
   const title = m(msg("Delete thread?"));
-  const programRuns = thread.terminal?.running === true;
-  const message = [
-    m(
-      msg`“${{ title: thread.title }}” will be permanently deleted, including its terminal history.`,
-    ),
-    ...(programRuns ? [TERMINAL_PROGRAM_DELETE_NOTICE] : []),
-  ].join(" ");
+  const message = m(
+    msg`“${{ title: thread.title }}” will be permanently deleted, including its terminal history.`,
+  );
   Dialog.confirm({
     title,
     message,

@@ -37,10 +37,6 @@ import { filterSettingsSections, type SettingsSearchRow } from "./settings-searc
 import { usePaneRole } from "../../components/ui/Pane";
 import { msg, useGT, useMessages } from "gt-react-native";
 import { openAccount } from "../layout/account-presentation";
-import { isForkApk } from "../agent-awareness/capabilities";
-import { useAppTokenClient } from "./forkAppTokenSettings";
-import { forkMobileMessagePins } from "./SettingsForkPinsRouteScreen";
-import { useServerConfigs } from "../../state/entities";
 
 export function SettingsRouteScreen() {
   const list = useSettingsListPlacement();
@@ -165,17 +161,6 @@ function LocalSettingsRouteScreen() {
       connections={[
         environmentsRow(gt`Environments`, Object.keys(savedConnectionsById).length),
         accessRow(gt`Sharing & access`, Object.keys(savedConnectionsById).length),
-        // Fork: the fork APK has no T3 Connect config but gets native push from its servers.
-        ...(isForkApk()
-          ? [
-              {
-                id: "SettingsNotifications",
-                icon: "bell.badge",
-                label: gt`Notifications`,
-                target: "SettingsNotifications",
-              } as const,
-            ]
-          : []),
       ]}
     />
   );
@@ -264,8 +249,6 @@ function useSettingsIndexSections(): SettingsListSection[] {
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
   const showsHiddenSettings = hiddenSettingsVisible(useHiddenSettingsState());
   const noServerTargets = selectedTargets.length === 0;
-  const appTokenClient = useAppTokenClient();
-  const pinCount = forkMobileMessagePins(useServerConfigs()).length;
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
   const scopedProjectMembers =
     selectedProject?.members
@@ -327,36 +310,6 @@ function useSettingsIndexSections(): SettingsListSection[] {
         ),
         serverPage("SettingsWorktrees", "square.on.square", gt`Worktrees`),
         page("SettingsDiffs", "file.diff", gt`Diffs`),
-      ],
-    },
-    // Fork: the fork settings pages.
-    {
-      title: gt({ context: "settings section for the fork of T3 Code" })`Fork`,
-      rows: [
-        {
-          id: "SettingsFork",
-          icon: "arrow.branch",
-          label: gt`Fork settings`,
-          target: "SettingsFork",
-          disabled: noServerTargets && appTokenClient === undefined,
-        },
-        {
-          id: "SettingsAssistant",
-          icon: "speaker.wave.2",
-          label: gt`Assistant`,
-          target: "SettingsAssistant",
-        },
-        ...(pinCount === 0
-          ? []
-          : [
-              {
-                id: "SettingsForkPins",
-                icon: "pin",
-                label: gt`Pinned messages`,
-                value: String(pinCount),
-                target: "SettingsForkPins",
-              } satisfies SettingsListRow,
-            ]),
       ],
     },
     {

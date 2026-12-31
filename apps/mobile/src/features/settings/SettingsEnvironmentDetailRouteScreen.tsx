@@ -43,7 +43,6 @@ import { environmentPresentations } from "../../state/presentation";
 import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
-import { CloudflareAccessSection } from "../connection/CloudflareAccessFields";
 import { useConnectionDiagnosis } from "../connection/ConnectionDiagnosisDetails";
 import { useReasonAlert } from "./components/ProblemRow";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -89,9 +88,6 @@ function Environment({ presentation }: { readonly presentation: EnvironmentPrese
   const saveIdentity = useSaveEnvironmentIdentity();
   const { entry, connection, serverConfig } = presentation;
   const { environmentId, label } = entry.target;
-  const summary = connections.connectedEnvironments.find(
-    (environment) => environment.environmentId === environmentId,
-  );
   const outdated = entry.serverUpdateRequired === true;
   const access = useEnvironmentAccess(environmentId, presentation);
   const { connected } = access;
@@ -331,7 +327,6 @@ function Environment({ presentation }: { readonly presentation: EnvironmentPrese
           }
           onAdd={() => navigation.navigate("SettingsEnvironmentNew", { routeFor: environmentId })}
         />
-        {summary === undefined ? null : <CloudflareAccessSection environment={summary} />}
         {connected && (offersLinks || update.version !== null) ? (
           <SettingsSection separated>
             {offersLinks ? (

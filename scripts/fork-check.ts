@@ -20,7 +20,7 @@ const NOT_COVERED = [
   "the full test suites of the Test, Test Web and Test Server jobs (only the tests below run)",
   "the desktop build (Build job) and the Rust crates (Rust job)",
   "the i18n catalog check of the Lint job (`vp run i18n:check`)",
-  "the .github/scripts tests and Fork Android and Fork Release",
+  "the .github/scripts tests and Fork Android Nitro and Fork Release",
 ];
 const SCRIPT_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
 const REPAIR_SKILL_SCRIPTS = ".agents/skills/fork-repair/scripts/";
@@ -237,6 +237,11 @@ function steps(): ReadonlyArray<Step> {
       name: "upstream edits",
       detail: "fork lines in upstream files",
       command: ["node", NodePath.join(import.meta.dirname, "fork-check-upstream-edits.ts")],
+    },
+    {
+      name: "old phone app",
+      detail: "apps/mobile equals upstream",
+      command: ["node", NodePath.join(import.meta.dirname, "fork-check-mobile-upstream.ts")],
     },
     {
       name: "adopted PRs",

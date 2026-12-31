@@ -1,6 +1,6 @@
 // oxlint-disable effecttsgo/node-builtin-import -- reads the workflow files that name the APKs.
-// Fork: the old app and the Nitro app publish their APKs on the same releases. No update filter may
-// offer the APK of one app to the other.
+// Fork: older releases still hold the APK of the old app next to the one of Nitro. No update filter
+// may offer the APK of one app to the other.
 import * as NodeFS from "node:fs";
 
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -103,14 +103,12 @@ afterEach(() => {
 });
 
 describe("the APKs of the two fork apps", () => {
-  it("are named by the workflows as the filters expect", () => {
+  it("are named by the workflow as the filters expect", () => {
     const version = "${{ needs.plan.outputs.version }}";
-    expect(workflow("fork-android")).toContain(`file: t3code-${version}-android.apk\n`);
     expect(workflow("fork-android-nitro")).toContain(`file: t3nitro-${version}.apk\n`);
   });
 
   it.each([
-    ["the plan of Fork Android", planPattern("fork-android"), MOBILE, NITRO],
     ["the plan of Fork Android Nitro", planPattern("fork-android-nitro"), NITRO, MOBILE],
     // The filters that docs/fork/features.md gives for Obtainium.
     ["the old app's Obtainium filter", /t3code-.*-android\.apk/, MOBILE, NITRO],

@@ -11,7 +11,6 @@ import type {
   IssueEvent,
   IssueEventReference,
   IssueLinkedPullRequest,
-  IssueProperty,
   IssueReaction,
   IssueState,
   IssueSummary,
@@ -151,7 +150,6 @@ function IssueStateControl(props: {
 
 function IssueIdentity(props: {
   readonly issue: IssueSummary;
-  readonly properties: ReadonlyArray<IssueProperty>;
   readonly access: IssueAccess | null;
   readonly busy: boolean;
   readonly onMove: (state: string) => void;
@@ -233,14 +231,6 @@ function IssueIdentity(props: {
           />
         ) : null}
       </View>
-      {props.properties.map((property) => (
-        <View key={property.name} className="flex-row flex-wrap items-center gap-2">
-          <Text className="text-xs text-foreground-muted">{property.name}</Text>
-          <Text selectable className="min-w-0 flex-1 text-xs font-t3-medium">
-            {property.values.join(", ")}
-          </Text>
-        </View>
-      ))}
     </View>
   );
 }
@@ -716,7 +706,6 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
               <View className="gap-5">
                 <IssueIdentity
                   issue={issue}
-                  properties={detail?.properties ?? []}
                   access={access}
                   busy={busy === "state"}
                   onMove={moveTo}

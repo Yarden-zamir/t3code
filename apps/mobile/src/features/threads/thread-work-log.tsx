@@ -69,7 +69,6 @@ import { serverEnvironment } from "../../state/server";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
-import { ForkRecreateWorktreeButton } from "./ForkRecreateWorktreeButton";
 import { commandNotificationLabel } from "@t3tools/shared/toolActivity";
 import { toolActivityFaviconUrl } from "@t3tools/shared/favicon";
 import { isAgentMcpServerOff } from "@t3tools/shared/agentTools";
@@ -1329,11 +1328,6 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
               runId={failureItem.runId}
             />
           ) : null}
-          <ForkRecreateWorktreeButton
-            environmentId={props.environmentId}
-            threadId={failureItem.threadId}
-            error={failureItem}
-          />
         </View>
       </WorkLogPressable>
     );

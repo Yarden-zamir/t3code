@@ -5,7 +5,6 @@ import type { SharingOptions } from "expo-sharing";
 import { type M, getMessages, msg } from "gt-react-native";
 import { Platform } from "react-native";
 
-import { requestHeadersRecord } from "../connection/requestHeaders";
 import { beginForegroundHandoff } from "./foreground-handoff";
 import { uuidv4 } from "./uuid";
 
@@ -258,10 +257,7 @@ export async function openAttachmentInViewer(input: {
     } else if (input.webLink) {
       await downloadWebLink(input.uri, cached.file, input.signal);
     } else {
-      await File.downloadFileAsync(input.uri, cached.file, {
-        signal: input.signal,
-        headers: requestHeadersRecord(input.uri),
-      });
+      await File.downloadFileAsync(input.uri, cached.file, { signal: input.signal });
     }
     if (input.signal.aborted) return;
     const endHandoff = beginForegroundHandoff();
@@ -325,10 +321,7 @@ export async function downloadAttachmentForPreview(input: {
         await cached.file.write(Uint8Array.from(bytes));
       }
     } else {
-      await File.downloadFileAsync(input.url, cached.file, {
-        signal: input.signal,
-        headers: requestHeadersRecord(input.url),
-      });
+      await File.downloadFileAsync(input.url, cached.file, { signal: input.signal });
     }
     if (input.signal.aborted) {
       preview.dispose();

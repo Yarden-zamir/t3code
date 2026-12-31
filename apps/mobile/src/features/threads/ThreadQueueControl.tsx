@@ -313,25 +313,9 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
           <Text className="text-sm text-foreground-muted">
             <T>Queue paused</T>
           </Text>
-          {/* Fork guards until pingdotgg/t3code#14617 merges; then use the upstream version.
-              Mobile cannot continue a usage-limited run, and the server refuses the queue until
-              it continues. Resuming mid-edit would send the saved text, not the draft. */}
-          {workflow.heldByUsageLimit || editing !== null ? (
-            <Text className="text-sm text-foreground-muted">
-              {workflow.heldByUsageLimit
-                ? gt`A usage limit holds this queue until the thread continues.`
-                : gt`Save or cancel the queued message edit first.`}
-            </Text>
-          ) : null}
           <Button
             label={gt`Resume queue`}
-            disabled={
-              workspaceMissing ||
-              resuming ||
-              busyRunId !== null ||
-              workflow.heldByUsageLimit ||
-              editing !== null
-            }
+            disabled={workspaceMissing || resuming || busyRunId !== null}
             onPress={async () => {
               if (workspaceMissing || busyRef.current) return;
               busyRef.current = true;
@@ -380,14 +364,11 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
             (workflow?.canPromoteToSteer ?? false) &&
             !queuedRuns[index]!.stopBlocksPromotion &&
             (!queuedRuns[index]!.startsOwnTurn || workflow?.promoteSkipsCompaction === true),
-          // Fork: the server refuses to start a usage-limited queue, and mobile cannot continue it.
-          canSendNow:
-            !workspaceMissing && workflow?.canSendNow === true && !workflow.heldByUsageLimit,
+          canSendNow: !workspaceMissing && workflow?.canSendNow === true,
           editBlocked: editBlockedReason !== null,
           isEditing: editing?.runId === run.id,
           isSavingEdit,
           isGuestMessage: context?.guest !== undefined,
-          promoteSkipsCompaction: workflow?.promoteSkipsCompaction ?? false,
           text: withoutVoiceReferences(text, context, attachments),
         });
         const title =
@@ -422,7 +403,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                       ? [
                           {
                             id: "steer",
-                            title: m(controls.sendLabel),
+                            title: gt`Send now`,
                             attributes: { disabled: !controls.canSend },
                             image: "arrow.up",
                           },
@@ -503,7 +484,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                   // Outside the edit row and full row height, so a near miss never opens the editor.
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={gt`${{ action: m(controls.sendLabel) }}, queued message ${{ number: index + 1 }}`}
+                    accessibilityLabel={gt`Send now, queued message ${{ number: index + 1 }}`}
                     disabled={!controls.canSend}
                     onPress={() => void act(run.id, "steer")}
                     className="shrink-0 justify-center self-stretch pl-4 active:opacity-70 disabled:opacity-40"
@@ -515,7 +496,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                         tintColorClassName="accent-primary-foreground"
                       />
                       <Text className="font-t3-medium text-sm text-primary-foreground">
-                        {m(controls.sendLabel)}
+                        <T>Send now</T>
                       </Text>
                     </View>
                   </Pressable>

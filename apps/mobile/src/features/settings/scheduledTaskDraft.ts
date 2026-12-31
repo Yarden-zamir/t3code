@@ -172,11 +172,6 @@ export type ScheduledTaskDraft = {
   readonly threadId: ThreadId | null;
   readonly modelSelection: ModelSelection | null;
   readonly modelSelectionIsExplicit: boolean;
-  /**
-   * Runs resolve the project default model at run time. `modelSelection` is still sent: a
-   * server or client without this flag saves or shows it.
-   */
-  readonly useProjectDefaultModel: boolean;
   readonly schedule: ScheduleDraft;
   readonly threadMode: ScheduledTaskThreadMode;
   readonly workspace: Workspace;
@@ -195,7 +190,6 @@ function draftSignature(draft: ScheduledTaskDraft): string {
     draft.prompt,
     draft.projectId,
     draft.threadId,
-    draft.useProjectDefaultModel,
     draft.modelSelection?.instanceId,
     draft.modelSelection?.model,
     [...(draft.modelSelection?.options ?? [])]
@@ -282,7 +276,6 @@ export function createDraft(
     threadId: null,
     modelSelection,
     modelSelectionIsExplicit: false,
-    useProjectDefaultModel: false,
     schedule: DEFAULT_SCHEDULE,
     threadMode: "new_thread",
     workspace: "worktree",
@@ -304,8 +297,7 @@ export function editDraft(task: ScheduledTask): ScheduledTaskDraft {
     projectId: task.projectId,
     threadId: task.threadId,
     modelSelection: task.modelSelection,
-    modelSelectionIsExplicit: task.useProjectDefaultModel !== true,
-    useProjectDefaultModel: task.useProjectDefaultModel === true,
+    modelSelectionIsExplicit: true,
     schedule: scheduleDraftForTask(task),
     threadMode: scheduledTaskThreadMode(task),
     ...workspaceDraft(task.workspaceStrategy),

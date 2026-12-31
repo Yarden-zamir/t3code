@@ -53,7 +53,6 @@ import {
   sameThreadPullRequests,
 } from "./shellReducer.ts";
 import { followStreamInEnvironment } from "./runtime.ts";
-import { syncTimings } from "../fork/syncTimings.ts";
 
 export type EnvironmentShellStatus = "empty" | "cached" | "synchronizing" | "live";
 
@@ -141,11 +140,6 @@ function withoutDeferredPullRequests(value: DeferredShellSnapshot): Orchestratio
 }
 
 const SHELL_SYNCHRONIZATION_ERROR_MESSAGE = msg("Could not synchronize environment data.");
-const SHELL_TIMING_MARKS = {
-  cached: "cached",
-  synchronizing: "synchronizing",
-  live: "live",
-} as const;
 
 /** The shell stream failed; the rows it already holds stay on screen. */
 export class ShellSyncError extends Schema.TaggedError<ShellSyncError>()("ShellSyncError", {
@@ -280,7 +274,6 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
   const wakeups = yield* Effect.serviceOption(ConnectionWakeups.ConnectionWakeups);
   const registry = yield* Effect.serviceOption(EnvironmentRegistry.EnvironmentRegistry);
   const environmentId = supervisor.target.environmentId;
-  yield* Effect.annotateCurrentSpan("environment.id", environmentId);
   const inRegistry = Option.match(registry, {
     onNone: () => Effect.succeed(true),
     onSome: (service) =>
@@ -309,7 +302,6 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
     snapshot: cachedSnapshot,
     status: shellStatusForSnapshot(cachedSnapshot),
   });
-  yield* syncTimings.followStatus(environmentId, state, SHELL_TIMING_MARKS);
   const awaitingCompletion = yield* Ref.make(false);
   const activeSubscription = yield* Ref.make<ShellSubscription | null>(null);
   const replaceActiveSubscription = (next: ShellSubscription | null) =>
@@ -931,7 +923,6 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
         Effect.andThen(SubscriptionRef.get(state)),
       ),
     );
-    syncTimings.mark(environmentId, "httpSnapshotApplied");
     if (Option.isSome(committed.snapshot)) {
       yield* fillDeferredPullRequests(deferred, committed.snapshot.value);
     }
