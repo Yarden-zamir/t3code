@@ -31,9 +31,9 @@ import {
   type UpNextShelfKind,
   useUpNextList,
 } from "../upNext/forkUpNextList.tsx";
+import { chatsPinsMenu, hasPinsAtom } from "../pins/ForkMessagePin.tsx";
 import { ForkTabBar } from "./ForkTabBar.tsx";
 
-export { useForkPinsMenu } from "../pins/ForkMessagePin.tsx";
 export type ShelfKind = UpNextShelfKind;
 
 /** The open tab with what decides its threads, or null without tabs. */
@@ -55,6 +55,7 @@ export function useForkList(visible: boolean, searching: boolean) {
   const upNext = useUpNextList(visible, searching);
   const openTab = useAtomValueWhileVisible(openTabAtom, visible);
   const isFiltered = useAtomValueWhileVisible(isFilteredAtom, visible);
+  const hasPins = useAtomValueWhileVisible(hasPinsAtom, visible);
   return useMemo(
     // A search covers every tab.
     () => ({
@@ -62,11 +63,16 @@ export function useForkList(visible: boolean, searching: boolean) {
       tab: searching ? null : openTab,
       tabId: openTab?.state.tabId ?? null,
       isFiltered,
+      hasPins,
     }),
-    [upNext, searching, openTab, isFiltered],
+    [upNext, searching, openTab, isFiltered, hasPins],
   );
 }
 export type ForkList = ReturnType<typeof useForkList>;
+
+/** "Pinned messages" in the header menu of Chats, while one pin or more exists. */
+export const pinsMenu = (list: ForkList) => (list.hasPins ? { menus: [chatsPinsMenu()] } : {});
+
 type LayoutInput = Parameters<typeof buildThreadListItems>[0];
 
 const NOBODY: ReadonlySet<string> = new Set();

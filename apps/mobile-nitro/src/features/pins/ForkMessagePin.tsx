@@ -23,7 +23,6 @@ import { msg } from "gt-i18n";
 import { memo } from "react";
 
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
-import { useAtomValueWhileVisible } from "../../lib/useAtomValueWhileVisible.ts";
 import { openTabDetail } from "../../navigation/rootNavigation.ts";
 import { environmentCatalog } from "../../state/environments.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
@@ -58,7 +57,7 @@ export const allPinsAtom = Atom.make((get): ReadonlyArray<EnvironmentMessagePin>
     )
     .sort((left, right) => right.pin.pinnedAt.localeCompare(left.pin.pinnedAt)),
 );
-const hasPinsAtom = Atom.map(allPinsAtom, (pins) => pins.length > 0);
+export const hasPinsAtom = Atom.map(allPinsAtom, (pins) => pins.length > 0);
 
 export function writePins(environmentId: EnvironmentId, patch: MessagePinsPatch): void {
   const title = mNow(msg("Pins not saved"));
@@ -135,19 +134,12 @@ export const ForkPinButton = memo(function ForkPinButton(props: {
   );
 });
 
-/** "Pinned messages" in the header menu of Chats, while one pin or more exists. */
-export function useForkPinsMenu(visible: boolean) {
-  const m = useMessages();
-  const hasPins = useAtomValueWhileVisible(hasPinsAtom, visible);
-  if (!hasPins) return {};
-  const title = m(msg("Pinned messages"));
+/** Android puts the rows of a header menu under "More options". */
+export function chatsPinsMenu() {
+  const title = mNow(msg("Pinned messages"));
   const onPress = () => openTabDetail("Chats", "ForkPinnedMessages");
-  // Android puts the rows of `menus` under "More options".
-  return {
-    menus: [
-      { id: "pins", title, icon: "pin", items: [{ id: "fork-pins", title, icon: "pin", onPress }] },
-    ],
-  };
+  const items = [{ id: "fork-pins", title, icon: "pin", onPress }];
+  return { id: "pins", title, icon: "pin", items };
 }
 
 const isPinOf = (threadId: ThreadId) => (pin: MessagePin) => pin.threadId === threadId;
