@@ -372,6 +372,7 @@ export function useSidebarTabs(input: {
 
   // The tab or the new-tab area under a dragged thread. A view takes no drop: it holds no threads.
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const tabsRef = useRef(tabs);
   useEffect(() => {
     tabsRef.current = tabs;
@@ -394,13 +395,18 @@ export function useSidebarTabs(input: {
   const moveDrag = useStableCallback((point: { x: number; y: number }) => {
     const target = dropTargetAt(point);
     setDropTargetId(target);
+    setIsDragging(true);
     return target !== null;
+  });
+  const endDrag = useStableCallback(() => {
+    setDropTargetId(null);
+    setIsDragging(false);
   });
   /** Drops dragged threads on the tab bar. True when the tab bar took the drop. */
   const dropDrag = useStableCallback(
     (point: { x: number; y: number }, threadKeys: readonly string[]) => {
       const target = dropTargetAt(point);
-      setDropTargetId(null);
+      endDrag();
       if (target === null) return false;
       // A drop on the "more" button itself moves nothing: the open menu holds the targets.
       if (target === SIDEBAR_TAB_DROP_MORE) return true;
@@ -413,7 +419,6 @@ export function useSidebarTabs(input: {
       return true;
     },
   );
-  const endDrag = useStableCallback(() => setDropTargetId(null));
 
   // The empty list of a tab says why it is empty. The default tab keeps the upstream text.
   const openTab = compiled.byId.get(tabId);
@@ -481,6 +486,8 @@ export function useSidebarTabs(input: {
       enabled ? threads.filter((thread) => showsThread(id, thread)) : threads,
     ruleOptions,
     dropTargetId,
+    /** Whether a thread is being dragged, also while it is not over the tabs. */
+    isDragging,
     moveDrag,
     dropDrag,
     endDrag,

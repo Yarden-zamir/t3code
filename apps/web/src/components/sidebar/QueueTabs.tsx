@@ -218,7 +218,7 @@ function TabNames({
         event.preventDefault();
         void openMenu(null, event.currentTarget, { x: event.clientX, y: event.clientY });
       }}
-      className="overflow-clip py-1.5 mask-r-from-93% mask-l-from-97%"
+      className="group/tabs overflow-clip py-1.5 mask-r-from-93% mask-l-from-97%"
     >
       <DndContext
         sensors={sensors}
@@ -269,6 +269,9 @@ function TabNames({
                 onClick={addTab}
                 className={cn(
                   "mt-1.5 flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-sidebar-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                  // At rest it reads as "New thread". It keeps its place, and takes no blind tap.
+                  !state.isDragging &&
+                    "pointer-events-none opacity-0 transition-opacity group-hover/tabs:pointer-events-auto group-hover/tabs:opacity-100 focus-visible:opacity-100",
                   isNewTarget && DROP_TARGET_CLASS,
                 )}
               >
