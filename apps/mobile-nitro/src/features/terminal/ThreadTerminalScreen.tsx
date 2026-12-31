@@ -634,7 +634,6 @@ function ThreadTerminal(props: {
       ]
     : [];
 
-  const shownItems = fork?.menuItems(menuItems) ?? menuItems;
   const content = (() => {
     if (workspaceRoot === null) {
       return (
@@ -730,7 +729,7 @@ function ThreadTerminal(props: {
         theme={terminalTheme}
         appearance={appearance}
         readOnly={!canType}
-        autoFocus={canType}
+        autoFocus={canOperate}
         focusRequest={isRunning && canOperate ? keyboardFocusRequest : 0}
         captureRequest={captureRequest}
         accessory={accessory}
@@ -771,8 +770,8 @@ function ThreadTerminal(props: {
     >
       <NavigationBar
         title={{
-          text: fork?.title ?? m(msg({ context: "screen title" })`Terminal`),
-          ...(fork?.titleMenu ? { menu: fork.titleMenu } : {}),
+          text: m(msg({ context: "screen title" })`Terminal`),
+          ...fork?.header,
           subtitle: isEnvironmentReady
             ? `${getTerminalStatusLabel(
                 { status: terminal.status, hasRunningSubprocess: terminal.hasRunningSubprocess },
@@ -804,9 +803,9 @@ function ThreadTerminal(props: {
               },
             }
           : {})}
-        {...(shownItems.length === 0
+        {...(menuItems.length === 0
           ? {}
-          : { menu: { title: m(msg("Terminal options")), items: shownItems } })}
+          : { menu: { title: m(msg("Terminal options")), items: Fork.menuOf(fork, menuItems) } })}
       />
       {content}
       {fork?.footer}

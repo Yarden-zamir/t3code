@@ -81,8 +81,11 @@ const isEnded = ({ status, version }: TerminalSessionState) =>
   status === "error" || (version > 0 && (status === "exited" || status === "closed"));
 
 export interface ForkTerminalThreadView {
-  readonly title: string;
-  readonly titleMenu: ReturnType<typeof useThreadTitleMenu>;
+  /** The thread's title and its menu, in place of "Terminal". */
+  readonly header: {
+    readonly text: string;
+    readonly menu?: NonNullable<ReturnType<typeof useThreadTitleMenu>>;
+  };
   /** The server setting `terminalThreads` is off: the output shows, and nothing goes in. */
   readonly readOnly: boolean;
   /** True when the input was for this view, not for the shell. */
@@ -90,6 +93,10 @@ export interface ForkTerminalThreadView {
   readonly menuItems: (items: ReadonlyArray<MenuItem>) => ReadonlyArray<MenuItem>;
   readonly footer: ReactNode;
 }
+
+/** The terminal menu as this view shows it. */
+export const menuOf = (view: ForkTerminalThreadView | null, items: ReadonlyArray<MenuItem>) =>
+  view === null ? items : view.menuItems(items);
 
 /**
  * Fork: what the terminal screen adds while it shows the main terminal of a terminal thread, or
@@ -199,8 +206,7 @@ export function useForkTerminalThreadView(
   };
 
   return {
-    title: thread.title,
-    titleMenu,
+    header: { text: thread.title, ...(titleMenu === undefined ? {} : { menu: titleMenu }) },
     readOnly: !enabled,
     takesInput: (data) => {
       if (!enabled) return true;
