@@ -17,7 +17,7 @@ beforeEach(() => {
     NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "fork-cache-test-")),
   );
   worktree = NodePath.join(temp, "checkout");
-  NodeFS.mkdirSync(NodePath.join(worktree, "apps/mobile/android/app"), { recursive: true });
+  NodeFS.mkdirSync(NodePath.join(worktree, "apps/web"), { recursive: true });
   NodeFS.writeFileSync(NodePath.join(worktree, "pnpm-workspace.yaml"), "packages: []");
   vi.stubEnv("XDG_CACHE_HOME", NodePath.join(temp, "cache"));
   vi.stubEnv("T3_FORK_CENTRAL_BUILD_CACHE", "1");
@@ -74,9 +74,7 @@ describe("central build cache", () => {
 
   it("creates separate Vite app folders and releases the build lease on exit", () => {
     const config = NodeURL.pathToFileURL(NodePath.join(worktree, "vite.config.ts")).href;
-    const mobile = NodeURL.pathToFileURL(
-      NodePath.join(worktree, "apps/mobile/vite.config.ts"),
-    ).href;
+    const web = NodeURL.pathToFileURL(NodePath.join(worktree, "apps/web/vite.config.ts")).href;
     const helper = NodeURL.fileURLToPath(new URL("./fork-build-cache.cjs", import.meta.url));
     const output = NodeChildProcess.execFileSync(
       process.execPath,
@@ -85,17 +83,17 @@ describe("central build cache", () => {
         `const cache = require(process.argv[1]); console.log(cache.viteCacheDir(process.argv[2])); console.log(cache.viteCacheDir(process.argv[3]));`,
         helper,
         config,
-        mobile,
+        web,
       ],
       { encoding: "utf8" },
     );
     const paths = cache.workspacePaths(worktree, "vite");
     expect(output.trim().split("\n")).toEqual([
       NodePath.join(paths.folder, "root"),
-      NodePath.join(paths.folder, "apps-mobile"),
+      NodePath.join(paths.folder, "apps-web"),
     ]);
     expect(NodeFS.existsSync(NodePath.join(paths.folder, "root"))).toBe(true);
-    expect(NodeFS.existsSync(NodePath.join(paths.folder, "apps-mobile"))).toBe(true);
+    expect(NodeFS.existsSync(NodePath.join(paths.folder, "apps-web"))).toBe(true);
     expect(NodeFS.readdirSync(NodePath.join(paths.folder, "locks"))).toEqual([]);
     expect(cache.prune({ days: 0, log: quiet })).toBeGreaterThan(0);
   });
@@ -109,13 +107,8 @@ describe("central build cache", () => {
     const home = NodePath.join(temp, "home");
     NodeFS.mkdirSync(NodePath.join(home, ".git/info"), { recursive: true });
     vi.stubEnv("XDG_CACHE_HOME", NodePath.join(home, ".cache"));
-    const paths = kind === "gradle" ? cache.androidBuildLink(worktree) : record(kind, 30);
+    const paths = record(kind, 30);
     expect(paths.root.startsWith(NodePath.join(home, ".cache") + NodePath.sep)).toBe(true);
-    if (kind === "gradle") {
-      const link = NodePath.join(worktree, "apps/mobile/android/app/build");
-      expect(NodeFS.readlinkSync(link).startsWith(paths.folder + NodePath.sep)).toBe(true);
-      NodeFS.writeFileSync(NodePath.join(paths.folder, "last-used"), "0");
-    }
     expect(cache.prune({ log: quiet })).toBeGreaterThan(0);
     expect(NodeFS.existsSync(paths.folder)).toBe(false);
   });
@@ -126,9 +119,6 @@ describe("central build cache", () => {
       env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
     });
     expect(() => cache.workspacePaths(worktree, kind)).toThrow("outside the checkout");
-    if (kind === "gradle") {
-      expect(() => cache.androidBuildLink(worktree)).toThrow("outside the checkout");
-    }
     expect(cache.prune({ log: quiet })).toBe(0);
     expect(NodeFS.existsSync(paths.folder)).toBe(true);
   });
@@ -159,30 +149,6 @@ describe("central build cache", () => {
     expect(NodeFS.existsSync(paths.folder)).toBe(false);
   });
 
-  it("preserves a current generation and drops a superseded one after a clean", () => {
-    const paths = cache.androidBuildLink(worktree);
-    const link = NodePath.join(worktree, "apps/mobile/android/app/build");
-    const first = NodeFS.readlinkSync(link);
-    cache.androidBuildLink(worktree);
-    expect(NodeFS.readlinkSync(link)).toBe(first);
-    NodeFS.unlinkSync(link);
-    cache.androidBuildLink(worktree);
-    const second = NodeFS.readlinkSync(link);
-    expect(second).not.toBe(first);
-    cache.prune({ log: quiet });
-    expect(NodeFS.existsSync(first)).toBe(false);
-    expect(NodeFS.existsSync(second)).toBe(true);
-    expect(NodeFS.existsSync(paths.folder)).toBe(true);
-  });
-
-  it("does not migrate or remove an existing app build directory", () => {
-    const build = NodePath.join(worktree, "apps/mobile/android/app/build");
-    NodeFS.mkdirSync(build);
-    NodeFS.writeFileSync(NodePath.join(build, "keep"), "source");
-    expect(() => cache.androidBuildLink(worktree)).toThrow("prebuild --clean");
-    expect(NodeFS.readFileSync(NodePath.join(build, "keep"), "utf8")).toBe("source");
-  });
-
   it("protects an old folder with a running build lock", () => {
     const paths = record("vite", 30);
     NodeFS.mkdirSync(NodePath.join(paths.folder, "locks"));
@@ -208,18 +174,6 @@ describe("central build cache", () => {
     NodeFS.renameSync(worktree, NodePath.join(temp, "moved"));
     expect(cache.prune({ log: quiet })).toBeGreaterThan(0);
     expect(NodeFS.existsSync(paths.folder)).toBe(false);
-  });
-
-  it("expires an idle Android workspace without unlinking anything in the checkout", () => {
-    const paths = cache.androidBuildLink(worktree);
-    const link = NodePath.join(worktree, "apps/mobile/android/app/build");
-    const target = NodeFS.readlinkSync(link);
-    NodeFS.writeFileSync(NodePath.join(paths.folder, "last-used"), "0");
-    cache.prune({ log: quiet });
-    expect(NodeFS.readlinkSync(link)).toBe(target);
-    expect(NodeFS.existsSync(target)).toBe(false);
-    cache.androidBuildLink(worktree);
-    expect(NodeFS.existsSync(target)).toBe(true);
   });
 
   it("keeps unknown locks even when they look stale", () => {

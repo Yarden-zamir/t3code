@@ -43,6 +43,7 @@ import type { ThreadIssueLink } from "@t3tools/contracts/issue";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { issueChoiceLabels } from "@t3tools/client-runtime/issue-presentation";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { canMarkThreadUnread } from "@t3tools/client-runtime/state/thread-selection";
@@ -182,14 +183,6 @@ import {
   type SidebarRowLayout,
   type SidebarRowToken,
 } from "@t3tools/client-runtime/thread-row-layout";
-import type { MobileThreadCardLayout } from "@t3tools/contracts/slotLayout";
-import {
-  terminalThreadRowStatus,
-  terminalThreadStatusLabel,
-} from "@t3tools/client-runtime/state/fork-terminal-threads";
-import { LongPressMenu } from "../../components/LongPressMenu";
-import { ForkThreadCardLayout, forkStatusStartedAt } from "./forkThreadCardLayout";
-import { useForkThreadMenu } from "./forkPinnedSkills";
 
 interface StatusLabel {
   // Null when the icon and timer carry the status on their own.
@@ -512,19 +505,6 @@ const SHELF_COPY = {
     collapse: msg("Collapses the working threads."),
     expand: msg("Expands the working threads."),
   },
-  waiting: {
-    label: msg({ context: "thread list section" })`Waiting`,
-    count: ({ count }: { count: number }) =>
-      msg`${plural(
-        { count },
-        {
-          one: part`${{ count }} waiting thread`,
-          other: part`${{ count }} waiting threads`,
-        },
-      )}`,
-    collapse: msg("Collapses the waiting threads."),
-    expand: msg("Expands the waiting threads."),
-  },
   snoozed: {
     label: msg({ context: "thread list section" })`Snoozed`,
     count: ({ count }: { count: number }) =>
@@ -557,57 +537,40 @@ function ThreadListShelfHeader(
   props: ThreadListShelfHeaderProps & { readonly kind: keyof typeof SHELF_COPY },
 ) {
   const m = useMessages();
-  const gt = useGT();
   const copy = SHELF_COPY[props.kind];
   const sidebarPane = props.pane === "sidebar";
   const textToneClassName = sidebarPane ? "text-drawer-foreground-muted" : "text-foreground-muted";
-  // Fork: a long press also offers the toggle as a menu entry.
   return (
-    <LongPressMenu
-      entries={[
-        props.disabled
-          ? null
-          : {
-              id: "toggle",
-              title: props.expanded ? gt`Hide threads` : gt`Show threads`,
-              image: props.expanded ? "chevron.up" : "chevron.down",
-              run: props.onToggle,
-            },
-      ]}
+    <Pressable
+      accessibilityHint={m(props.expanded ? copy.collapse : copy.expand)}
+      accessibilityLabel={m(copy.count({ count: props.count }))}
+      accessibilityRole="button"
+      accessibilityState={{
+        disabled: props.disabled,
+        expanded: props.expanded,
+      }}
+      className={cn("min-h-8 flex-row items-center gap-2", sidebarPane ? "px-3" : "px-5")}
+      disabled={props.disabled}
+      onPress={props.onToggle}
+      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
     >
-      <Pressable
-        accessibilityHint={m(props.expanded ? copy.collapse : copy.expand)}
-        accessibilityLabel={m(copy.count({ count: props.count }))}
-        accessibilityRole="button"
-        accessibilityState={{
-          disabled: props.disabled,
-          expanded: props.expanded,
-        }}
-        className={cn("min-h-8 flex-row items-center gap-2", sidebarPane ? "px-3" : "px-5")}
-        disabled={props.disabled}
-        onPress={props.onToggle}
-        style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+      <Text
+        className={cn("min-w-0 flex-1 text-xs font-t3-medium", textToneClassName)}
+        numberOfLines={1}
       >
-        <Text
-          className={cn("min-w-0 flex-1 text-xs font-t3-medium", textToneClassName)}
-          numberOfLines={1}
-        >
-          {m(copy.label)}
-        </Text>
-        <Text className={cn("shrink-0 text-xs tabular-nums", textToneClassName)}>
-          {props.count}
-        </Text>
-        <SymbolView
-          name="chevron.down"
-          size={12}
-          tintColorClassName={
-            sidebarPane ? "accent-drawer-foreground-muted" : "accent-foreground-muted"
-          }
-          type="monochrome"
-          style={{ transform: [{ rotate: props.expanded ? "0deg" : "-90deg" }] }}
-        />
-      </Pressable>
-    </LongPressMenu>
+        {m(copy.label)}
+      </Text>
+      <Text className={cn("shrink-0 text-xs tabular-nums", textToneClassName)}>{props.count}</Text>
+      <SymbolView
+        name="chevron.down"
+        size={12}
+        tintColorClassName={
+          sidebarPane ? "accent-drawer-foreground-muted" : "accent-foreground-muted"
+        }
+        type="monochrome"
+        style={{ transform: [{ rotate: props.expanded ? "0deg" : "-90deg" }] }}
+      />
+    </Pressable>
   );
 }
 
@@ -615,12 +578,6 @@ export const ThreadListWorkingShelfHeader = memo(function ThreadListWorkingShelf
   props: ThreadListShelfHeaderProps,
 ) {
   return <ThreadListShelfHeader {...props} kind="working" />;
-});
-
-export const ThreadListWaitingShelfHeader = memo(function ThreadListWaitingShelfHeader(
-  props: ThreadListShelfHeaderProps,
-) {
-  return <ThreadListShelfHeader {...props} kind="waiting" />;
 });
 
 export const ThreadListSnoozedShelfHeader = memo(function ThreadListSnoozedShelfHeader(
@@ -1537,9 +1494,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   readonly environmentLabel: string | null;
   readonly environmentMachine?: EnvironmentMachineKind;
   readonly rowLayout: SidebarRowLayout;
-  /** Fork: the user-built card layout, read once by the list. Null keeps the
-      built-in card. Only the "card" variant uses it. */
-  readonly cardLayout: MobileThreadCardLayout | null;
   readonly threadSwipes?: ThreadSwipePreferences;
   readonly pane?: "screen" | "sidebar";
   readonly showTrailingDivider?: boolean;
@@ -1663,17 +1617,14 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   const grouped = props.outline !== undefined;
   const rowAppearance = getThreadListRowAppearance(theme, sidebarPane, selected);
 
-  // Fork: a terminal thread fills in an idle row from its main terminal.
-  const terminalLabel = terminalThreadStatusLabel(thread.terminal, thread.lastVisitedAt);
   const swipeContainerStyle =
     grouped && rowAppearance.swipeContainerStyle
       ? { ...rowAppearance.swipeContainerStyle, marginVertical: 0 }
       : rowAppearance.swipeContainerStyle;
 
   const rawStatus = resolveThreadListStatus(thread);
-  const status = terminalThreadRowStatus(resolveThreadListRowStatus(thread), terminalLabel);
-  const isUnread =
-    status === "ready" && (threadHasUnseenCompletion(thread) || terminalLabel === "Completed");
+  const status = resolveThreadListRowStatus(thread);
+  const isUnread = status === "ready" && threadHasUnseenCompletion(thread);
   const showsWoke = status === "ready" && props.wokeAt !== null;
   const liveSyncing = useAtomValue(staleThreadRowEnvironmentIdsAtom, (ids) =>
     ids.has(thread.environmentId),
@@ -1688,16 +1639,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     ...statusEntry,
     label: statusEntry.label === null ? null : m(statusEntry.label),
   };
-  // Fork: the card layouts show the working or waiting timer beside the status label.
-  const statusDurationStartedAt = forkStatusStartedAt(status, thread);
-  const statusDuration =
-    statusLabel !== undefined && statusDurationStartedAt !== undefined ? (
-      <ThreadListDuration
-        environmentId={thread.environmentId}
-        startedAt={statusDurationStartedAt}
-        leadingSpace={statusLabel.label !== null}
-      />
-    ) : null;
   const recede = shouldRecedeThreadListRow({
     status,
     isUnread,
@@ -1806,12 +1747,15 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         }),
       );
     if (issues.length === 1) return openIssue(firstIssue);
-    // Fork: several issues open the thread's issue list.
-    navigation.navigate("ThreadIssues", {
-      environmentId: thread.environmentId,
-      threadId: thread.id,
-    });
-  }, [firstIssue, issueBadgeLabel, navigation, thread.environmentId, thread.id, thread.issues]);
+    const labels = issueChoiceLabels(issues);
+    void Dialog.choose(
+      issueBadgeLabel,
+      issues.map((issue, index) => ({
+        text: labels[index]!,
+        onPress: () => openIssue(issue),
+      })),
+    );
+  }, [firstIssue, issueBadgeLabel, navigation, thread.environmentId, thread.issues]);
   const handleRegenerateTitle = useCallback(
     () => onRegenerateThreadTitle(thread),
     [onRegenerateThreadTitle, thread],
@@ -1963,8 +1907,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         : [],
     [gt, props.autoSettleOptOutSupported, thread.autoSettleDisabledAt],
   );
-  // Fork: "Assign to tab" (forkThreadTabMenu.ts) and the pinned skills (forkPinnedSkills.tsx).
-  const { items: tabMenuItems, skills, handle: handleTabMenu } = useForkThreadMenu(thread);
   const canTurnIntoProject = canTurnThreadIntoProject(thread);
   const groupMenuItems = useMemo<MenuAction[]>(() => {
     if (props.canGroupThreads !== true) return [];
@@ -2025,7 +1967,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       title: m(action.title),
     });
     const quickTail: MenuAction[] = [
-      ...skills,
       ...(onStartMultiSelect
         ? [
             {
@@ -2066,7 +2007,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
             } satisfies MenuAction,
           ]
         : []),
-      ...tabMenuItems,
       ...(thread.branch
         ? [
             {
@@ -2192,8 +2132,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     reorderMenuItems,
     secondaryMetaItems,
     snoozePresetActions,
-    tabMenuItems,
-    skills,
     snoozedRow,
     gt,
     m,
@@ -2206,7 +2144,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       { nativeEvent }: { readonly nativeEvent: { readonly event: string } },
       displayedPresets = snoozePresets,
     ) => {
-      if (handleTabMenu(nativeEvent.event)) return;
       if (nativeEvent.event === "select") {
         onStartMultiSelect?.(thread);
         return;
@@ -2250,6 +2187,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         const target = threadChipCopyTarget(
           { environmentId: thread.environmentId, threadId: thread.id },
           thread.title,
+          undefined,
           m,
         );
         void copyThreadReference(target).then((didCopy) => {
@@ -2300,7 +2238,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       }
     },
     [
-      handleTabMenu,
       gt,
       m,
       onNewThreadOnBranch,
@@ -2618,31 +2555,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     />
   );
 
-  // Fork: a user card layout replaces the built-in card.
-  const shownCardContent =
-    props.cardLayout === null ? (
-      cardContent
-    ) : (
-      <ForkThreadCardLayout
-        layout={props.cardLayout}
-        row={props}
-        status={status}
-        statusLabel={statusLabel}
-        statusDuration={statusDuration}
-        timeLabel={timeLabel}
-        selected={selected}
-        recede={recede}
-        isUnread={isUnread}
-        pinnedRow={pinnedRow}
-        sidebarPane={sidebarPane}
-        rowAppearance={rowAppearance}
-        pr={pr}
-        hostPressure={hostPressure}
-        providerInstance={providerInstance}
-        providerIconUrl={providerIconUrl}
-      />
-    );
-
   // Keep one View around ThreadRowLines so sync/busy opacity changes do not remount its subtree mid-tap.
   // Not collapsable: without an opacity Android drops the native view, and a quick change back can
   // leave the row's old status text on screen under the new one.
@@ -2651,7 +2563,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       collapsable={false}
       style={fadeCard ? FADED_CARD_STYLE : syncDimmed ? SYNC_DIMMED_STYLE : undefined}
     >
-      {shownCardContent}
+      {cardContent}
     </View>
   );
 
@@ -3281,7 +3193,6 @@ export function threadRowItemNode(
             size={14}
             displayName={agents.instance.displayName}
             accentColor={agents.instance.accentColor}
-            customIcon={agents.instance.customIcon}
             showBadge={agents.instance.showBadge}
             surfaceColor={tone.providerSurfaceColor}
           />

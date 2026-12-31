@@ -21,7 +21,6 @@ import { EnvironmentMatrix } from "./components/EnvironmentMatrix";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { AddProviderSheet } from "./AddProviderSheet";
-import { Accounts } from "./ForkAccounts";
 import { TextGeneratorsSection } from "./TextGeneratorsSection";
 import { ProvidersAdvancedSection } from "./ProvidersAdvancedSection";
 import { UpdateAllProviders } from "./UpdateAllProviders";
@@ -114,7 +113,6 @@ export function SettingsProviderAccountsRouteScreen() {
           </Text>
         ) : (
           <>
-            {projectSelected ? null : <Accounts online={online} />}
             {projectSelected ? null : (
               <UpdateAllProviders
                 // A failure belongs to the environments it ran on.

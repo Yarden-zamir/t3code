@@ -1,11 +1,6 @@
 import { ThreadSwipePreferences } from "@t3tools/client-runtime/state/thread-list";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import {
-  IssueInvolvement,
-  IssueListSort,
-  IssueListState,
-  IssueListFilters,
-} from "@t3tools/contracts/issue";
+import { IssueInvolvement, IssueListSort, IssueListState } from "@t3tools/contracts/issue";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { PullRequestMergeMethod } from "@t3tools/contracts/pullRequest";
 import { ReadAloudSettings } from "@t3tools/contracts/readAloud";
@@ -32,8 +27,6 @@ import {
   HostPressureDismissal,
   type HostPressureDismissals,
 } from "@t3tools/client-runtime/host-pressure-dismissals";
-import { EnvironmentTheme } from "@t3tools/contracts/server";
-import { MobileNewThreadProject } from "@t3tools/contracts/forkSettings";
 import type { AndroidNavigationStyle } from "../lib/androidNavigationStyle";
 import type { MobileFontId, MobileMonoFontId } from "../lib/fontFamilies";
 import type { ComposerEnterBehavior } from "../lib/composerEnterBehavior";
@@ -47,11 +40,9 @@ import {
   type MobileThemeId,
   type MobileThemeMode,
 } from "../lib/mobileTheme";
-import { type AppTokenPreferences, appTokenPreferences } from "./forkAppTokenPreferences";
 import * as MobileDatabase from "./mobile-database";
 import * as MobileSecureStorage from "./mobile-secure-storage";
 import { MobileStorageDecodeError, MobileStorageEncodeError } from "./mobile-storage";
-import { sanitizeVoicePreferences, type VoicePreferences } from "./forkVoicePreferences";
 
 const PREFERENCES_KEY = "t3code.preferences";
 const PREFERENCES_FALLBACK_KEY = "t3code.preferences.fallback";
@@ -71,7 +62,6 @@ export const IssueSavedView = Schema.Struct({
   assignee: Schema.NullOr(
     Schema.Struct({ login: Schema.String, name: Schema.NullOr(Schema.String) }),
   ),
-  fields: Schema.optional(IssueListFilters),
   projectId: Schema.optional(ProjectId),
   projectEnvironmentId: Schema.optional(EnvironmentId),
 });
@@ -142,28 +132,13 @@ const isThreadListFilters = Schema.is(ThreadListFilters);
 const isPullRequestActivityVisibility = Schema.is(PullRequestActivityVisibility);
 const isWorkspaceSelections = Schema.is(WorkspaceSelections);
 const isPullRequestListPreferences = Schema.is(PullRequestListPreferences);
-const isPublishedThemes = Schema.is(Schema.Array(EnvironmentTheme));
-
-/** Fork: a scratch project is kept as `scratch`, because its id differs per environment. */
-const LastNewThreadProject = Schema.Struct({
-  environmentId: EnvironmentId,
-  projectId: Schema.String,
-  scratch: Schema.Boolean,
-});
-export type LastNewThreadProject = typeof LastNewThreadProject.Type;
-const isLastNewThreadProject = Schema.is(LastNewThreadProject);
-const ScratchProjectRef = Schema.Struct({ environmentId: EnvironmentId, projectId: Schema.String });
-export type ScratchProjectRef = typeof ScratchProjectRef.Type;
-const isScratchProjectRef = Schema.is(ScratchProjectRef);
-const isMobileNewThreadProject = Schema.is(MobileNewThreadProject);
 const ThreadProject = Schema.Struct({
   environmentId: Schema.NonEmptyString,
   projectId: Schema.NonEmptyString,
 });
 const isThreadProject = Schema.is(ThreadProject);
-const isAppliedClientSettings = Schema.is(Schema.Record(Schema.String, Schema.String));
 
-export interface Preferences extends AppTokenPreferences {
+export interface Preferences {
   readonly readAloud?: ReadAloudSettings;
   readonly navigationTabOrder?: readonly string[];
   readonly hiddenNavigationTabs?: readonly string[];
@@ -251,29 +226,12 @@ export interface Preferences extends AppTokenPreferences {
   readonly threadListSettledShelfExpanded?: boolean;
   readonly threadListSnoozedShelfExpanded?: boolean;
   readonly threadListWorkingShelfExpanded?: boolean;
-  readonly threadListWaitingShelfExpanded?: boolean;
   readonly threadListCollapsedProjectFolders?: readonly string[];
   /** Thread groups collapsed or expanded away from how their section starts. */
   readonly threadListToggledGroups?: readonly string[];
   readonly threadListFilters?: ThreadListFilters;
   readonly threadSearchHistory?: ReadonlyArray<string>;
   readonly pullRequestListFilters?: PullRequestListPreferences;
-  /** Fork: the last published themes, so the app draws them before a server connects. */
-  readonly publishedThemes?: ReadonlyArray<EnvironmentTheme>;
-  /** Fork: the server `defaultTheme` that the app took last. */
-  readonly publishedDefaultThemeApplied?: string;
-  /** Fork: the project of the last new thread, for `mobileNewThreadProject: "last"`. */
-  readonly lastNewThreadProject?: LastNewThreadProject;
-  /** Fork: the project of the last thread without a project, so a new one opens without the server. */
-  readonly scratchProject?: ScratchProjectRef;
-  /** Fork: the last `mobileNewThreadProject` of a server, so a cold start uses it before connecting. */
-  readonly newThreadProjectMode?: MobileNewThreadProject;
-  /** Fork: the open sidebar tab of the home thread list. */
-  readonly sidebarTabId?: string;
-  /** Fork, MM-416: the shared client values that the app applied last. */
-  readonly machineMapAppliedClientSettings?: Readonly<Record<string, string>>;
-  /** Fork: the Android assistant panel and read aloud. */
-  readonly voice?: VoicePreferences;
   readonly workspaceSelections?: WorkspaceSelections;
   readonly pullRequestSavedViews?: ReadonlyArray<PullRequestSavedView>;
   readonly issueSavedViews?: ReadonlyArray<IssueSavedView>;
@@ -390,24 +348,15 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     threadListSettledShelfExpanded?: boolean;
     threadListSnoozedShelfExpanded?: boolean;
     threadListWorkingShelfExpanded?: boolean;
-    threadListWaitingShelfExpanded?: boolean;
     threadListCollapsedProjectFolders?: readonly string[];
     threadListToggledGroups?: readonly string[];
     threadListFilters?: ThreadListFilters;
     threadSearchHistory?: ReadonlyArray<string>;
     pullRequestListFilters?: PullRequestListPreferences;
-    publishedThemes?: ReadonlyArray<EnvironmentTheme>;
-    publishedDefaultThemeApplied?: string;
-    lastNewThreadProject?: LastNewThreadProject;
-    scratchProject?: ScratchProjectRef;
-    newThreadProjectMode?: MobileNewThreadProject;
-    sidebarTabId?: string;
-    machineMapAppliedClientSettings?: Readonly<Record<string, string>>;
-    voice?: VoicePreferences;
     workspaceSelections?: WorkspaceSelections;
     pullRequestSavedViews?: ReadonlyArray<PullRequestSavedView>;
     issueSavedViews?: ReadonlyArray<IssueSavedView>;
-  } & AppTokenPreferences = {};
+  } = {};
 
   if (isReadAloudSettings(parsed.readAloud)) preferences.readAloud = parsed.readAloud;
 
@@ -640,9 +589,6 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (typeof parsed.threadListWorkingShelfExpanded === "boolean") {
     preferences.threadListWorkingShelfExpanded = parsed.threadListWorkingShelfExpanded;
   }
-  if (typeof parsed.threadListWaitingShelfExpanded === "boolean") {
-    preferences.threadListWaitingShelfExpanded = parsed.threadListWaitingShelfExpanded;
-  }
   const uniqueKeys = (keys: readonly unknown[]) => [
     ...new Set(keys.filter((key): key is string => typeof key === "string" && key.length > 0)),
   ];
@@ -663,30 +609,6 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (isPullRequestListPreferences(parsed.pullRequestListFilters)) {
     preferences.pullRequestListFilters = parsed.pullRequestListFilters;
   }
-  if (isPublishedThemes(parsed.publishedThemes)) {
-    preferences.publishedThemes = parsed.publishedThemes;
-  }
-  if (typeof parsed.publishedDefaultThemeApplied === "string") {
-    preferences.publishedDefaultThemeApplied = parsed.publishedDefaultThemeApplied;
-  }
-  if (isLastNewThreadProject(parsed.lastNewThreadProject)) {
-    preferences.lastNewThreadProject = parsed.lastNewThreadProject;
-  }
-  if (isScratchProjectRef(parsed.scratchProject)) {
-    preferences.scratchProject = parsed.scratchProject;
-  }
-  if (isMobileNewThreadProject(parsed.newThreadProjectMode)) {
-    preferences.newThreadProjectMode = parsed.newThreadProjectMode;
-  }
-  if (typeof parsed.sidebarTabId === "string") {
-    preferences.sidebarTabId = parsed.sidebarTabId;
-  }
-  Object.assign(preferences, appTokenPreferences(parsed));
-  if (isAppliedClientSettings(parsed.machineMapAppliedClientSettings)) {
-    preferences.machineMapAppliedClientSettings = parsed.machineMapAppliedClientSettings;
-  }
-  const voice = sanitizeVoicePreferences(parsed.voice);
-  if (voice) preferences.voice = voice;
   if (isWorkspaceSelections(parsed.workspaceSelections)) {
     preferences.workspaceSelections = parsed.workspaceSelections;
   }

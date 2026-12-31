@@ -24,7 +24,7 @@ const macApp = (tag: string) =>
     notify: "on-fail",
   });
 
-// Fork: the Android APK mirror on apk.<zone> (scripts/apk-mirror/worker.js), public.
+// Fork: the Nitro APK mirror on apk.<zone> (scripts/apk-mirror/worker.js), public.
 export default defineApp(
   cfApp({
     main: "scripts/apk-mirror/worker.js",

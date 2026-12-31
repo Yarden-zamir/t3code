@@ -36,7 +36,6 @@ import {
   resolveMarkdownImageDisplaySize,
   resolveSvgImageSize,
 } from "./markdownImageSize";
-import { requestHeadersRecord, withRequestHeaders } from "../../connection/requestHeaders";
 
 /** Use known feed width immediately; later image measurement would move already-positioned rows. */
 export const MarkdownImageAvailableWidthContext = createContext(0);
@@ -61,7 +60,7 @@ async function readSvgXml(uri: string, signal: AbortSignal): Promise<string> {
     );
   }
   // expo/fetch, not the runtime HttpClient: it is the one that reads file:// URIs.
-  const response = await fetch(uri, { signal, headers: requestHeadersRecord(uri) });
+  const response = await fetch(uri, { signal });
   if (!response.ok && !(response.status === 0 && uri.startsWith("file://")))
     throw new Error(`SVG request failed: ${response.status}`);
   return response.text();
@@ -287,7 +286,7 @@ function ThreadMarkdownImageRequest(props: {
   return (
     <>
       <Image
-        source={withRequestHeaders({ uri: props.uri, cacheKey: props.cacheKey })}
+        source={{ uri: props.uri, cacheKey: props.cacheKey }}
         contentFit="contain"
         cachePolicy="memory-disk"
         accessible={false}

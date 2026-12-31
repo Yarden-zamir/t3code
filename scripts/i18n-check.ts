@@ -36,9 +36,14 @@ export const checkCatalogs = Effect.fn("i18nCheck")(function* (apps: ReadonlyArr
     const gt = yield* Effect.scoped(
       Effect.gen(function* () {
         const handle = yield* spawner.spawn(
-          ChildProcess.make("node", ["node_modules/gt/bin/main.js", "generate", "--check"], {
-            cwd,
-          }),
+          ChildProcess.make(
+            "node",
+            // Fork: apps/mobile keeps upstream's catalogs, and Nitro holds the fork's messages.
+            app === "apps/mobile"
+              ? ["../../scripts/fork-nitro-i18n.ts", "--check"]
+              : ["node_modules/gt/bin/main.js", "generate", "--check"],
+            { cwd },
+          ),
         );
         const [output, exitCode] = yield* Effect.all(
           [Stream.mkString(Stream.decodeText(handle.all)), handle.exitCode],

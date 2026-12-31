@@ -10,11 +10,7 @@ import {
 import { useId, useState } from "react";
 
 export { providerInstanceNameLabel } from "@t3tools/client-runtime/state/thread-provider-instance";
-import type { ProviderInstanceCustomIcon } from "@t3tools/contracts/projectIcon";
-import { isProviderTypeIcon } from "@t3tools/contracts/forkSettings";
 import { resolveOfficialAcpRegistryIconUrl } from "@t3tools/contracts/acpRegistry";
-import { ChosenIconView } from "./ProjectFavicon";
-import { ProviderImageIconView } from "./ProviderImageIconView";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { AppText as Text } from "./ui/AppText";
 import {
@@ -182,20 +178,11 @@ export function ProviderInstanceIcon(props: {
   /** "corner" keeps the logo centered in a fixed slot; the tab then hangs outside it. */
   readonly badgePlacement?: "inline" | "corner";
   readonly surfaceClassName?: string;
-  /** Fork: replaces the logo. An own icon also hides the badge; an icon of the kind keeps it. */
-  readonly customIcon?: ProviderInstanceCustomIcon | null | undefined;
 }) {
   const { themeAppearance } = useAppearancePreferences();
   const isDarkMode = themeAppearance === "dark";
   const size = props.size ?? 16;
   const accentColor = normalizeProviderAccentColor(props.accentColor);
-  const chosen =
-    props.customIcon?.kind === "image" ? (
-      <ProviderImageIconView icon={props.customIcon} size={size} />
-    ) : props.customIcon ? (
-      <ChosenIconView icon={props.customIcon} title={props.displayName} size={size} />
-    ) : null;
-  if (chosen && !isProviderTypeIcon(props.customIcon)) return chosen;
   const tab = providerInstanceTabMetrics(size);
   const corner = props.badgePlacement === "corner";
   const badge = props.showBadge ? (
@@ -235,7 +222,7 @@ export function ProviderInstanceIcon(props: {
   ) : null;
   return (
     <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
-      {chosen ?? <ProviderIcon iconUrl={props.iconUrl} provider={props.provider} size={size} />}
+      <ProviderIcon iconUrl={props.iconUrl} provider={props.provider} size={size} />
       {corner && badge ? (
         // An absolute view is capped at the logo width, so a wider anchor holds the tab.
         <View

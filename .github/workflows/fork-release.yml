@@ -77,7 +77,7 @@ jobs:
 
       # Fork CI saves the full Linux x64 pnpm store for each lockfile. Release jobs on
       # ubuntu-24.04 only restore it: a second Linux x64 copy (1.7 GB) per lockfile
-      # made the 10 GB cache evict the Gradle cache of Fork Android.
+      # made the 10 GB cache evict the Android build cache.
       - uses: ./.github/actions/setup-ci-deps
         with:
           install-args: --filter=t3... --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=@t3tools/scripts...

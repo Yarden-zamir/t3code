@@ -121,6 +121,7 @@ import { isDesktopLocalConnectionTarget } from "../connection/desktopLocal";
 import { useDesktopLocalBootstraps } from "../connection/useDesktopLocalBootstraps";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useActiveCopyReferenceTarget } from "../hooks/useActiveCopyReferenceTarget";
+import { configuredHostedAppUrl } from "../hostedPairing";
 import {
   copyActiveReference,
   copyThreadReference,
@@ -3367,6 +3368,7 @@ function OpenCommandPaletteDialog(props: {
           threadChipCopyTarget(
             item.threadRef,
             typeof item.title === "string" ? item.title : (item.searchTitle ?? ""),
+            configuredHostedAppUrl(),
             messages,
           ),
           { notifySuccess: true },

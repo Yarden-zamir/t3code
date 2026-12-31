@@ -173,10 +173,7 @@ describe("NativePush", () => {
       const sends = wire.filter((request) => request.url === fcm);
       expect(sends).toHaveLength(2);
       const fixture = NodeURL.fileURLToPath(
-        new URL(
-          "../../../../mobile/modules/t3-agent-notifications/android/src/test/resources/native-push.json",
-          import.meta.url,
-        ),
+        new URL("../fixtures/native-push.json", import.meta.url),
       );
       const androidData: unknown = JSON.parse(yield* fs.readFileString(fixture));
       for (const [deviceId, key, wrongKey] of [

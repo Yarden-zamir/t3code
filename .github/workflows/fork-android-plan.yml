@@ -1,13 +1,13 @@
 name: Fork Android plan
 
-# Fork Android and Fork Android Nitro call this. It finds the release that gets the APK, and decides
+# Fork Android Nitro calls this. It finds the release that gets the APK, and decides
 # whether the app changed since the newest earlier release that has an APK of the same app.
 
 on:
   workflow_call:
     inputs:
       asset:
-        description: Regular expression of the app's APK name on a release. It must not match the other app's.
+        description: Regular expression of the app's APK name on a release. It must not match t3code-<version>-android.apk, the old app's name on older releases.
         type: string
         required: true
       paths:

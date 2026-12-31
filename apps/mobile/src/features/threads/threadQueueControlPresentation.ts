@@ -16,8 +16,6 @@ export interface ThreadQueueRowControls {
   readonly dismissAccessibilityLabel: string;
   readonly displayText: string;
   readonly isEditing: boolean;
-  /** A `msg()` string; display sites resolve it. */
-  readonly sendLabel: string;
 }
 
 export function resolveThreadQueueRowControls(input: {
@@ -31,8 +29,6 @@ export function resolveThreadQueueRowControls(input: {
   readonly isSavingEdit?: boolean;
   /** A guest's message keeps the guest's words; the owner can cancel it, not rewrite it. */
   readonly isGuestMessage?: boolean;
-  /** The active run is a compaction, so sending stops it. */
-  readonly promoteSkipsCompaction?: boolean;
   readonly text: string;
 }): ThreadQueueRowControls {
   const mutationEnabled = !input.busy;
@@ -59,8 +55,6 @@ export function resolveThreadQueueRowControls(input: {
           ),
         ).trim(),
     isEditing,
-    sendLabel:
-      input.promoteSkipsCompaction === true ? msg("Skip compaction and send") : msg("Send now"),
   };
 }
 

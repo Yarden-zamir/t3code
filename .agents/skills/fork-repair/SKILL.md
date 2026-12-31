@@ -56,6 +56,9 @@ options.
   as two runs. If a run still stops, run it again with `--from-chunk <n>` at its first chunk
   without a result. Use the same filters and chunk size. The script rejects a resume point past
   the last chunk, including any explicit resume with an empty selection.
+- `apps/mobile` is upstream's, unchanged, so a merge takes its files without a conflict. When
+  `vp run i18n:check` fails for `apps/mobile`, run `vp run i18n:generate` in `apps/mobile-nitro`,
+  which holds the fork's phone texts. See [The old phone app](../../../docs/fork/operations.md#the-old-phone-app).
 - `shared_files.py` and `checks.py` need `upstream/main`. Run
   `git fetch --no-tags upstream main` first.
 - The scripts call the existing `scripts/fork-*.ts` tools. They only run steps in order and

@@ -23,8 +23,6 @@ import {
   useNativeLayoutMetrics,
 } from "../native/native-layout-metrics";
 import type { ScaledTextRole } from "../features/settings/appearance/useScaledTextRole";
-import { cn } from "../lib/cn";
-import { useThemeRadius, useThemeRaised } from "../lib/forkThemeStyle";
 import { MOBILE_TYPOGRAPHY } from "../lib/typography";
 import { useUniwindTheme } from "../lib/useUniwindTheme";
 import { GlassSurface } from "./ui/GlassSurface";
@@ -201,11 +199,8 @@ export function ComposerSurface(props: {
   readonly tone?: "warning";
 }) {
   const colors = useUniwindTheme();
-  // Fork: a published theme sets the radius, the outline and the shadow (lib/forkThemeStyle.ts).
-  const targetBorderRadius = useThemeRadius(
-    typeof props.style.borderRadius === "number" ? props.style.borderRadius : 0,
-  );
-  const raised = useThemeRaised();
+  const targetBorderRadius =
+    typeof props.style.borderRadius === "number" ? props.style.borderRadius : 0;
   const shouldAnimate = props.animateLayout !== false && Platform.OS !== "android";
   const animatedBorderRadius = useDerivedValue(() =>
     shouldAnimate
@@ -225,25 +220,21 @@ export function ComposerSurface(props: {
   // Animate every native frame or glass and content jump to final height inside the clip.
   return (
     <Animated.View
-      className={cn(
-        Platform.OS === "android" || raised.style
-          ? undefined
-          : "shadow-[0_6px_28px] shadow-adaptive-black-a15-a35",
-        raised.className,
-      )}
+      className={
+        Platform.OS === "android" ? undefined : "shadow-[0_6px_28px] shadow-adaptive-black-a15-a35"
+      }
       layout={layoutTransition}
       style={[
         animatedShapeStyle,
         {
           overflow: "hidden",
         },
-        raised.style,
       ]}
     >
       <AnimatedGlassSurface
         chrome="none"
         fallbackColor={colors["--color-composer-surface"]}
-        fallbackClassName={raised.className ? undefined : "border border-composer-border"}
+        fallbackClassName="border border-composer-border"
         glassEffectStyle="regular"
         pointerEvents="none"
         tintColor="transparent"

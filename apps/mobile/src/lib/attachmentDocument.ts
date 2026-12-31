@@ -39,7 +39,6 @@ import {
 } from "../state/assets";
 import { useShownValue } from "./useShownValue";
 import { attachmentDocumentPresentation } from "./attachmentDocumentPresentation";
-import { requestHeadersRecord } from "../connection/requestHeaders";
 
 const isLocalUri = (uri: string) => /^(file|content):/.test(uri);
 
@@ -77,7 +76,6 @@ async function readAttachmentText(
   const response = await fetch(target, {
     signal,
     headers: {
-      ...requestHeadersRecord(target),
       ...(key.sizeBytes > 0 ? { Range: `bytes=0-${FILE_TEXT_PREVIEW_MAX_BYTES}` } : {}),
       ...(key.revision > 0 ? { "Cache-Control": "no-cache" } : {}),
     },

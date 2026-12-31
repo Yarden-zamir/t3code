@@ -18,6 +18,8 @@ import * as Atom from "effect/reactivity/Atom";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { mobilePreferencesAtom } from "../../state/preferences";
+import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
+import { createThreadVisitTracker } from "@t3tools/client-runtime/state/thread-visits";
 import {
   useChildThreadInputs,
   useEnvironmentServerConfig,
@@ -175,6 +177,7 @@ import {
   type LayoutVariant,
 } from "../../lib/layout";
 import { editPendingThreadMessage } from "../../state/edit-pending-thread-message";
+import { environmentCatalog } from "../../connection/catalog";
 import { useThreadDevicePreviewCount } from "../../state/device";
 import { ThreadBrowserFloat } from "../browser/ThreadBrowserFloat";
 import { previewEnvironment, useThreadServerBrowserTabCount } from "../../state/preview";
@@ -192,6 +195,7 @@ import {
 } from "../../state/thread-composer-error";
 import {
   environmentThreadDetails,
+  environmentThreadShells,
   threadActiveAgentCountAtom,
   threadEnvironment,
 } from "../../state/threads";
@@ -267,13 +271,9 @@ import type { ThreadContentPresentation } from "./threadContentPresentation";
 import { resolveThreadFeedSubmissionAnchor } from "./thread-feed-scroll-position";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
+import { threadOpens } from "../../state/threadOpens";
 import { reviewPrompt } from "../app-store/reviewPrompt";
 import { McpServerIconsProvider } from "./McpServerIconsContext";
-import { ForkCanvasPattern } from "../settings/appearance/ForkCanvasPattern";
-import { threadVisitTracker } from "./threadVisitTracker";
-import type { ForkMessageLinkRequest } from "./forkMessageLinks";
-import { connectionNoticeAction } from "../connection/connectionNoticeAction";
-import { usePairAgain } from "../connection/forkPairAgain";
 
 export interface ThreadDetailScreenProps {
   readonly draftMode?: {
@@ -332,10 +332,6 @@ export interface ThreadDetailScreenProps {
   readonly respondingUserInputId: RuntimeRequestId | null;
   readonly connectionStateLabel: EnvironmentConnectionPhase;
   readonly historyControls?: ThreadFeedHistoryControls;
-  /** Fork: a message link's target. See forkMessageLinks. */
-  readonly forkMessageLink?: ForkMessageLinkRequest | undefined;
-  /** Fork: false while the thread history still syncs, so message links wait for it. */
-  readonly forkThreadSynced?: boolean;
   readonly activeThreadBusy: boolean;
   readonly canStopThread: boolean;
   readonly queuedRunEdit: QueuedRunEdit | null;
@@ -439,6 +435,35 @@ const USER_INPUT_TOGGLE_TIMING = {
   duration: USER_INPUT_TOGGLE_DURATION_MS,
   easing: Easing.out(Easing.cubic),
 };
+
+// A scheduled wake can happen without a newer server update, so the tracker
+// is told when one takes effect. The shell's updatedAt ticks while a run
+// streams; the tracker follows it outside React.
+const wakeAwareVisitShell = Atom.family((key: string) => {
+  const ref = parseThreadKey(key);
+  return Atom.make((get) => {
+    const shell = get(environmentThreadShells.threadShellAtom(ref));
+    if (shell === null) return null;
+    const nowMs = Date.now();
+    const wokeAt = threadWokeAt(shell, { now: new Date(nowMs).toISOString() });
+    const wakeAtMs = shell.snoozedUntil == null ? NaN : Date.parse(shell.snoozedUntil);
+    if (wokeAt === null && wakeAtMs > nowMs) {
+      const timer = setTimeout(
+        () => get.refreshSelf(),
+        Math.min(wakeAtMs - nowMs + 50, 2_147_483_647),
+      );
+      get.addFinalizer(() => clearTimeout(timer));
+    }
+    return { ...shell, wokeAt };
+  }).pipe(Atom.withLabel(`mobile-thread-visit-shell:${key}`));
+});
+
+const threadVisitTracker = createThreadVisitTracker({
+  threadOpens,
+  threadShellAtom: (ref) => wakeAwareVisitShell(threadKey(ref)),
+  sessionGenerationAtom: environmentCatalog.sessionGenerationAtom,
+  visit: threadEnvironment.visit,
+});
 
 // Past the composer's 180 ms height animation.
 const COMPOSER_HEIGHT_SETTLE_MS = 220;
@@ -880,7 +905,6 @@ function ThreadDetailBody(
   };
   const tasks = props.selectedThread.pendingBackgroundTasks;
   const { userAction, background } = splitPendingBackgroundWork(tasks, messages);
-  const pairAgain = usePairAgain();
   const extensionStatus = props.extensionStatuses?.length
     ? {
         label: `Pi · ${props.extensionStatuses.map((status) => status.text).join(" · ")}`,
@@ -996,14 +1020,7 @@ function ThreadDetailBody(
         connectionError: props.connectionError,
         connectionState: props.connectionStateLabel,
         environmentLabel: props.environmentLabel,
-        // Fork: a refused pairing opens Add environment instead of retrying (forkPairAgain.ts).
-        onReconnect:
-          connectionNoticeAction({
-            phase: props.connectionStateLabel,
-            error: props.connectionError,
-          }) === "pair-again"
-            ? pairAgain
-            : props.onReconnectEnvironment,
+        onReconnect: props.onReconnectEnvironment,
       },
       messages,
     );
@@ -1873,8 +1890,6 @@ function ThreadDetailBody(
         (showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : FEED_END_GAP),
     contentMaxWidth,
     historyControls: props.historyControls,
-    forkMessageLink: props.forkMessageLink,
-    forkThreadSynced: props.forkThreadSynced,
     contentSideInsets: deriveContentSideInsets(nativeMetrics),
     layoutVariant,
     usesAutomaticContentInsets: props.usesAutomaticContentInsets,
@@ -1920,7 +1935,6 @@ function ThreadDetailBody(
                 : "absolute inset-0 bg-screen"
             }
           />
-          <ForkCanvasPattern />
           <RenderErrorBoundary
             key={selectedThreadKey}
             resetKeys={[props.threadCwd]}

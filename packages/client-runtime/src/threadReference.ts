@@ -29,6 +29,8 @@ export interface ThreadReferenceCopyTarget {
 export function threadChipCopyTarget(
   threadRef: ScopedThreadRef,
   title: string,
+  /** Fork: unused, kept so that upstream's callers compile. */
+  _hostedAppUrl?: string,
   resolve: M = mSource,
 ): ThreadReferenceCopyTarget {
   const record = threadContextRecord(threadRef, title);
@@ -68,5 +70,5 @@ export function resolveThreadReferenceCopyTarget(
         successTitle: resolve(msg("PR link copied")),
         failureTitle: resolve(msg("Failed to copy PR link")),
       }
-    : threadChipCopyTarget(input.threadRef, input.title, resolve);
+    : threadChipCopyTarget(input.threadRef, input.title, undefined, resolve);
 }

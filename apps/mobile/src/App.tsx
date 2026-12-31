@@ -1,9 +1,6 @@
 import { installPermissionUpdateNotice } from "./features/connection/permissionUpdateNotice";
-import { ForkSharedClientSettings } from "./features/settings/ForkSharedClientSettings";
-import { installForkNativePush } from "./features/agent-awareness/forkNativePush";
 import { installComposerAttachmentUploads } from "./state/composer-attachment-uploads";
 import { installThreadOutboxDelivery } from "./state/threadOutboxDelivery";
-import { installCacheWarmup } from "./state/forkCacheWarmup";
 import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
 import { requireNativeModule } from "expo";
@@ -80,7 +77,6 @@ import {
   consumeInitialAppURL,
   restoreDraftLinkState,
   shouldHandleAppLink,
-  threadLinkAsAppLink,
   takeCachedAndroidNotificationPath,
 } from "./lib/appLinking";
 import { consumeAndroidLaunchIntent } from "./native/androidLaunchIntent";
@@ -186,26 +182,24 @@ const appLinking = {
   ],
   config: { initialRouteName: "Home" },
   filter: (url: string) => shouldHandleAppLink(url, hasCloudPublicConfig()),
-  getInitialURL: async () => {
-    const url = await consumeInitialAppURL({
+  ...(Platform.OS === "android" && {
+    subscribe(listener: (url: string) => void) {
+      const subscription = Linking.addEventListener("url", ({ url }) => {
+        if (rootNavigationRef.isReady()) takeCachedAndroidNotificationPath(Linking, url);
+        listener(url);
+      });
+      return () => subscription.remove();
+    },
+  }),
+  getInitialURL: async () =>
+    (await consumeInitialAppURL({
       getInitialURL: () => Linking.getInitialURL(),
       clearInitialURL: () => Linking.clearInitialURL(),
       consumeNativeLaunchIntent: (url) =>
         Platform.OS === "ios" ? consumeIosLaunchURL(url) : consumeAndroidLaunchIntent("url"),
       cloudConfigured: hasCloudPublicConfig(),
       isAndroid: Platform.OS === "android",
-    });
-    return url === null ? await launchWorkspaceURL() : threadLinkAsAppLink(url);
-  },
-  subscribe: (listener: (url: string) => void) => {
-    const subscription = Linking.addEventListener("url", ({ url }) => {
-      if (Platform.OS === "android" && rootNavigationRef.isReady()) {
-        takeCachedAndroidNotificationPath(Linking, url);
-      }
-      listener(threadLinkAsAppLink(url));
-    });
-    return () => subscription.remove();
-  },
+    })) ?? (await launchWorkspaceURL()),
   getActionFromState: (
     state: Parameters<typeof getActionFromState>[0],
     options: Parameters<typeof getActionFromState>[1],
@@ -303,7 +297,6 @@ const appServiceDisposers = [
   installSubscriptionUsageRefresh(),
   installPermissionUpdateNotice(),
   installThreadOutboxDelivery(),
-  installCacheWarmup(),
   installIdleThreadPages(),
   installComposerAttachmentUploads(),
   startIncomingShareInbox(),
@@ -312,8 +305,6 @@ const appServiceDisposers = [
   installAppUpdateChecks(),
   installStoreUpdateChecks(),
   installShowcaseCapture(rootPathnameFromState),
-  // Fork: native push from fork servers in the fork APK.
-  installForkNativePush(),
 ];
 disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.hot, () => {
   for (const dispose of appServiceDisposers) dispose();
@@ -457,7 +448,6 @@ function AppContent() {
       {hasCloudPublicConfig() ? <ConnectLaunch /> : <SplashScreenCoordinator />}
       <QuickActionsLanguage />
       <SubscriptionUsageCoordinator />
-      <ForkSharedClientSettings />
       <ConnectDeviceApprovalCoordinator />
       <GestureHandlerRootView
         className="flex-1"

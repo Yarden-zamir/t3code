@@ -1,11 +1,10 @@
 import { useGT, useMessages } from "gt-react-native";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
-  ARROW_LINKS_EMPTY,
-  arrowLinkStatus,
-  MANUAL_PEER_LINKS,
-} from "@t3tools/client-runtime/fork/arrowLinks";
-import { type LinkDraft, renewLinkDraft } from "@t3tools/client-runtime/link-form";
+  type LinkDraft,
+  peerLinkStatusText,
+  renewLinkDraft,
+} from "@t3tools/client-runtime/link-form";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { peerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
 import {
@@ -94,11 +93,8 @@ export function LinkedEnvironmentsList(props: {
       };
     }, [hasLinks]),
   );
-  const canLink =
-    useAtomValue(peerLinkEnvironment.link.permissionAtom(props.environmentId)) && MANUAL_PEER_LINKS;
-  const canUnlink =
-    useAtomValue(peerLinkEnvironment.unlink.permissionAtom(props.environmentId)) &&
-    MANUAL_PEER_LINKS;
+  const canLink = useAtomValue(peerLinkEnvironment.link.permissionAtom(props.environmentId));
+  const canUnlink = useAtomValue(peerLinkEnvironment.unlink.permissionAtom(props.environmentId));
   const unlink = useAtomCommand(peerLinkEnvironment.unlink, {
     label: "unlink environment",
     reportFailure: false,
@@ -203,8 +199,8 @@ export function LinkedEnvironmentsList(props: {
       case "link": {
         const { link } = item;
         const health = peerLinkHealth(link, now);
-        const status = arrowLinkStatus(link, health);
-        const healthy = health.kind === "reachable";
+        const status = peerLinkStatusText(health, m);
+        const healthy = health.kind === "reachable" && health.expiresInDays === null;
         return (
           <ListRow
             icon={LINK_SYMBOL}
@@ -239,9 +235,7 @@ export function LinkedEnvironmentsList(props: {
       renderItem={renderItem}
       ListFooterComponent={
         <Text textRole="footnote" className="px-4 pt-2 text-foreground-muted">
-          {links.data?.links.length === 0
-            ? ARROW_LINKS_EMPTY
-            : gt`Agents on ${{ environment: props.environmentLabel }} can work with threads there.`}
+          {gt`Agents on ${{ environment: props.environmentLabel }} can work with threads there.`}
         </Text>
       }
     />

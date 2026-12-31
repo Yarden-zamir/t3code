@@ -1070,15 +1070,14 @@ function ModelRail() {
             >
               {model ? (
                 <View style={{ opacity: selected ? 1 : 0.72 }}>
-                  {model.providerBadge?.showBadge || model.providerBadge?.customIcon ? (
+                  {model.providerBadge?.showBadge ? (
                     <ProviderInstanceIcon
                       provider={model.providerDriver}
                       iconUrl={model.providerIconUrl}
                       displayName={model.providerLabel}
                       accentColor={model.providerBadge?.accentColor}
-                      customIcon={model.providerBadge.customIcon}
                       badgeText={model.providerBadge.initials}
-                      showBadge={model.providerBadge.showBadge}
+                      showBadge
                       surfaceClassName={selected ? "border-grouped-card" : "border-screen"}
                       size={24}
                     />
@@ -1209,11 +1208,9 @@ function ThreadSettingsMainContent(props: {
           className="flex-row items-center gap-[6px] px-[14px] pt-[5px] pb-[6px]"
         >
           {model ? (
-            <ProviderInstanceIcon
+            <ProviderIcon
               provider={model.providerDriver}
               iconUrl={model.providerIconUrl}
-              displayName={model.providerLabel}
-              customIcon={model.providerBadge?.customIcon}
               size={15}
             />
           ) : (

@@ -2,8 +2,6 @@ import type { ExpoConfig } from "expo/config";
 
 import { BRAND_ASSET_PATHS } from "../../scripts/lib/brand-assets.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
-import { withForkAndroidIcon } from "./src/lib/forkAndroidIcon.ts";
-import { FORK_THEME_FONT_PLUGIN_FILES } from "./src/lib/forkThemeFonts.ts";
 
 type AppVariant = "development" | "preview" | "production";
 
@@ -53,7 +51,7 @@ const DEVELOPMENT_ASSETS = {
 
 const PREVIEW_ASSETS = {
   appIcon: fromRepoRoot(BRAND_ASSET_PATHS.nightlyIosIconPng),
-  iosIcon: fromRepoRoot(BRAND_ASSET_PATHS.nightlyIosIconPng),
+  iosIcon: fromRepoRoot(BRAND_ASSET_PATHS.nightlyIconComposerProject),
   androidAdaptiveForeground,
   androidAdaptiveBackgroundColor: "#111533",
   androidAdaptiveBackgroundImage: "./assets/android-icon-background-nightly.png",
@@ -77,7 +75,6 @@ const VARIANT_CONFIG = {
   development: {
     appName: "T3 Code Dev",
     scheme: "t3code-dev",
-    threadLinkScheme: "t3-thread-dev",
     iosBundleIdentifier: "com.t3tools.t3code.dev",
     androidPackage: "com.t3tools.t3code.dev",
     relyingParty: "clerk.t3.codes",
@@ -86,8 +83,6 @@ const VARIANT_CONFIG = {
   preview: {
     appName: "T3 Code Preview",
     scheme: "t3code-preview",
-    // The fork APK is the preview variant, so it claims the thread link scheme itself.
-    threadLinkScheme: "t3-thread",
     iosBundleIdentifier: "com.t3tools.t3code.preview",
     androidPackage: "com.t3tools.t3code.preview",
     relyingParty: "clerk.t3.codes",
@@ -96,7 +91,6 @@ const VARIANT_CONFIG = {
   production: {
     appName: "T3 Code",
     scheme: "t3code",
-    threadLinkScheme: "t3-thread",
     iosBundleIdentifier: "com.t3tools.t3code",
     androidPackage: "com.t3tools.t3code",
     relyingParty: "clerk.t3.codes",
@@ -117,18 +111,7 @@ function resolveAppVariant(value: string | undefined): AppVariant {
   }
 }
 
-// Fork: the fork APK (scripts/fork-android-apk.sh sets T3CODE_ANDROID_PACKAGE) gets the fork icon.
-const variant = repoEnv.T3CODE_ANDROID_PACKAGE
-  ? withForkAndroidIcon(VARIANT_CONFIG[APP_VARIANT])
-  : VARIANT_CONFIG[APP_VARIANT];
-// The fork APK installs next to the store app, so it sets its own package and version code.
-const androidPackage = repoEnv.T3CODE_ANDROID_PACKAGE?.trim() || variant.androidPackage;
-const androidVersionCode = repoEnv.T3CODE_ANDROID_VERSION_CODE
-  ? Number(repoEnv.T3CODE_ANDROID_VERSION_CODE)
-  : undefined;
-if (androidVersionCode !== undefined && !Number.isSafeInteger(androidVersionCode)) {
-  throw new Error("T3CODE_ANDROID_VERSION_CODE must be an integer.");
-}
+const variant = VARIANT_CONFIG[APP_VARIANT];
 // Copied thread links open the app. app.t3.codes/.well-known lists every variant's identifiers.
 const HOSTED_APP_HOST = "app.t3.codes";
 const iosBundleIdentifier = isIosPersonalTeamBuild
@@ -257,8 +240,7 @@ const config: ExpoConfig = {
   name: variant.appName,
   slug: "t3-code",
   platforms: ["ios", "android"],
-  // The app scheme stays first: native code reads it as the scheme of the app.
-  scheme: [variant.scheme, variant.threadLinkScheme],
+  scheme: variant.scheme,
   version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.6.4",
   runtimeVersion: {
     // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
@@ -321,8 +303,7 @@ const config: ExpoConfig = {
   },
   android: {
     icon: variant.assets.appIcon,
-    package: androidPackage,
-    ...(androidVersionCode !== undefined ? { versionCode: androidVersionCode } : {}),
+    package: variant.androidPackage,
     ...(repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE
       ? { googleServicesFile: repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE }
       : {}),
@@ -351,7 +332,6 @@ const config: ExpoConfig = {
     favicon: variant.assets.appIcon,
   },
   plugins: [
-    "./plugins/fork-central-build-cache.cjs",
     "expo-asset",
     [
       "expo-font",
@@ -361,7 +341,6 @@ const config: ExpoConfig = {
             dmSansFonts.regular,
             dmSansFonts.medium,
             dmSansFonts.bold,
-            ...FORK_THEME_FONT_PLUGIN_FILES.ios,
             mesloFonts.regular,
             mesloFonts.bold,
           ],
@@ -385,7 +364,6 @@ const config: ExpoConfig = {
                 { path: dmSansFonts.bold, weight: 700 },
               ],
             },
-            ...FORK_THEME_FONT_PLUGIN_FILES.android,
             {
               // One family for both weights, as on iOS, so fontWeight picks the bold file.
               fontFamily: "MesloLGS-NF-Regular",
@@ -522,8 +500,6 @@ const config: ExpoConfig = {
   extra: {
     appVariant: APP_VARIANT,
     iosPersonalTeamBuild: isIosPersonalTeamBuild,
-    // Fork: the fork APK gets native push from fork servers instead of the relay.
-    forkApk: Boolean(repoEnv.T3CODE_ANDROID_PACKAGE),
     relay: {
       url: repoEnv.T3CODE_RELAY_URL ?? null,
     },

@@ -14,7 +14,6 @@ import {
   type SearchTermsMatch,
   type ThreadSearchSubject,
 } from "@t3tools/shared/paletteSearch";
-import { parseCommandPaletteQuery } from "@t3tools/shared/forkPaletteQuery";
 
 export interface CommandPaletteItem {
   readonly key: string;
@@ -56,12 +55,9 @@ export function filterCommandPaletteItems(
   /** The key of the message match that leads; see `leadFor`. */
   leadKey: string | null = null,
 ): CommandPaletteResult[] {
-  const { filter, search } = parseCommandPaletteQuery(query);
-  const actionsOnly = filter === "actions";
-  const normalizedQuery = foldSearchQuery(filter ? search : query);
-  // Fork: `@` keeps only threads.
-  const keptKind = actionsOnly ? "action" : filter === "threads" ? "thread" : null;
-  const candidates = keptKind ? items.filter((item) => item.kind === keptKind) : items;
+  const actionsOnly = query.startsWith(">");
+  const normalizedQuery = foldSearchQuery(actionsOnly ? query.slice(1) : query);
+  const candidates = actionsOnly ? items.filter((item) => item.kind === "action") : items;
   if (!normalizedQuery) return candidates.filter((item) => item.kind !== "project");
 
   // On equal match classes, groups keep this order, as on web.

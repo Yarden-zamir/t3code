@@ -7,7 +7,6 @@ export { issueSearchQuery, unofferedIssueFilters } from "@t3tools/client-runtime
 export const issueListFiltersAtom = Atom.make<IssueListFilters>({
   labels: [],
   assignee: null,
-  fields: {},
 }).pipe(Atom.keepAlive, Atom.withLabel("mobile:issues:list-filters"));
 
 /** Shared across compact and split issue lists so workspace layout changes keep the selected project. */
