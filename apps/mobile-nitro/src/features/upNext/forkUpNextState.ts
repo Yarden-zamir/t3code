@@ -186,6 +186,7 @@ const snapshotAtom = Atom.make((get): UpNextSnapshot | null => {
   const shells = get(shellsAtom);
   const route = get(activeNavigationRouteAtom).threadRef;
   const routeKey = route === null ? null : scopedThreadKey(route);
+  const live = route === null ? null : get(liveRequestsAtom(routeKey));
   const projects = get(environmentProjects.projectsAtom);
   const context = buildThreadRuleContext(projects, get(clockAtom));
   const shared = get(sharedSettingsAtom);
@@ -214,8 +215,13 @@ const snapshotAtom = Atom.make((get): UpNextSnapshot | null => {
     routeKey,
     openKey: route === null ? null : scopedThreadKey(resolveListedAncestorThreadRef(route, shells)),
     fromList: false,
-    live: route === null ? null : get(liveRequestsAtom(routeKey)),
-    phase: route === null ? null : (get(shownConnectionPhaseAtom(route.environmentId)) ?? null),
+    live,
+    // A side chat that a link opened can stay out of the list of threads. Once its chat is there,
+    // nothing else is to come, so the button does not wait for the machine.
+    phase:
+      route === null || live !== null
+        ? null
+        : (get(shownConnectionPhaseAtom(route.environmentId)) ?? null),
     machines: [],
     projects: [],
     navigate: ({ environmentId, threadId }: ScopedThreadRef) =>
