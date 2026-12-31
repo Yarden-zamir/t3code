@@ -6,9 +6,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { buildPendingUserInputAnswers } from "@t3tools/client-runtime/state/pending-user-input";
-import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
+import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
 import { userInputDraftKey } from "@t3tools/client-runtime/state/thread-requests";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
@@ -23,9 +24,9 @@ import {
   readComposerDraft,
   waitForComposerDraftsLoaded,
 } from "../../state/composerDrafts.ts";
-import { sendOnward } from "../../state/forkOnward.ts";
+import { sendOnward, type SendProblem, sendProblem } from "../../state/forkOnward.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { readEnvironmentScope } from "../../state/server.ts";
+import { environmentSession, readEnvironmentScope } from "../../state/server.ts";
 import {
   respondingRequestsAtom,
   submitUserInput,
@@ -34,6 +35,12 @@ import {
 } from "../../state/threadRequests.ts";
 import { environmentThreadDetails, environmentThreadShells } from "../../state/threads.ts";
 import { confirm } from "../../ui/uikit.ts";
+import {
+  answerStep,
+  guardAfterChange,
+  type GuardedDraft,
+  guardOnOpen,
+} from "./forkUpNextSend.logic.ts";
 import { upNext, upNextAtom } from "./forkUpNextState.ts";
 
 interface ScreenComposer {
@@ -62,56 +69,73 @@ const contentOf = (text: string, files: ReadonlyArray<{ readonly id: string }>) 
 const readContent = (key: string) =>
   contentOf(readComposerDraft(key).text, readDraftAttachments(key));
 
-/** Drafts that the user did not touch since they came into view, as they were then. */
-const untouchedAtom = Atom.make<Readonly<Record<string, string>>>({}).pipe(Atom.keepAlive);
+/** The drafts that the button does not send, by thread. */
+const guardsAtom = Atom.make<Readonly<Record<string, GuardedDraft>>>({}).pipe(Atom.keepAlive);
 
-function setUntouched(key: string, content: string | null): void {
-  const { [key]: _, ...rest } = appAtomRegistry.get(untouchedAtom);
-  appAtomRegistry.set(untouchedAtom, content === null ? rest : { ...rest, [key]: content });
+function setGuard(key: string, guard: GuardedDraft | undefined): void {
+  const { [key]: before, ...rest } = appAtomRegistry.get(guardsAtom);
+  if (before === guard) return;
+  appAtomRegistry.set(guardsAtom, guard === undefined ? rest : { ...rest, [key]: guard });
 }
+const readGuard = (key: string) => appAtomRegistry.get(guardsAtom)[key];
 
 /**
  * Whether the button sends what is in the composer. A draft that waited in the thread when the
  * button opened it, that was read from the disk later, or that came back after a failed send stays
- * unsent until the user changes its text or its files.
+ * unsent until the user changes its text or its files. The send button of the composer sends it.
  */
 export function useSendsDraft(key: string): boolean {
   const text = useAtomValue(composerDraftsAtom, (drafts) => drafts[key]?.text ?? "");
   const files = useAtomValue(draftAttachmentsAtom(key));
-  const untouched = useAtomValue(untouchedAtom, (all) => all[key]);
+  const guard = useAtomValue(guardsAtom, (all) => all[key]);
   const isReady = useAtomValue(composerDraftsReadyAtom);
-  const [isPassing] = useState(
+  const [openedByButton] = useState(
     () => !isReady || appAtomRegistry.get(upNextAtom).passingDraft === key,
   );
-  const [isNoted, setIsNoted] = useState(!isPassing);
+  const [isNoted, setIsNoted] = useState(false);
+  const content = contentOf(text, files);
   useEffect(() => {
-    if (!isPassing) return setUntouched(key, null);
     let isOpen = true;
+    const note = () => {
+      if (!isOpen) return;
+      setGuard(key, guardOnOpen(readGuard(key), readContent(key), openedByButton));
+      setIsNoted(true);
+    };
+    if (!openedByButton) note();
     // The files of a draft follow its text in the same turn.
-    void waitForComposerDraftsLoaded()
-      .then(() => new Promise((resolve) => setTimeout(resolve, 0)))
-      .then(() => {
-        if (!isOpen) return;
-        setUntouched(key, readContent(key));
-        setIsNoted(true);
-      });
+    else
+      void waitForComposerDraftsLoaded()
+        .then(() => new Promise((resolve) => setTimeout(resolve, 0)))
+        .then(note);
     return () => {
       isOpen = false;
     };
-  }, [key, isPassing]);
+  }, [key, openedByButton]);
+  useEffect(() => {
+    if (isNoted) setGuard(key, guardAfterChange(readGuard(key), content));
+  }, [key, isNoted, content]);
   const hasContent = text.trim() !== "" || files.length > 0;
-  return hasContent && isNoted && untouched !== contentOf(text, files);
+  return hasContent && isNoted && guard?.content !== content;
 }
 
 /**
- * Says that a message did not arrive. It needs nothing of the list, which can be off by now. A
- * dialog, because a toast is gone after three seconds, and nobody waits for this one.
+ * Says that a message did not arrive, or that nobody confirmed it. It needs nothing of the list,
+ * which can be off by now. A dialog, because a toast is gone after three seconds, and nobody waits
+ * for this one.
  */
-async function tellNotSent(threadRef: ScopedThreadRef, title: string | undefined): Promise<void> {
+async function tellProblem(
+  threadRef: ScopedThreadRef,
+  title: string | undefined,
+  problem: SendProblem,
+): Promise<void> {
   const { environmentId, threadId } = threadRef;
+  const isRefused = problem === "refused";
+  const hint = isRefused
+    ? null
+    : m(msg("Delivery is unconfirmed. The original message may still arrive."));
   const opens = await confirm({
-    title: m(msg("Message not sent")),
-    message: title ?? "",
+    title: isRefused ? m(msg("Message not sent")) : m(msg("Message may not have been sent")),
+    message: [title, hint].filter(Boolean).join("\n\n"),
     confirmText: m(msg("Open thread")),
   });
   if (opens) openAppLink({ kind: "thread", environmentId, threadId });
@@ -126,39 +150,50 @@ function planOnward(threadRef: ScopedThreadRef, answers: string | null) {
   return {
     left: () => goOn?.(),
     // The composer that sent it shows the error itself while it is there.
-    failed: () => {
+    failed: (problem: SendProblem) => {
       if (screen === undefined || composers.get(key)?.screen !== screen)
-        void tellNotSent(threadRef, title);
+        void tellProblem(threadRef, title, problem);
     },
   };
 }
 
-/** Sends the picked answers of the open question. False when there is nothing complete to send. */
+/** The picks of a question whose answer failed after it left, as they were then. */
+const failedPicks = new WeakSet<object>();
+
+function readPermission(environmentId: EnvironmentId) {
+  if (readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return "granted";
+  const session = appAtomRegistry.get(environmentSession.sessionStateAtom(environmentId));
+  return sessionDeniesScope(session, AuthOrchestrationOperateScope) ? "denied" : "unknown";
+}
+
+/** Sends the picked answers of the open question. False when the button may pass the question. */
 function answerAndGoOn(threadRef: ScopedThreadRef): boolean {
   const { environmentId, threadId } = threadRef;
   const request = appAtomRegistry.get(environmentThreadDetails.pendingRequestsAtom(threadRef))
     ?.userInputs[0];
-  // As the button of the question card.
-  if (
-    request === undefined ||
-    request.responseCapability === "not_resumable" ||
-    appAtomRegistry.get(respondingRequestsAtom)[request.requestId] === true ||
-    !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
-  )
-    return false;
+  if (request === undefined) return false;
   const drafts = appAtomRegistry.get(userInputDraftsAtom);
   // An optional question could be sent empty, so only one that the user touched counts.
-  if (drafts[userInputDraftKey(environmentId, threadId, request.requestId)] === undefined)
-    return false;
+  const picks = drafts[userInputDraftKey(environmentId, threadId, request.requestId)];
   const answers = userInputDrafts(drafts, threadRef, request);
-  if (buildPendingUserInputAnswers(request.questions, answers) === null) return false;
+  const step = answerStep({
+    canResume: request.responseCapability !== "not_resumable",
+    isTouched: picks !== undefined && !failedPicks.has(picks),
+    isComplete: buildPendingUserInputAnswers(request.questions, answers) !== null,
+    isResponding: appAtomRegistry.get(respondingRequestsAtom)[request.requestId] === true,
+    permission: readPermission(environmentId),
+  });
+  if (step !== "send") return step === "stay";
   const onward = planOnward(threadRef, request.requestId);
   let hasLeft = false;
   void submitUserInput(threadRef, request, () => {
     hasLeft = true;
     onward.left();
   }).then((result) => {
-    if (hasLeft && result?._tag === "Failure" && !isAtomCommandInterrupted(result)) onward.failed();
+    const problem = hasLeft ? sendProblem(result) : null;
+    if (problem === null) return;
+    if (picks !== undefined) failedPicks.add(picks);
+    onward.failed(problem);
   });
   return true;
 }
@@ -173,12 +208,12 @@ export async function sendAndGoOn(threadRef: ScopedThreadRef, sendsDraft: boolea
   let hasFailed = false;
   const onward = {
     left,
-    failed: () => {
+    failed: (problem: SendProblem) => {
       hasFailed = true;
-      failed();
+      failed(problem);
     },
   };
   await sendOnward(key, onward, () => composer.send());
   // The text is back by now, and nobody typed it again.
-  if (hasFailed) setUntouched(key, readContent(key));
+  if (hasFailed) setGuard(key, { content: readContent(key), cameBack: true });
 }

@@ -1,8 +1,9 @@
+import { EnvironmentRpcUnavailableError } from "@t3tools/client-runtime/rpc";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { describe, expect, it } from "vite-plus/test";
 
-import { reportSend, sendOnward } from "./forkOnward.ts";
+import { reportSend, sendOnward, sendProblem } from "./forkOnward.ts";
 
 /** A send of `threadKey` whose server answers when the test says so. */
 function start(threadKey: string, log: string[], message = threadKey) {
@@ -12,7 +13,7 @@ function start(threadKey: string, log: string[], message = threadKey) {
     threadKey,
     {
       left: () => log.push(`${message} left`),
-      failed: () => log.push(`${message} failed`),
+      failed: (problem) => log.push(`${message} ${problem}`),
     },
     () => {
       report = reportSend(threadKey, () => log.push(`${message} sent`));
@@ -22,6 +23,30 @@ function start(threadKey: string, log: string[], message = threadKey) {
   return { report: report!, answer: server.resolve, done };
 }
 const failure = AsyncResult.failure(Cause.fail(new Error("offline")));
+
+describe("sendProblem", () => {
+  it.each([
+    ["a refusal", failure, "refused"],
+    [
+      "a lost answer",
+      AsyncResult.failure(
+        Cause.fail(
+          new EnvironmentRpcUnavailableError({
+            environmentId: "mac",
+            message: "No answer",
+            outcomeUnknown: true,
+          }),
+        ),
+      ),
+      "unconfirmed",
+    ],
+    ["a send that was cut off", AsyncResult.failure(Cause.interrupt()), "unconfirmed"],
+    ["a send that arrived", AsyncResult.success(1), null],
+    ["a send that never started", null, null],
+  ] as const)("%s", (_name, result, expected) => {
+    expect(sendProblem(result as never)).toBe(expected);
+  });
+});
 
 describe("a send that goes on", () => {
   it("goes on as the message leaves, also while another server still answers", async () => {
@@ -46,7 +71,7 @@ describe("a send that goes on", () => {
     const late = start("a", log);
     late.report.sent?.();
     late.report.ended(failure);
-    expect(log).toEqual(["a sent", "a left", "a failed"]);
+    expect(log).toEqual(["a sent", "a left", "a refused"]);
     late.answer();
     await late.done;
   });
@@ -58,7 +83,13 @@ describe("a send that goes on", () => {
     const second = start("a", log, "second");
     second.report.sent?.();
     first.report.ended(failure);
-    expect(log).toEqual(["first sent", "first left", "second sent", "second left", "first failed"]);
+    expect(log).toEqual([
+      "first sent",
+      "first left",
+      "second sent",
+      "second left",
+      "first refused",
+    ]);
     // A normal send meanwhile has nothing of either.
     reportSend("a", () => log.push("normal sent")).sent?.();
     expect(log.at(-1)).toBe("normal sent");

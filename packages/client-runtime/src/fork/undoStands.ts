@@ -9,20 +9,57 @@ type UndoThread = Pick<
   "archivedAt" | "pinnedAt" | "settledOverride" | "snoozedUntil"
 >;
 
-export function isAsActionLeft(
-  action: "Settled" | "Snoozed" | "Unpinned",
-  thread: UndoThread,
-  /** The wake time that the snooze set. */
-  snoozedUntil?: string,
-): boolean {
-  if (thread.archivedAt !== null) return false;
-  const isSettled = thread.settledOverride === "settled";
-  switch (action) {
+/** The actions that offer Undo. Un-settle, wake and pin have none. */
+type UndoAction =
+  | { readonly kind: "Settled" | "Unpinned" }
+  /** `until` is the wake time that this snooze set. */
+  | { readonly kind: "Snoozed"; readonly until: string };
+
+interface Decisions {
+  readonly isArchived: boolean;
+  readonly isPinned: boolean;
+  readonly isSettled: boolean;
+  /** Epoch milliseconds. Null when awake: a server drops a wake time that has passed. */
+  readonly wakesAt: number | null;
+}
+
+function decisionsOf(thread: UndoThread, now: number): Decisions {
+  const wakesAt = Date.parse(thread.snoozedUntil ?? "");
+  return {
+    isArchived: thread.archivedAt !== null,
+    isPinned: thread.pinnedAt != null,
+    isSettled: thread.settledOverride === "settled",
+    wakesAt: wakesAt > now ? wakesAt : null,
+  };
+}
+
+/** What the action makes of a thread, as `threadShellUpdates`: all else stays as it was. */
+function decisionsAfter(action: UndoAction, before: Decisions, now: number): Decisions {
+  switch (action.kind) {
     case "Settled":
-      return isSettled && thread.snoozedUntil === null && thread.pinnedAt == null;
-    case "Snoozed":
-      return !isSettled && Date.parse(thread.snoozedUntil ?? "") === Date.parse(snoozedUntil ?? "");
+      return { ...before, isSettled: true, isPinned: false, wakesAt: null };
+    case "Snoozed": {
+      const wakesAt = Date.parse(action.until);
+      return { ...before, wakesAt: wakesAt > now ? wakesAt : null };
+    }
     case "Unpinned":
-      return !isSettled && thread.pinnedAt == null;
+      return { ...before, isPinned: false };
   }
+}
+
+/** `before` is the thread as the action found it. */
+export function isAsActionLeft(
+  action: UndoAction,
+  before: UndoThread,
+  live: UndoThread,
+  now: number,
+): boolean {
+  const expected = decisionsAfter(action, decisionsOf(before, now), now);
+  const found = decisionsOf(live, now);
+  return (
+    found.isArchived === expected.isArchived &&
+    found.isPinned === expected.isPinned &&
+    found.isSettled === expected.isSettled &&
+    found.wakesAt === expected.wakesAt
+  );
 }

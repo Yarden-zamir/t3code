@@ -2,15 +2,27 @@
  * Fork: a send that goes on to the next thread. `threads.ts` loads this file, so it imports nothing
  * of the app: a loop from here through the navigation back to that module can block tests.
  */
-import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
+import { isAtomCommandOutcomeUnknown } from "@t3tools/client-runtime/state/runtime";
 
-type Result = Parameters<typeof isAtomCommandInterrupted>[0] | { readonly _tag: "Success" } | null;
+type Result =
+  | Parameters<typeof isAtomCommandOutcomeUnknown>[0]
+  | { readonly _tag: "Success" }
+  | null;
+
+/** `unconfirmed`: the answer of the server got lost, so the message can have arrived. */
+export type SendProblem = "refused" | "unconfirmed";
+
+/** What went wrong with a message or an answer that left. Null when nothing did. */
+export function sendProblem(result: Result | undefined): SendProblem | null {
+  if (result?._tag !== "Failure") return null;
+  return isAtomCommandOutcomeUnknown(result) ? "unconfirmed" : "refused";
+}
 
 interface Onward {
   /** Runs as the message leaves, before the server answers. */
   readonly left: () => void;
   /** The message left and failed later. */
-  readonly failed: () => void;
+  readonly failed: (problem: SendProblem) => void;
 }
 
 /**
@@ -50,7 +62,8 @@ export function reportSend(threadKey: string, onSent: (() => void) | undefined) 
       next.left();
     },
     ended: (result: Result) => {
-      if (hasLeft && result?._tag === "Failure" && !isAtomCommandInterrupted(result)) next.failed();
+      const problem = hasLeft ? sendProblem(result) : null;
+      if (problem !== null) next.failed(problem);
     },
   };
 }

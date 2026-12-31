@@ -20,7 +20,8 @@ export function snoozeUndoPlan(thread: EnvironmentThreadShell, snoozedUntil: str
 
 /** Fork: false, with a notice, when another device decided something newer about the thread. */
 export function undoStands(
-  action: Parameters<typeof isAsActionLeft>[0],
+  action: Parameters<typeof isAsActionLeft>[0]["kind"],
+  /** As the action found it. */
   thread: EnvironmentThreadShell,
   plan: ThreadUndo.ThreadUndoPlan,
 ): boolean {
@@ -28,7 +29,9 @@ export function undoStands(
     .get(environmentThreadShells.threadShellsAtom)
     .find((row) => row.id === thread.id && row.environmentId === thread.environmentId);
   // The list leaves out older settled threads, so a missing one says nothing.
-  if (live === undefined || isAsActionLeft(action, live, wakeTimes.get(plan))) return true;
+  const until = wakeTimes.get(plan);
+  const done = action === "Snoozed" ? { kind: action, until: until ?? "" } : { kind: action };
+  if (live === undefined || isAsActionLeft(done, thread, live, Date.now())) return true;
   const hide = showToast({
     message: m(msg("The thread changed meanwhile, so Undo left it alone.")),
     actionTitle: "",
