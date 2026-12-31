@@ -1021,13 +1021,27 @@ T3 Nitro gets thread notifications from each connected server while the app is c
 The theme that you select in Settings > Appearance is the one control. A published theme carries its colors and, in the fork, also its style and its icons.
 
 - **Setting:** server setting `mobilePublishedThemes` (off by default). Settings > Appearance > Mobile app > "Themes on mobile". It is for mobile, and kitshn syncs it. Web and desktop have no switch: select a published theme in Settings > Appearance, or another theme to drop its style and icons. See [Appearance](../user/appearance.md) for published themes.
-- **Works on:** web, desktop. Planned for Nitro.
+- **Works on:** web, desktop and mobile.
+- **On the phone** (T3 Nitro): Settings > Appearance shows the published themes beside the built-in ones. When a machine gets a new default theme (`t3 theme set`, `t3_theme_set` or kitshn), the phone shows it, for each appearance that the theme has. Light, dark or system mode stays. To leave it, choose another theme. The own choice then stays until a machine gets another new default. A choice for light only also ends the followed theme in dark.
+  - A machine never changes the own choice, so when publishing goes off, it shows again.
+  - The first default theme that a phone meets shows only while the phone still has the stock theme. After an own choice, only another default theme shows, or the same one set again while no second machine has it.
+  - Machines that share one default count as one, whenever each of them takes it. When two machines get a new default at the same moment, the later one counts. A machine that is still connecting changes nothing until it answers.
+  - The phone keeps the last good version of the theme in use. It stays when the machine is offline, when the theme disappears and when a new version has no usable colors. The start draws it from the phone, so no other theme shows first.
+  - Nitro draws one text color on the page, the cards and the bars. A surface on which it cannot be read moves toward the page color, and other text gets a readable color. A theme with a dark page counts as a dark theme.
+  - The setting off takes the published themes away, and the own theme shows again. That waits until every machine of the phone has said that it is off.
+  - **Cost:** while the setting is on, each server sends its themes on each connection, without CSS and icons (about 2 KB for each full palette, 0.7 KB compressed). While it is off, a server sends none.
 - Off by default, because on the phone it replaces the theme that the user selected there with the default theme of the server.
+- **Limits:**
+  - The phone follows the default theme of the servers. A theme that someone only selects in a browser or desktop window stays in that window. Revisit when that choice is a shared setting.
+  - Nitro draws the colors and the text font. See [Style](#style) and [Icons](#icons).
+  - A server without this version sends the phone no themes.
 
 #### Style
 
 Published themes can set shape, fonts and a canvas pattern, in the theme JSON fields `radius`, `borderWidth`, `shadow`, `fonts`, `canvasPattern` and `canvasPatternColor`. User CSS is upstream's `css` field. The fork also reads an optional `<id>.css` file next to the theme file and appends it to that field.
 
+- **Works on:** web, desktop. On mobile only `fonts.sans`, for Bricolage Grotesque and DM Sans. Settings > Appearance > Font offers it as "From the theme", and another font there wins.
+- **Limits:** Nitro sets corners, borders and shadows in each view, and its lists cover the page, so `radius`, `borderWidth`, `shadow` and `canvasPattern` would show in some places only. It ignores them. On Android, messages, the terminal and diffs draw system fonts, also without a theme, so `fonts.code` and `fonts.terminal` do nothing. Revisit when Nitro reads these values from its theme.
 - The sidebar wordmark link carries `data-fork-brand="wordmark"` and the environment pill carries `data-fork-brand="pill"`. Theme CSS can target these, and not the upstream labels, which change.
 
 #### Icons
@@ -1037,7 +1051,7 @@ A published theme can replace app icons with its own SVGs, in the theme JSON fie
 - **Works on:** web, desktop.
 - The slots are the sidebar tab icons (`tab.<id>`), the thread statuses (`status.<status>`), the tab bar buttons (`tabs.more`, `tabs.new`, `tabs.edit`) and the sidebar header (`sidebar.search`, `sidebar.filter`, `sidebar.add-project`, `sidebar.new-thread`). `apps/web/src/components/AppIcon.tsx` lists them.
 - Each icon carries `data-app-icon="<slot>"`. The sidebar tabs carry `data-sidebar-tab` (`default` or `custom`), `data-selected`, `data-status`, `data-attention` and `data-drop-target` for theme CSS.
-- **Limits:** the app strips scripts, styles, links and remote content from each SVG, and an icon is at most 4096 characters. The mobile app shows stock icons.
+- **Limits:** the app strips scripts, styles, links and remote content from each SVG, and an icon is at most 4096 characters. The mobile app shows stock icons: it has no sidebar header, and a pack for only some of its icons would mix two styles.
 
 #### App icon
 
@@ -1053,10 +1067,11 @@ The fork desktop app, its notifications and the bundled web page use the Tick3d 
 Build the thread card from its elements, for desktop and web, for mobile and for the [browser extension](#browser-extension).
 
 - **Setting:** server setting `threadCardLayouts` with `desktop`, `mobile` and `extension` (all `null` by default: the built-in card). Settings > Appearance > Thread cards, with one tab for each. Without its own layout, the extension uses the desktop and web card. The setting is shared with every connected server that supports shared settings.
-- **Works on:** web, desktop, browser extension. The mobile layout is planned for Nitro.
+- **Works on:** web, desktop, mobile and browser extension.
+- **On the phone** (T3 Nitro): the threads in the list use the layout of their machine. Without one, Settings > Thread rows arranges them. That page shows which one is active, and its preview shows the card. Settled, snoozed and folder rows and the threads of a thread group stay short, and Thread rows still arranges them. The error of a failed thread shows only where the layout has the "error" element. Swipes, the selection mode, the colored line of Up next and a tap on a pull request, an issue or "Woke" work the same in both.
 - A layout is rows of elements. Each row has a left group that takes the free width and a right group that keeps its size. Drag an element into the Hidden tray to hide it. The title and the status cannot be hidden.
 - Each element carries `data-thread-card-element="<name>"`, so theme CSS can style one element.
-- **Limits:** the mobile tab offers no terminal or unsent draft element. There is no run diff element, because a diff needs the full git status for each row. Revisit when the thread shell carries a diff summary. The preview shows the mobile arrangement with web styles. Sidebar search results and app.t3.codes keep the built-in card.
+- **Limits:** the mobile tab offers no terminal or unsent draft element. On the phone, an element that a newer server added is skipped, and long text in a right group ends after 140 points. There is no run diff element, because a diff needs the full git status for each row. Revisit when the thread shell carries a diff summary. The preview shows the mobile arrangement with web styles. Sidebar search results and app.t3.codes keep the built-in card.
 
 ### Provider instance icons
 

@@ -64,12 +64,23 @@
     [
       "count",
       "plural",
-      { "one": [["count"], " Thread wartet"], "other": [["count"], " Threads warten"] }
+      {
+        "one": [["count"], " Thread wartet"],
+        "other": [["count"], " Threads warten"]
+      }
     ]
   ],
   "ba010dff1a8de032": ["Tab ", ["name"], ", geöffnet"],
   "7b31525c3c21c435": ["Tab ", ["name"]],
   "5297e98478a7b900": "Tabs bearbeiten",
+  "2d84f2abd5fe5225": "Plan bereit",
+  "d2fc7f216d9cea79": "Planmodus",
+  "29c6a4518620a3f6": "Hintergrundaufgaben",
+  "f04aa61a20c39944": "Von einem anderen Thread abgezweigt",
+  "602a0e5712dc2d9a": "Subagent eines anderen Threads",
+  "02d669b54983b597": "Nutzungslimit wird zurückgesetzt",
+  "80b88a9559056d99": "Gestartet",
+  "c6c08db9277ce891": "Nachrichten",
   "d0a6ea0437d3d98e": "Die Filter der Liste können seine Threads ausblenden.",
   "69d42b1bc9c74e63": "Alle deine Threads sind in anderen Tabs.",
   "94d8e77e25b3044a": "Zurzeit passt kein Thread zu den Regeln. Ändere die Regeln im Web oder auf dem Desktop.",
@@ -131,7 +142,14 @@
   "6fc9884db98c17aa": "Test gesendet",
   "3c3f9ad3e9ebd711": [
     "Testbenachrichtigung von ",
-    ["count", "plural", { "one": [["count"], " Umgebung"], "other": [["count"], " Umgebungen"] }],
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Umgebung"],
+        "other": [["count"], " Umgebungen"]
+      }
+    ],
     " gesendet."
   ],
   "182b3c77dc557d2a": [
@@ -142,6 +160,15 @@
   "192bb51838a88629": "Keine verbundene Umgebung. Verbinde eine Umgebung und versuche es erneut.",
   "d8f6982757eed755": "Jede verbundene Umgebung benachrichtigt dieses Telefon, wenn ein Thread dich braucht, fertig ist oder fehlschlägt.",
   "a37f38535c1cb889": "Testbenachrichtigung senden",
+  "b1b98c51f7643ab8": [
+    "Von deinen Rechnern: ",
+    ["names"],
+    ". Wenn sich dort das Standarddesign ändert, übernimmt dieses Telefon es auch. Bis dahin bleibt deine eigene Wahl."
+  ],
+  "dd81ed7659fe037e": "Vom Design",
+  "9caedc19c43793a0": "Deine Rechner geben diese Karte für die Threads in deiner Liste vor, und die Vorschau zeigt sie. Das Layout unten ordnet weiterhin erledigte und zurückgestellte Threads an, und wieder alle Zeilen, wenn die Karte ausgeschaltet ist. Ändere die Karte im Web oder auf dem Desktop unter Einstellungen → Darstellung → Thread-Karten.",
+  "104fb5bfaea4c7fe": "Thread-Karte deiner Rechner",
+  "c2509e1ac8db6084": "Aktiv",
   "9874ba802924976e": "Terminal-Threads",
   "ade5cae49c2a5bef": "Ein neuer Thread bietet „Terminal“ an: einen Thread, dessen Bildschirm eine Live-Shell ist.",
   "3bf7282a002cdf23": "Thread-Adressierung",

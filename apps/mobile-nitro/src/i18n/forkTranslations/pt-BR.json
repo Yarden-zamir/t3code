@@ -64,12 +64,23 @@
     [
       "count",
       "plural",
-      { "one": [["count"], " conversa espera"], "other": [["count"], " conversas esperam"] }
+      {
+        "one": [["count"], " conversa espera"],
+        "other": [["count"], " conversas esperam"]
+      }
     ]
   ],
   "ba010dff1a8de032": ["Aba ", ["name"], ", aberta"],
   "7b31525c3c21c435": ["Aba ", ["name"]],
   "5297e98478a7b900": "Editar abas",
+  "2d84f2abd5fe5225": "Plano pronto",
+  "d2fc7f216d9cea79": "Modo de plano",
+  "29c6a4518620a3f6": "Tarefas em segundo plano",
+  "f04aa61a20c39944": "Bifurcado de outra conversa",
+  "602a0e5712dc2d9a": "Subagente de outra conversa",
+  "02d669b54983b597": "O limite de uso é redefinido",
+  "80b88a9559056d99": "Iniciado",
+  "c6c08db9277ce891": "Mensagens",
   "d0a6ea0437d3d98e": "Os filtros da lista podem ocultar as conversas dela.",
   "69d42b1bc9c74e63": "Todas as suas conversas estão em outras abas.",
   "94d8e77e25b3044a": "Nenhuma conversa corresponde às regras agora. Altere as regras na web ou no desktop.",
@@ -150,6 +161,15 @@
   "192bb51838a88629": "Nenhum ambiente conectado. Conecte um ambiente e tente novamente.",
   "d8f6982757eed755": "Cada ambiente conectado avisa este telefone quando uma conversa precisa de você, termina ou falha.",
   "a37f38535c1cb889": "Enviar uma notificação de teste",
+  "b1b98c51f7643ab8": [
+    "Das suas máquinas: ",
+    ["names"],
+    ". Quando o tema padrão delas muda, este celular também o adota. Até lá, a sua escolha permanece."
+  ],
+  "dd81ed7659fe037e": "Do tema",
+  "9caedc19c43793a0": "Suas máquinas definem este cartão para as conversas da sua lista, e a prévia o mostra. O layout abaixo ainda organiza as conversas concluídas e adiadas, e todas as linhas de novo quando o cartão está desativado. Altere o cartão na web ou no desktop em Configurações → Aparência → Cartões de conversa.",
+  "104fb5bfaea4c7fe": "Cartão de conversa das suas máquinas",
+  "c2509e1ac8db6084": "Ativo",
   "9874ba802924976e": "Threads de terminal",
   "ade5cae49c2a5bef": "Uma nova thread oferece Terminal: uma thread cuja tela é um shell ao vivo.",
   "3bf7282a002cdf23": "Endereçamento de threads",

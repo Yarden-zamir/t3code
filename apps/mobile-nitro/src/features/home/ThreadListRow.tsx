@@ -97,8 +97,7 @@ import {
   type ThreadHostPressureNote,
   useThreadHostPressureNote,
 } from "../thread/ThreadHostPressureIcon.tsx";
-import { UpNextPinnedLine } from "../upNext/forkUpNextList.tsx";
-import { handleForkThreadEntry, withForkEntries } from "./forkTabActions.ts";
+import * as Fork from "./forkThreadRow.tsx";
 import * as Actions from "./threadListActions.ts";
 import {
   addThreadToNewGroup,
@@ -414,8 +413,7 @@ export interface ThreadRowContext {
   readonly sidebarPane: boolean;
   /** The thread's environment is checking in, so the row can be out of date. */
   readonly syncing?: boolean;
-  /** Fork: Up next lists it until the user decides, so it is neither read nor done. */
-  readonly yourTurn?: boolean;
+  readonly yourTurn?: boolean; // Fork: Up next lists it until the user decides, read or not.
 }
 
 /** A row listed for a message match opens its thread at that message, by tap or by shortcut. */
@@ -870,6 +868,7 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
         outline ? threadGroupRowLayout(outline.differences, context.rowLayout) : context.rowLayout
       }
       projectIconReplacement={props.projectIconReplacement}
+      source={props}
       content={{
         tone,
         environmentId: thread.environmentId,
@@ -1347,7 +1346,7 @@ function ThreadListRowView(props: ThreadRowData) {
     id: string,
     displayedPresets: RowSnoozePresets,
   ): void | Promise<boolean> => {
-    if (handleForkThreadEntry(thread, id)) return;
+    if (Fork.handleForkThreadEntry(thread, id)) return;
     switch (id) {
       case "select":
         context.onStartMultiSelect(thread);
@@ -1540,7 +1539,7 @@ function ThreadListRowView(props: ThreadRowData) {
       resolve: m,
     });
     if (triageOnly) return filterMenu(menu, (id) => TRIAGE_ACTION_IDS.has(id));
-    return withForkEntries(menu, thread);
+    return Fork.threadRowMenu(menu, thread, context.yourTurn);
   };
 
   const customButtons = hasDefaultThreadSwipes(context.threadSwipes)
@@ -1687,6 +1686,7 @@ function ThreadListRowView(props: ThreadRowData) {
     context.syncing === true &&
     (folderCard?.syncDimmed ?? resolveThreadListRowStatus(thread) === "ready");
   const syncStyle = syncDimmed ? OPACITY_SYNC_STYLE : OPACITY_FULL_STYLE;
+  const forkCard = Fork.useThreadCardLayout(thread.environmentId);
   const usesCustomLayout =
     variant === "card" &&
     !isDefaultSidebarRowLayout(context.rowLayout, MOBILE_DEFAULT_STORED_LAYOUT);
@@ -1744,7 +1744,7 @@ function ThreadListRowView(props: ThreadRowData) {
           ) : null}
         </View>
       ) : (
-        (usesCustomLayout ? threadCardLines : defaultThreadCard)(
+        (usesCustomLayout || forkCard ? threadCardLines : defaultThreadCard)(
           {
             thread,
             wokeAt: item.item.wokeAt,
@@ -1933,7 +1933,7 @@ function ThreadListRowView(props: ThreadRowData) {
   const row = (
     <Pressable onPress={openThread} style={background}>
       {rowContent}
-      {context.yourTurn && item.item.pinned ? <UpNextPinnedLine /> : null}
+      {context.yourTurn && item.item.pinned ? <Fork.UpNextPinnedLine /> : null}
     </Pressable>
   );
 
@@ -2099,7 +2099,7 @@ function threadRowMenu(input: {
       ]
     : [];
   const secondaryMeta: RowMenuAction[] = [
-    ...(!context.yourTurn && canMarkThreadUnread(thread)
+    ...(canMarkThreadUnread(thread)
       ? [{ id: "mark-unread", title: m(msg("Mark unread")), image: "envelope.badge" }]
       : []),
     ...(context.titleRegenerationSupported

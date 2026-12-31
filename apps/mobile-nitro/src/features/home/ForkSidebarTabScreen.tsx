@@ -109,7 +109,11 @@ function TabEditor(props: {
       onPress={() => void change({ icon: id })}
       accessibilityTitle={picked === id ? m(msg`${{ title: label }} (selected)`) : label}
       layout={TILE}
-      style={{ cornerRadius: 12, ...(picked === id ? { background: theme.primary } : {}) }}
+      style={{
+        cornerRadius: 12,
+        opacity: canEdit ? 1 : 0.5,
+        ...(picked === id ? { background: theme.primary } : {}),
+      }}
     >
       {icon(picked === id ? theme.primaryForeground : theme.foreground)}
     </Pressable>

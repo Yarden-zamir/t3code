@@ -64,12 +64,23 @@
     [
       "count",
       "plural",
-      { "one": [["count"], " tråd väntar"], "other": [["count"], " trådar väntar"] }
+      {
+        "one": [["count"], " tråd väntar"],
+        "other": [["count"], " trådar väntar"]
+      }
     ]
   ],
   "ba010dff1a8de032": ["Fliken ", ["name"], ", öppen"],
   "7b31525c3c21c435": ["Fliken ", ["name"]],
   "5297e98478a7b900": "Redigera flikar",
+  "2d84f2abd5fe5225": "Planen är klar",
+  "d2fc7f216d9cea79": "Planläge",
+  "29c6a4518620a3f6": "Bakgrundsuppgifter",
+  "f04aa61a20c39944": "Förgrenad från en annan tråd",
+  "602a0e5712dc2d9a": "Underagent till en annan tråd",
+  "02d669b54983b597": "Användningsgränsen återställs",
+  "80b88a9559056d99": "Startad",
+  "c6c08db9277ce891": "Meddelanden",
   "d0a6ea0437d3d98e": "Listans filter kan dölja dess trådar.",
   "69d42b1bc9c74e63": "Alla dina trådar finns i andra flikar.",
   "94d8e77e25b3044a": "Ingen tråd matchar reglerna just nu. Ändra reglerna på webben eller datorn.",
@@ -131,7 +142,14 @@
   "6fc9884db98c17aa": "Test skickat",
   "3c3f9ad3e9ebd711": [
     "Skickade en testavisering från ",
-    ["count", "plural", { "one": [["count"], " miljö"], "other": [["count"], " miljöer"] }],
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " miljö"],
+        "other": [["count"], " miljöer"]
+      }
+    ],
     "."
   ],
   "182b3c77dc557d2a": [
@@ -142,6 +160,15 @@
   "192bb51838a88629": "Ingen ansluten miljö. Anslut en miljö och försök igen.",
   "d8f6982757eed755": "Varje ansluten miljö aviserar den här telefonen när en tråd behöver dig, blir klar eller misslyckas.",
   "a37f38535c1cb889": "Skicka en testavisering",
+  "b1b98c51f7643ab8": [
+    "Från dina datorer: ",
+    ["names"],
+    ". När deras standardtema ändras tar den här telefonen också över det. Ditt eget val gäller fram till dess."
+  ],
+  "dd81ed7659fe037e": "Från temat",
+  "9caedc19c43793a0": "Dina datorer bestämmer det här kortet för trådarna i listan, och förhandsvisningen visar det. Layouten nedan gäller fortfarande klara och snoozade trådar, och alla rader igen när kortet är avstängt. Ändra kortet på webben eller datorn under Inställningar → Utseende → Trådkort.",
+  "104fb5bfaea4c7fe": "Trådkort från dina datorer",
+  "c2509e1ac8db6084": "Aktivt",
   "9874ba802924976e": "Terminaltrådar",
   "ade5cae49c2a5bef": "En ny tråd erbjuder Terminal: en tråd vars skärm är ett levande skal.",
   "3bf7282a002cdf23": "Trådadressering",

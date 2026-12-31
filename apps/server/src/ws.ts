@@ -2885,7 +2885,7 @@ export const layerServerConfigWsRpc = (options: {
                     ),
                   ),
                 ),
-              ).pipe(Stream.merge(ForkWs.environmentLabelUpdates(serverConfig.environment)));
+              ).pipe(Stream.merge(ForkWs.serverConfigUpdates(serverConfig.environment, input)));
 
               const editors = editorResult.pollUnsafe();
               const remoteResult = remoteTargets.pollUnsafe();

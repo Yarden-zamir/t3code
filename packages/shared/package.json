@@ -229,7 +229,6 @@
     "./forkAccounts": "./src/forkAccounts.ts",
     "./forkPairingLink": "./src/forkPairingLink.ts",
     "./forkPaletteQuery": "./src/forkPaletteQuery.ts",
-    "./forkPublishedThemeRegistry": "./src/forkPublishedThemeRegistry.ts",
     "./worktreePathTemplate": "./src/worktreePathTemplate.ts",
     "./slotLayout": "./src/slotLayout.ts",
     "./electronAccelerator": "./src/electronAccelerator.ts",

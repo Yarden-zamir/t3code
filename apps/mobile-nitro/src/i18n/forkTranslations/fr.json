@@ -64,12 +64,23 @@
     [
       "count",
       "plural",
-      { "one": [["count"], " fil attend"], "other": [["count"], " fils attendent"] }
+      {
+        "one": [["count"], " fil attend"],
+        "other": [["count"], " fils attendent"]
+      }
     ]
   ],
   "ba010dff1a8de032": ["Onglet ", ["name"], ", ouvert"],
   "7b31525c3c21c435": ["Onglet ", ["name"]],
   "5297e98478a7b900": "Modifier les onglets",
+  "2d84f2abd5fe5225": "Plan prêt",
+  "d2fc7f216d9cea79": "Mode plan",
+  "29c6a4518620a3f6": "Tâches en arrière-plan",
+  "f04aa61a20c39944": "Dupliqué depuis un autre fil",
+  "602a0e5712dc2d9a": "Sous-agent d’un autre fil",
+  "02d669b54983b597": "Réinitialisation de la limite d’utilisation",
+  "80b88a9559056d99": "Démarré",
+  "c6c08db9277ce891": "Messages",
   "d0a6ea0437d3d98e": "Les filtres de la liste peuvent masquer ses fils.",
   "69d42b1bc9c74e63": "Tous vos fils sont dans d’autres onglets.",
   "94d8e77e25b3044a": "Aucun fil ne correspond à ses règles pour l’instant. Modifiez les règles sur le web ou le bureau.",
@@ -150,6 +161,15 @@
   "192bb51838a88629": "Aucun environnement connecté. Connectez un environnement et réessayez.",
   "d8f6982757eed755": "Chaque environnement connecté avertit ce téléphone quand un fil a besoin de vous, se termine ou échoue.",
   "a37f38535c1cb889": "Envoyer une notification de test",
+  "b1b98c51f7643ab8": [
+    "Depuis vos machines : ",
+    ["names"],
+    ". Quand leur thème par défaut change, ce téléphone l’adopte aussi. Votre propre choix reste jusque-là."
+  ],
+  "dd81ed7659fe037e": "Du thème",
+  "9caedc19c43793a0": "Vos machines définissent cette carte pour les fils de votre liste, et l’aperçu la montre. La disposition ci-dessous s’applique toujours aux fils clos et reportés, et de nouveau à toutes les lignes quand la carte est désactivée. Modifiez la carte sur le web ou l’ordinateur dans Réglages → Apparence → Cartes de fil.",
+  "104fb5bfaea4c7fe": "Carte de fil de vos machines",
+  "c2509e1ac8db6084": "Active",
   "9874ba802924976e": "Fils de terminal",
   "ade5cae49c2a5bef": "Un nouveau fil propose Terminal : un fil dont l’écran est un shell en direct.",
   "3bf7282a002cdf23": "Adressage des fils",
