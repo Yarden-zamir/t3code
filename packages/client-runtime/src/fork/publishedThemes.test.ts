@@ -27,12 +27,13 @@ const at = (hour: number) => `2026-12-31T${String(hour).padStart(2, "0")}:00:00.
 type Phone = Parameters<typeof withPublishedThemes>[0];
 const phone: Phone = {
   customThemes: [],
-  lightThemeId: "grove",
-  darkThemeId: "ocean",
+  lightThemeId: "t3-code",
+  darkThemeId: "t3-code",
   publishedThemes: [],
   followedTheme: null,
-  ownThemeChosenAt: {},
+  seenDefaultThemes: {},
 };
+const owned: Phone = { ...phone, lightThemeId: "grove", darkThemeId: "ocean" };
 const server = (
   id: string,
   defaultTheme: string,
@@ -49,15 +50,10 @@ const server = (
 const connecting = (id: string) => server(id, "", "", { enabled: undefined, themes: undefined });
 const off = (id: string) => server(id, "harbor", at(1), { enabled: false, themes: undefined });
 
-/** One step: what the servers say now, or what the owner taps at an hour. */
+/** What the servers say now, or the light and dark theme that the owner taps. */
 type Step =
   | ReadonlyArray<PublishedThemeServer>
-  | {
-      readonly at: number;
-      readonly light?: Phone["lightThemeId"];
-      readonly dark?: Phone["darkThemeId"];
-    };
-
+  | { readonly light?: Phone["lightThemeId"]; readonly dark?: Phone["darkThemeId"] };
 const isAnswer = (step: Step): step is ReadonlyArray<PublishedThemeServer> => Array.isArray(step);
 
 function run(steps: ReadonlyArray<Step>, start: Phone = phone): Phone {
@@ -67,110 +63,140 @@ function run(steps: ReadonlyArray<Step>, start: Phone = phone): Phone {
         ...(step.light === undefined ? {} : { lightThemeId: step.light }),
         ...(step.dark === undefined ? {} : { darkThemeId: step.dark }),
       };
-      return Object.assign({}, own, ownThemeChanges(patch, withPublishedThemes(own), at(step.at)));
+      return Object.assign({}, own, ownThemeChanges(patch, withPublishedThemes(own)));
     }
-    return Object.assign({}, own, publishedThemeChanges(own, step));
+    const next = Object.assign({}, own, publishedThemeChanges(own, step));
+    // The same answer again changes nothing, in any order of the servers.
+    expect(publishedThemeChanges(next, step)).toBeNull();
+    expect(publishedThemeChanges(next, [...step].reverse())).toBeNull();
+    return next;
   }, start);
 }
 const shown = (own: Phone) => {
   const { lightThemeId, darkThemeId } = withPublishedThemes(own);
   return [lightThemeId, darkThemeId];
 };
+const IRIS = { light: "iris", dark: "iris" } as const;
+const STOCK = ["t3-code", "t3-code"];
+const both = (id: string) => [id, id];
 
 describe("the shown theme", () => {
   const A = server("a", "harbor", at(2));
-  it.each<[string, ReadonlyArray<Step>, string, string]>([
-    ["no server", [[]], "grove", "ocean"],
-    ["publishing off", [[off("a")]], "grove", "ocean"],
-    ["themes without a default", [[server("a", "", "")]], "grove", "ocean"],
-    ["a default theme", [[A]], HARBOR, HARBOR],
-    ["a built-in default", [[server("a", "ember", at(2))]], "ember", "ember"],
-    ["stock as the default", [[A], [server("a", "", at(3))]], "t3-code", "t3-code"],
-    ["a cleared default", [[A], [server("a", "", "")]], HARBOR, HARBOR],
-    ["an own light choice after it", [[A], { at: 3, light: "iris" }], "iris", HARBOR],
-    ["the same choice before it", [{ at: 1, light: "iris" }, [A]], HARBOR, HARBOR],
+  const ember = (id: string, hour: number) => server(id, "ember", at(hour));
+  it.each<[string, ReadonlyArray<Step>, ReadonlyArray<string>, Phone?]>([
+    ["no server", [[]], STOCK],
+    ["publishing off", [[off("a")]], STOCK],
+    ["themes without a default", [[server("a", "", "")]], STOCK],
+    ["a first default theme", [[A]], both(HARBOR)],
+    ["a first default theme over an own theme", [[A]], ["grove", "ocean"], owned],
+    ["the next default theme over an own theme", [[A], [ember("a", 3)]], both("ember"), owned],
+    ["a built-in default", [[ember("a", 2)]], both("ember")],
+    ["stock as the default", [[A], [server("a", "", at(3))]], STOCK],
+    ["stock as the default over an own theme", [[A], [server("a", "", at(3))]], STOCK, owned],
+    ["a cleared default", [[A], [server("a", "", "")]], both(HARBOR)],
+    ["an own choice after it", [[A], IRIS], both("iris")],
+    ["an own choice of stock after it", [[A], { light: "t3-code", dark: "t3-code" }, [A]], STOCK],
+    ["an own light choice after it", [[A], { light: "iris" }], ["iris", "t3-code"]],
+    ["the answer again after the choice", [[A], IRIS, [connecting("a")], [A]], both("iris")],
+    ["a newer default after the choice", [[A], IRIS, [ember("a", 4)]], both("ember")],
+    ["the same default set again", [[A], IRIS, [server("a", "harbor", at(4))]], both(HARBOR)],
+    ["publishing off again", [[A], [ember("a", 3)], [off("a")]], ["grove", "ocean"], owned],
+    ["publishing off and on after a choice", [[A], IRIS, [off("a")], [A]], both("iris")],
+    ["off while another server connects", [[A], [off("a"), connecting("b")]], STOCK],
+    ["a removed server", [[A], [off("b")]], STOCK],
+    ["a server that connects", [[A], [connecting("a")]], both(HARBOR)],
+    ["the newest of two servers", [[ember("a", 1), server("b", "harbor", at(2))]], both(HARBOR)],
+    ["two servers at one time", [[ember("b", 2), A]], both(HARBOR)],
     [
-      "a newer default after the choice",
-      [[A], { at: 3, light: "iris" }, [server("a", "ember", at(4))]],
-      "ember",
-      "ember",
-    ],
-    [
-      "the same default set again",
-      [[A], { at: 3, light: "iris" }, [server("a", "harbor", at(4))]],
-      HARBOR,
-      HARBOR,
-    ],
-    ["a phone clock that is behind", [[A], { at: 1, light: "iris" }], "iris", HARBOR],
-    ["publishing off again", [[server("a", "ember", at(2))], [off("a")]], "grove", "ocean"],
-    [
-      "off after a chain of defaults",
-      [[A], [server("a", "ember", at(3))], [off("a")]],
-      "grove",
-      "ocean",
-    ],
-    ["off while another server connects", [[A], [off("a"), connecting("b")]], "grove", "ocean"],
-    ["a removed server", [[A], [off("b")]], "grove", "ocean"],
-    ["a server that connects", [[A], [connecting("a")]], HARBOR, HARBOR],
-    [
-      "the newest of two servers",
-      [[server("a", "ember", at(1)), server("b", "harbor", at(2))]],
-      HARBOR,
-      HARBOR,
-    ],
-    [
-      "an older server that answers late",
+      "a second server later",
       [
-        [connecting("a"), server("b", "ember", at(3))],
-        [A, server("b", "ember", at(3))],
+        [connecting("a"), ember("b", 3)],
+        [A, ember("b", 3)],
       ],
-      "ember",
-      "ember",
+      both("ember"),
     ],
+    ["a second server after a choice", [[A], IRIS, [A, ember("b", 9)]], both("iris")],
     // R3: neither default changed after the choice, whatever the order of the answers.
     [
       "a choice, then answers in any order",
-      [
-        [A, server("b", "ember", at(1))],
-        { at: 3, light: "iris", dark: "iris" },
-        [connecting("a"), server("b", "ember", at(1))],
-        [A, server("b", "ember", at(1))],
-      ],
-      "iris",
-      "iris",
+      [[A, ember("b", 1)], IRIS, [connecting("a"), ember("b", 1)], [A, ember("b", 1)]],
+      both("iris"),
+    ],
+    // R12: three machines, and the first one removed after a choice.
+    [
+      "a shared default and an older other one",
+      [[ember("a", 1), ember("b", 3), server("c", "grove", at(2))]],
+      both("ember"),
+    ],
+    [
+      "one of two sharing machines removed after a choice",
+      [[ember("a", 1), ember("b", 3)], IRIS, [ember("b", 3)]],
+      both("iris"),
+    ],
+    [
+      "one of two sharing machines removed",
+      [[ember("a", 3), ember("b", 1)], [ember("b", 1)]],
+      both("ember"),
     ],
     // Machines take a shared default at their own time.
     [
       "a shared default that arrives late",
-      [[A], { at: 3, light: "iris" }, [A, server("b", "harbor", at(4))]],
-      "iris",
-      HARBOR,
+      [[A, ember("b", 1)], IRIS, [A, server("b", "harbor", at(4))]],
+      both("iris"),
+    ],
+    // R13: the time is only a mark.
+    [
+      "a clock that was far ahead",
+      [[server("a", "harbor", "2036-01-01T00:00:00.000Z")], [ember("a", 2)]],
+      both("ember"),
+    ],
+    [
+      "a choice after a clock that was far ahead",
+      [[server("a", "harbor", "2036-01-01T00:00:00.000Z")], IRIS, [ember("a", 2)]],
+      both("ember"),
+    ],
+    [
+      "a mark that is no time",
+      [[server("a", "ember", "zzzz")], [server("a", "grove", at(1))]],
+      both("grove"),
     ],
     [
       "a default theme that is not here yet",
       [[server("a", "harbor", at(2), { themes: undefined })]],
-      "grove",
-      "ocean",
+      STOCK,
     ],
-    ["a deleted theme", [[A], [server("a", "harbor", at(2), { themes: [] })]], HARBOR, HARBOR],
-    ["no valid time", [[server("a", "ember", "zzzz")]], "ember", "ember"],
-  ])("with %s", (_name, steps, light, dark) => {
-    const own = run(steps);
-    expect(shown(own)).toEqual([light, dark]);
+    [
+      "a default theme that comes later",
+      [[server("a", "harbor", at(2), { themes: undefined })], [A]],
+      both(HARBOR),
+    ],
+    ["a deleted theme", [[A], [server("a", "harbor", at(2), { themes: [] })]], both(HARBOR)],
+  ])("with %s", (_name, steps, themes, start = phone) => {
+    const own = run(steps, start);
+    expect(shown(own)).toEqual(themes);
     // Only a tap writes the owner's choice.
-    const taps = steps.flatMap((step) => (isAnswer(step) ? [] : [step]));
+    const tapped = Object.assign({}, ...steps.filter((step) => !isAnswer(step)));
     expect([own.lightThemeId, own.darkThemeId]).toEqual([
-      taps.at(-1)?.light ?? "grove",
-      taps.at(-1)?.dark ?? "ocean",
+      tapped.light ?? start.lightThemeId,
+      tapped.dark ?? start.darkThemeId,
     ]);
   });
+
+  it.each([HARBOR, "custom:mine"] as const)(
+    "follows nothing without a palette for %s",
+    (themeId) => {
+      const own = { ...owned, followedTheme: { server: "a", themeId } };
+      expect(shown(own)).toEqual(["grove", "ocean"]);
+    },
+  );
 
   it("keeps published themes out of the themes of the owner", () => {
     const own = run([[A]]);
     const mine = { ...publishedThemeDefinition(theme())!, id: "mine" };
     const { customThemes } = withPublishedThemes(own);
-    const saved = ownThemeChanges({ customThemes: [...customThemes, mine] }, own, at(3));
-    expect(saved.customThemes).toEqual([mine]);
+    expect(ownThemeChanges({ customThemes: [...customThemes, mine] }, own)).toEqual({
+      customThemes: [mine],
+    });
   });
 });
 
@@ -199,6 +225,13 @@ describe("the stored themes", () => {
   it("drops a font that the theme no longer names", () => {
     expect(stored(own)?.style).toEqual({ fonts: { sans: "DM Sans" } });
     expect(stored(run([next([theme()])], own))?.style).toBeUndefined();
+  });
+
+  it("takes the followed theme from its own server", () => {
+    const blue = theme({ canvas: "#D0E0FF", fonts: { sans: "DM Sans" } });
+    const both = [server("a", "harbor", at(1)), server("b", "harbor", at(2), { themes: [blue] })];
+    expect(stored(run([both]))).toEqual(publishedThemeDefinition(blue));
+    expect(stored(run([both, both.slice(0, 1)]))).toEqual(publishedThemeDefinition(theme()));
   });
 
   it("drops a deleted theme when nobody uses it", () => {

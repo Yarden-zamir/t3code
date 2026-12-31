@@ -13,17 +13,17 @@ const harbor = publishedThemeDefinition({
 })!;
 const saved = {
   publishedThemes: [harbor],
-  followedTheme: { server: "a", themeId: "custom:published:harbor", setAt: "2026-12-31" },
-  ownThemeChosenAt: { light: "2026-12-30" },
+  followedTheme: { server: "a", themeId: "custom:published:harbor" },
+  seenDefaultThemes: { a: { themeId: "custom:published:harbor", mark: "not-a-date" } },
 };
-const nothing = { publishedThemes: [], followedTheme: null, ownThemeChosenAt: {} };
+const nothing = { publishedThemes: [], followedTheme: null, seenDefaultThemes: {} };
 
 it.each([
   ["what it wrote", saved, saved],
   ["a file without it", {}, nothing],
   [
     "damaged values",
-    { publishedThemes: "x", followedTheme: { themeId: 1 }, ownThemeChosenAt: { light: 5 } },
+    { publishedThemes: "x", followedTheme: { themeId: 1 }, seenDefaultThemes: { a: 5 } },
     nothing,
   ],
   [

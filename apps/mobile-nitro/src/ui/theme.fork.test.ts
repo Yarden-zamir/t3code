@@ -1,6 +1,7 @@
 import { publishedThemeDefinition } from "@t3tools/client-runtime/fork/publishedThemes";
 import type { EnvironmentTheme } from "@t3tools/contracts/server";
 import { flattenThemeColor, themeColorContrastRatio } from "@t3tools/shared/mobileTheme";
+import { THEME_COLOR_ROLES } from "@t3tools/shared/themePalettes";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 const platform = vi.hoisted(() => ({ OS: "android" }));
@@ -16,6 +17,10 @@ const { themeFor } = await import("./theme.ts");
 const WHITE = "#ffffff";
 const BLACK = "#000000";
 const themes: ReadonlyArray<readonly [string, Partial<EnvironmentTheme>]> = [
+  [
+    "a gray page and a black sidebar",
+    { canvas: "#757575", colors: { muted: "#727272", sidebar: BLACK } },
+  ],
   [
     "black cards on a white page",
     { colors: { muted: WHITE, toolbarControlHover: BLACK, text: BLACK } },
@@ -48,9 +53,35 @@ const themes: ReadonlyArray<readonly [string, Partial<EnvironmentTheme>]> = [
   ],
 ];
 
+/** Themes with random colors, the same ones on each run. */
+function randomThemes(count: number): ReadonlyArray<readonly [string, Partial<EnvironmentTheme>]> {
+  let seed = 7;
+  const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const color = () =>
+    `#${Array.from({ length: 3 }, () =>
+      Math.floor(next() * 256)
+        .toString(16)
+        .padStart(2, "0"),
+    ).join("")}`;
+  return Array.from({ length: count }, (_, index) => [
+    `random colors ${index}`,
+    {
+      canvas: color(),
+      accent: color(),
+      colors: Object.fromEntries(
+        THEME_COLOR_ROLES.flatMap((role) =>
+          role !== "canvas" && next() < 0.6 ? [[role, color()]] : [],
+        ),
+      ),
+    },
+  ]);
+}
+
 describe("a published theme in Nitro", () => {
   it.each(
-    themes.flatMap(([name, fields]) => ["android", "ios"].map((os) => [os, name, fields] as const)),
+    [...themes, ...randomThemes(100)].flatMap(([name, fields]) =>
+      ["android", "ios"].map((os) => [os, name, fields] as const),
+    ),
   )("keeps text readable on %s with %s", (os, _name, fields) => {
     platform.OS = os;
     const definition = publishedThemeDefinition({

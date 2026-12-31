@@ -7,12 +7,11 @@ import * as Schema from "effect/Schema";
 const FollowedTheme = Schema.Struct({
   server: Schema.String,
   themeId: Schema.declare(isMobileThemeId),
-  setAt: Schema.String,
 });
-const ChosenAt = Schema.Struct({
-  light: Schema.optionalKey(Schema.String),
-  dark: Schema.optionalKey(Schema.String),
-});
+const SeenDefaultThemes = Schema.Record(
+  Schema.String,
+  Schema.Struct({ themeId: Schema.declare(isMobileThemeId), mark: Schema.String }),
+);
 
 export const PublishedThemePreferences = {
   publishedThemes: Schema.Array(
@@ -21,17 +20,17 @@ export const PublishedThemePreferences = {
     ),
   ),
   followedTheme: Schema.NullOr(FollowedTheme),
-  ownThemeChosenAt: ChosenAt,
+  seenDefaultThemes: SeenDefaultThemes,
 };
 
 export const DEFAULT_PUBLISHED_THEME_PREFERENCES: PublishedThemeRecord = {
   publishedThemes: [],
   followedTheme: null,
-  ownThemeChosenAt: {},
+  seenDefaultThemes: {},
 };
 
 const isFollowedTheme = Schema.is(FollowedTheme);
-const isChosenAt = Schema.is(ChosenAt);
+const isSeenDefaultThemes = Schema.is(SeenDefaultThemes);
 
 /** The reader of added themes drops the style, so the font comes back from the saved entry. */
 function savedThemes(value: unknown): ReadonlyArray<ThemeDefinition> {
@@ -47,10 +46,10 @@ function savedThemes(value: unknown): ReadonlyArray<ThemeDefinition> {
 export function decodePublishedThemePreferences(
   record: Readonly<Record<string, unknown>>,
 ): PublishedThemeRecord {
-  const { publishedThemes, followedTheme, ownThemeChosenAt } = record;
+  const { publishedThemes, followedTheme, seenDefaultThemes } = record;
   return {
     publishedThemes: savedThemes(publishedThemes),
     followedTheme: isFollowedTheme(followedTheme) ? followedTheme : null,
-    ownThemeChosenAt: isChosenAt(ownThemeChosenAt) ? ownThemeChosenAt : {},
+    seenDefaultThemes: isSeenDefaultThemes(seenDefaultThemes) ? seenDefaultThemes : {},
   };
 }

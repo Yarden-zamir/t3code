@@ -67,7 +67,7 @@ export function readPreferences(): Preferences {
 
 /** Applies `patch` now and writes the file after any earlier save. */
 export function savePreferences(patch: Partial<Preferences>): Promise<void> {
-  const own = ownThemeChanges(patch, readPreferences(), new Date().toISOString());
+  const own = ownThemeChanges(patch, readPreferences());
   const next = { ...appAtomRegistry.get(ownPreferencesAtom), ...own };
   appAtomRegistry.set(ownPreferencesAtom, next);
   if (patch.theme !== undefined) Appearance.setColorScheme(patch.theme);

@@ -102,9 +102,17 @@ function withReadableText(colors: ThemeColors): ThemeColors {
   hex.text = themeColorWithContrast(hex.text, canvas, 4.5 * CARD_LIFT);
   const minimum = Math.min(4.5 * CARD_LIFT, themeColorContrastRatio(hex.text, canvas));
   for (const surface of PAGE_SURFACES) fit(surface, hex.text, minimum);
-  const flat = getCustomMobileThemeVariables(hex, appearance)["--color-grouped-card"];
-  const lifted = themeColorWithContrast(flat, [canvas, hex.sidebar], CARD_LIFT);
-  const cards = appearance === "dark" ? [flat, lifted] : [flat];
+  const drawnCards = () => {
+    const card = getCustomMobileThemeVariables(hex, appearance)["--color-grouped-card"];
+    const lifted = themeColorWithContrast(card, [canvas, hex.sidebar], CARD_LIFT);
+    return appearance === "dark" ? [card, lifted] : [card];
+  };
+  // On a gray page the lifted card can come too near to the text. A card further from the text needs no lift.
+  const away = isDarkThemeColor(hex.text) ? "#ffffff" : "#000000";
+  const unreadable = (card: string) => themeColorContrastRatio(hex.text, card) < 4.5;
+  for (let step = 1; drawnCards().some(unreadable) && step <= 10; step++)
+    hex.muted = flattenThemeColor(rgba(away, step / 10), hex.muted);
+  const cards = drawnCards();
   for (const [text, surfaces, ratio = 4.5] of TEXT_SURFACES) {
     const behind = surfaces.flatMap((surface) => (surface === "card" ? cards : hex[surface]));
     hex[text] = themeColorWithContrast(hex[text], behind, ratio);
@@ -222,21 +230,20 @@ export function fontOfFamilies<Font extends { readonly name: string }>(
     .find((font) => font !== undefined);
 }
 
-/** The newest default theme of the servers. */
-export interface FollowedTheme {
-  readonly server: string;
+/** A default theme of one server. `mark` is its `defaultThemeSetAt`, only to tell a new one. */
+export interface SeenDefaultTheme {
   readonly themeId: MobileThemeId;
-  /** `defaultThemeSetAt`; empty when the server names no time. */
-  readonly setAt: string;
+  readonly mark: string;
 }
 
 /** What the phone stores beside the preferences of the owner. */
 export interface PublishedThemeRecord {
   /** The offered themes, and the last good version of the ones in use. */
   readonly publishedThemes: ReadonlyArray<ThemeDefinition>;
-  readonly followedTheme: FollowedTheme | null;
-  /** When the owner last chose a theme on this phone. */
-  readonly ownThemeChosenAt: Readonly<Partial<Record<ThemeAppearance, string>>>;
+  /** The default theme that shows in place of the owner's choice. */
+  readonly followedTheme: { readonly server: string; readonly themeId: MobileThemeId } | null;
+  /** The last default theme of each server. */
+  readonly seenDefaultThemes: Readonly<Record<string, SeenDefaultTheme>>;
 }
 
 interface ThemePreferences extends PublishedThemeRecord {
@@ -245,10 +252,7 @@ interface ThemePreferences extends PublishedThemeRecord {
   readonly darkThemeId: MobileThemeId;
 }
 
-const THEME_KEYS = [
-  ["light", "lightThemeId"],
-  ["dark", "darkThemeId"],
-] as const;
+const THEME_KEYS = ["lightThemeId", "darkThemeId"] as const;
 
 let merged: Pick<ThemePreferences, "customThemes" | "publishedThemes"> & {
   readonly all: ReadonlyArray<ThemeDefinition>;
@@ -256,51 +260,38 @@ let merged: Pick<ThemePreferences, "customThemes" | "publishedThemes"> & {
 
 /** The preferences as the app draws them. What the owner saved stays as it is. */
 export function withPublishedThemes<P extends ThemePreferences>(own: P): P {
-  const { customThemes, publishedThemes, followedTheme, ownThemeChosenAt } = own;
+  const { customThemes, publishedThemes, followedTheme } = own;
   if (publishedThemes.length === 0 && followedTheme === null) return own;
   // The same list for the same themes, so other preferences render no theme again.
   if (merged.customThemes !== customThemes || merged.publishedThemes !== publishedThemes) {
     merged = { customThemes, publishedThemes, all: [...customThemes, ...publishedThemes] };
   }
-  const shown: { -readonly [Key in keyof ThemePreferences]?: ThemePreferences[Key] } = {
-    customThemes: merged.all,
-  };
-  if (followedTheme === null) return { ...own, ...shown };
-  const { themeId, setAt } = followedTheme;
+  const themeId = followedTheme?.themeId;
   const published = publishedThemes.find((theme) => customMobileThemeId(theme) === themeId);
-  for (const [appearance, key] of THEME_KEYS) {
-    const chosenAt = ownThemeChosenAt[appearance];
-    if (chosenAt !== undefined && chosenAt >= setAt) continue;
-    if (published && !mobileThemeAppearances(published).includes(appearance)) continue;
-    shown[key] = themeId;
-  }
-  return { ...own, ...shown };
+  const appearances = published
+    ? mobileThemeAppearances(published)
+    : themeId === undefined || themeId.startsWith("custom:")
+      ? []
+      : (["light", "dark"] as const);
+  const followed = appearances.map((appearance) => [`${appearance}ThemeId`, themeId]);
+  return { ...own, customThemes: merged.all, ...Object.fromEntries(followed) };
 }
 
-/** A change that the app saves, as a change of what the owner has. `shown` is what the app drew. */
+/**
+ * A change that the app saves, as a change of what the owner has. `shown` is what the app drew.
+ * With an own choice the phone follows nothing until a server has a new default theme.
+ */
 export function ownThemeChanges<P extends Partial<ThemePreferences>>(
   patch: P,
   shown: ThemePreferences,
-  now: string,
 ): P {
-  const own: P & { ownThemeChosenAt?: ThemePreferences["ownThemeChosenAt"] } = { ...patch };
+  const own = { ...patch };
   if (patch.customThemes) {
     Object.assign(own, { customThemes: patch.customThemes.filter((t) => !isPublishedTheme(t)) });
   }
-  for (const [appearance, key] of THEME_KEYS) {
-    if (own[key] === undefined) continue;
-    if (own[key] === shown[key]) {
-      delete own[key];
-      continue;
-    }
-    // Not older than the default that it replaces, when the clock of the server is ahead.
-    const setAt = shown.followedTheme?.setAt ?? "";
-    own.ownThemeChosenAt = {
-      ...(own.ownThemeChosenAt ?? shown.ownThemeChosenAt),
-      [appearance]: setAt > now ? setAt : now,
-    };
-  }
-  return own;
+  for (const key of THEME_KEYS) if (own[key] === shown[key]) delete own[key];
+  const chosen = THEME_KEYS.some((key) => own[key] !== undefined);
+  return chosen ? { ...own, followedTheme: null } : own;
 }
 
 /** What one server of this phone says about its themes. */
@@ -314,82 +305,112 @@ export interface PublishedThemeServer {
   readonly themes: ReadonlyArray<EnvironmentTheme> | undefined;
 }
 
-/**
- * The next record, or null for no change. A server that has not answered changes nothing. The
- * themes in use stay when no server has them any more.
- */
+/** The next record, or null for no change. A server that has not answered changes nothing. */
 export function publishedThemeChanges(
   before: ThemePreferences,
   servers: ReadonlyArray<PublishedThemeServer>,
-): Pick<PublishedThemeRecord, "publishedThemes" | "followedTheme"> | null {
+): PublishedThemeRecord | null {
   if (servers.length === 0) return null;
   const enabled = servers.filter((server) => server.enabled === true);
-  const leader = servers.find((server) => server.id === before.followedTheme?.server);
-  const followed = leader === undefined || leader.enabled === false ? null : before.followedTheme;
-
   const stored = new Map(before.publishedThemes.map((theme) => [theme.id, theme]));
+  const defaults = followDefaultTheme(before, servers, stored);
+  const { followedTheme } = defaults;
+
   const offered = new Map<string, ThemeDefinition>();
   for (const server of enabled) {
     for (const theme of server.themes ?? []) {
       const id = `${PREFIX}${theme.id}`;
       // When two servers differ, the followed one decides its theme, and else the first.
       if (offered.has(id)) continue;
-      if (followed?.themeId === `custom:${id}` && followed.server !== server.id) continue;
+      if (followedTheme?.themeId === `custom:${id}` && followedTheme.server !== server.id) continue;
       const definition = publishedThemeDefinition(theme, stored.get(id));
       if (definition !== null) offered.set(id, definition);
     }
   }
-  const known = [...before.publishedThemes, ...offered.values()];
-  const followedTheme = newestDefault(enabled, followed, known);
-  const answered = servers.every((server) => server.enabled !== undefined);
-  const complete = answered && enabled.every((server) => server.themes !== undefined);
-  const inUse = new Set<string | undefined>([
-    before.lightThemeId,
-    before.darkThemeId,
-    followedTheme?.themeId,
-  ]);
+  const complete =
+    servers.every((server) => server.enabled !== undefined) &&
+    enabled.every((server) => server.themes !== undefined);
+  const inUse = [before.lightThemeId, before.darkThemeId, followedTheme?.themeId];
   const publishedThemes = [
     ...before.publishedThemes.flatMap((theme) => {
-      const keeps = !complete || (enabled.length > 0 && inUse.has(customMobileThemeId(theme)));
+      const keeps = !complete || (enabled.length > 0 && inUse.includes(customMobileThemeId(theme)));
       return offered.get(theme.id) ?? (keeps ? theme : []);
     }),
     ...[...offered.values()].filter((theme) => !stored.has(theme.id)),
   ];
-  const next = { publishedThemes, followedTheme };
-  const current = {
-    publishedThemes: before.publishedThemes,
-    followedTheme: before.followedTheme,
-  };
-  return Equal.equals(next, current) ? null : next;
+  const next = { publishedThemes, ...defaults };
+  const unchanged = Object.entries(next).every(([key, value]) =>
+    Equal.equals(value, before[key as keyof PublishedThemeRecord]),
+  );
+  return unchanged ? null : next;
 }
 
-function newestDefault(
-  enabled: ReadonlyArray<PublishedThemeServer>,
-  followed: FollowedTheme | null,
-  published: ReadonlyArray<ThemeDefinition>,
-): FollowedTheme | null {
-  let newest = followed;
-  for (const { id: server, defaultTheme, defaultThemeSetAt } of enabled) {
-    const setAt = Number.isNaN(Date.parse(defaultThemeSetAt)) ? "" : defaultThemeSetAt;
-    // Without a time and a theme, no default is set. With a time, it is the stock theme.
-    if (defaultTheme === "" && setAt === "") continue;
-    const theme = published.find(({ id }) => id === `${PREFIX}${defaultTheme}`);
-    const themeId =
-      theme !== undefined
-        ? customMobileThemeId(theme)
-        : defaultTheme === ""
-          ? DEFAULT_MOBILE_THEME_ID
-          : defaultTheme;
-    // The setting can arrive before the theme that it names.
-    if (!isMobileThemeId(themeId) || (theme === undefined && themeId.startsWith("custom:"))) {
-      continue;
-    }
-    if (newest !== null) {
-      if (setAt <= newest.setAt) continue;
-      // Machines that share a default each set it at their own time. That is one default.
-      if (themeId === newest.themeId && server !== newest.server) continue;
-    }
-    newest = { server, themeId, setAt };
+/** The theme id of a server's default theme; undefined without one, or while it has no colors. */
+function defaultThemeId(
+  { defaultTheme, defaultThemeSetAt, themes }: PublishedThemeServer,
+  stored: ReadonlyMap<string, ThemeDefinition>,
+): MobileThemeId | undefined {
+  // Empty with a time, the stock theme was set.
+  if (defaultTheme === "") return defaultThemeSetAt === "" ? undefined : DEFAULT_MOBILE_THEME_ID;
+  const theme = themes?.find(({ id }) => id === defaultTheme);
+  const id = `${PREFIX}${defaultTheme}`;
+  if (theme) {
+    return publishedThemeDefinition(theme, stored.get(id))
+      ? customMobileThemeId({ id })
+      : undefined;
   }
-  return newest;
+  return isMobileThemeId(defaultTheme) && !defaultTheme.startsWith("custom:")
+    ? defaultTheme
+    : undefined;
 }
+
+/** Follows a default theme that is new since this phone last saw the defaults of its servers. */
+function followDefaultTheme(
+  before: ThemePreferences,
+  servers: ReadonlyArray<PublishedThemeServer>,
+  stored: ReadonlyMap<string, ThemeDefinition>,
+): Pick<PublishedThemeRecord, "followedTheme" | "seenDefaultThemes"> {
+  // A removed server and one that stopped publishing are forgotten.
+  const present = servers.filter((server) => server.enabled !== false);
+  const seen = Object.fromEntries(
+    Object.entries(before.seenDefaultThemes).filter(([id]) => present.some((s) => s.id === id)),
+  );
+  let followed = before.followedTheme;
+  if (followed !== null && !present.some(({ id }) => id === followed?.server)) {
+    // Another machine with the same default theme takes over.
+    const { themeId } = followed;
+    const heir = present.find(({ id }) => seen[id]?.themeId === themeId);
+    followed = heir === undefined ? null : { server: heir.id, themeId };
+  }
+  // A first default theme never replaces a choice of the owner, or a default seen before.
+  const untouched =
+    followed === null &&
+    Object.keys(seen).length === 0 &&
+    THEME_KEYS.every((key) => before[key] === DEFAULT_MOBILE_THEME_ID);
+
+  const now = present.flatMap((server) => {
+    const themeId = server.enabled ? defaultThemeId(server, stored) : undefined;
+    if (themeId === undefined) return [];
+    return [{ server: server.id, themeId, mark: server.defaultThemeSetAt }];
+  });
+  const fresh = now.filter(({ server, themeId, mark }) => {
+    const last = seen[server];
+    if (last === undefined) return untouched;
+    if (last.themeId === themeId && last.mark === mark) return false;
+    // Machines that share a default theme each take it at their own time.
+    const elsewhere = Object.entries(seen).some(
+      ([id, other]) => id !== server && other.themeId === themeId,
+    );
+    return themeId !== followed?.themeId && !elsewhere;
+  });
+  const [newest] = fresh.sort((a, b) =>
+    a.mark === b.mark ? order(a.server, b.server) : order(b.mark, a.mark),
+  );
+  for (const { server, themeId, mark } of now) seen[server] = { themeId, mark };
+  return {
+    followedTheme: newest ? { server: newest.server, themeId: newest.themeId } : followed,
+    seenDefaultThemes: seen,
+  };
+}
+
+const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
