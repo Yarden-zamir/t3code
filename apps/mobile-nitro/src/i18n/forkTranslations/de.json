@@ -43,7 +43,7 @@
   "3bcdffb5029d083c": "Diesen Tab gibt es nicht mehr, oder sein Rechner hat die Tabs für das Telefon ausgeschaltet.",
   "56e8dea13a388997": "Name des Tabs",
   "6f03f3567779d68d": "Kein Symbol",
-  "2f522132c173bdab": [
+  "2b57f3e14b1eb3ff": [
     [
       "count",
       "plural",
@@ -52,7 +52,7 @@
         "other": ["Dieser Tab hat ", ["count"], " Regeln."]
       }
     ],
-    " Ändere sie im Web oder auf dem Desktop."
+    " Regeln bearbeitest du im Web oder auf dem Desktop."
   ],
   "3b3c4b853547cddb": "Namen auf dem Tab anzeigen",
   "e8638183adc14108": "Der Rechner, der die Tabs speichert, ist nicht verbunden, oder dieses Telefon darf ihn nicht ändern.",

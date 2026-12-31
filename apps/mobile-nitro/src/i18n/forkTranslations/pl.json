@@ -43,7 +43,7 @@
   "3bcdffb5029d083c": "Ta karta już nie istnieje albo jej maszyna ma wyłączone karty na telefonie.",
   "56e8dea13a388997": "Nazwa karty",
   "6f03f3567779d68d": "Bez ikony",
-  "2f522132c173bdab": [
+  "2b57f3e14b1eb3ff": [
     [
       "count",
       "plural",
@@ -54,7 +54,7 @@
         "other": ["Ta karta ma ", ["count"], " reguły."]
       }
     ],
-    " Zmień je w przeglądarce lub na komputerze."
+    " Reguły edytujesz w przeglądarce lub na komputerze."
   ],
   "3b3c4b853547cddb": "Pokaż nazwę na karcie",
   "e8638183adc14108": "Maszyna, która przechowuje karty, nie jest połączona albo ten telefon nie może jej zmieniać.",

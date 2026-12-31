@@ -43,7 +43,7 @@
   "3bcdffb5029d083c": "This tab no longer exists, or its machine has the tabs for the phone off.",
   "56e8dea13a388997": "Tab name",
   "6f03f3567779d68d": "No icon",
-  "2f522132c173bdab": [
+  "2b57f3e14b1eb3ff": [
     [
       "count",
       "plural",
@@ -52,7 +52,7 @@
         "other": ["This tab has ", ["count"], " rules."]
       }
     ],
-    " Change them on web or desktop."
+    " Edit rules on web or desktop."
   ],
   "3b3c4b853547cddb": "Show the name on the tab",
   "e8638183adc14108": "The machine that keeps the tabs is not connected, or this phone may not change it.",

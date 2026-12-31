@@ -43,7 +43,7 @@
   "3bcdffb5029d083c": "Esta aba não existe mais, ou a máquina dela desativou as abas para o telefone.",
   "56e8dea13a388997": "Nome da aba",
   "6f03f3567779d68d": "Sem ícone",
-  "2f522132c173bdab": [
+  "2b57f3e14b1eb3ff": [
     [
       "count",
       "plural",
@@ -52,7 +52,7 @@
         "other": ["Esta aba tem ", ["count"], " regras."]
       }
     ],
-    " Altere-as na web ou no desktop."
+    " Edite as regras na web ou no desktop."
   ],
   "3b3c4b853547cddb": "Mostrar o nome na aba",
   "e8638183adc14108": "A máquina que guarda as abas não está conectada, ou este telefone não pode alterá-la.",

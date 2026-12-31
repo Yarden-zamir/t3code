@@ -43,7 +43,7 @@
   "3bcdffb5029d083c": "Den här fliken finns inte längre, eller så har dess dator stängt av flikarna för telefonen.",
   "56e8dea13a388997": "Flikens namn",
   "6f03f3567779d68d": "Ingen ikon",
-  "2f522132c173bdab": [
+  "2b57f3e14b1eb3ff": [
     [
       "count",
       "plural",
@@ -52,7 +52,7 @@
         "other": ["Den här fliken har ", ["count"], " regler."]
       }
     ],
-    " Ändra dem på webben eller datorn."
+    " Redigera regler på webben eller datorn."
   ],
   "3b3c4b853547cddb": "Visa namnet på fliken",
   "e8638183adc14108": "Datorn som sparar flikarna är inte ansluten, eller så får den här telefonen inte ändra den.",

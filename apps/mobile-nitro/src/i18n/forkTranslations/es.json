@@ -43,7 +43,7 @@
   "3bcdffb5029d083c": "Esta pestaña ya no existe, o su máquina tiene desactivadas las pestañas para el teléfono.",
   "56e8dea13a388997": "Nombre de la pestaña",
   "6f03f3567779d68d": "Sin icono",
-  "2f522132c173bdab": [
+  "2b57f3e14b1eb3ff": [
     [
       "count",
       "plural",
@@ -52,7 +52,7 @@
         "other": ["Esta pestaña tiene ", ["count"], " reglas."]
       }
     ],
-    " Cámbialas en la web o en el escritorio."
+    " Edita las reglas en la web o en el escritorio."
   ],
   "3b3c4b853547cddb": "Mostrar el nombre en la pestaña",
   "e8638183adc14108": "La máquina que guarda las pestañas no está conectada, o este teléfono no puede cambiarla.",

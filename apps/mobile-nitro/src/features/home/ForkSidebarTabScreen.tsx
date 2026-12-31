@@ -125,7 +125,7 @@ function TabEditor(props: {
           ? {}
           : {
               footer: m(
-                msg`${plural({ count: ruleCount }, { one: part`This tab has ${{ count: ruleCount }} rule.`, other: part`This tab has ${{ count: ruleCount }} rules.` })} Change them on web or desktop.`,
+                msg`${plural({ count: ruleCount }, { one: part`This tab has ${{ count: ruleCount }} rule.`, other: part`This tab has ${{ count: ruleCount }} rules.` })} Edit rules on web or desktop.`,
               ),
             })}
       >
