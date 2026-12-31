@@ -459,6 +459,7 @@ function ThreadTerminal(props: {
     appearance,
     themeAppearance: appearanceScheme,
     themeId,
+    customThemes,
     setTerminalFontSize,
     themeVariables,
   } = useAppearancePreferences();
@@ -598,7 +599,7 @@ function ThreadTerminal(props: {
     [hostOs, selectedEnvironmentConnection?.environmentLabel],
   );
 
-  const terminalTheme = getMobileTerminalTheme(themeId, appearanceScheme);
+  const terminalTheme = getMobileTerminalTheme(themeId, appearanceScheme, customThemes);
   const headerSubtitle = selectedThreadProject?.title ?? "";
   // Fork: the terminal of a terminal thread is the thread, so it shows the thread title.
   const headerTitle =

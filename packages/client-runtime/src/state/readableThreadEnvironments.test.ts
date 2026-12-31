@@ -43,6 +43,7 @@ it.effect("a send waits for the readable machines instead of reading only its ow
       client,
       initialConfig: Effect.succeed({} as ServerConfig),
       subscribeServerConfig: () => Stream.never,
+      socketOpened: Effect.void,
       ready: Effect.void,
       probe: Effect.void,
       awaitingReply: Effect.succeed(false),

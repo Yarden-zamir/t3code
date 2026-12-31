@@ -58,6 +58,7 @@ export const THREAD_ACTION_SHORTCUTS: Partial<Record<ThreadActionMenuId, Keybind
   pin: "thread.pin",
   unpin: "thread.pin",
   "regenerate-title": "thread.regenerateTitle",
+  "mark-unread": "thread.toggleRead",
 };
 
 // Fork: each item carries its command, so every thread menu shows the key and links to its bindings.
@@ -196,6 +197,8 @@ export interface ThreadActionMenuState {
   readonly forkArchiveBlock?: ThreadArchiveBlock | null;
   /** The server marks unread against the latest run's completion, so in-flight runs cannot be. */
   readonly hasCompletedRun: boolean;
+  /** False when `thread.toggleRead` would mark read or refuse, so hide its hint on Mark unread. */
+  readonly canToggleUnread?: boolean;
   readonly supports: {
     readonly settlement: boolean;
     readonly autoSettleOptOut: boolean;

@@ -20,6 +20,7 @@ import {
   persistedAllowsBackgroundNetwork,
   readPersistedServerSettings,
 } from "@t3tools/shared/serverSettings";
+import { withPathScanIndex } from "@t3tools/shared/shell";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Effect from "effect/Effect";
@@ -575,15 +576,18 @@ export const probeRemoteEditors = DesktopIpc.makeIpcMethod({
   result: Schema.Array(EditorId),
   handler: Effect.fn("desktop.ipc.window.probeRemoteEditors")(function* () {
     const env = yield* HostProcess.Environment;
-    const resolved = yield* Effect.forEach(
-      REMOTE_CAPABLE_EDITOR_IDS,
-      (editorId) => {
-        const editor = EDITORS.find((editor) => editor.id === editorId);
-        return editor
-          ? resolveEditorCommand(editor, env).pipe(Effect.map(Option.isSome))
-          : Effect.succeed(false);
-      },
-      { concurrency: REMOTE_EDITOR_PROBE_CONCURRENCY },
+    const resolved = yield* withPathScanIndex(
+      Effect.forEach(
+        REMOTE_CAPABLE_EDITOR_IDS,
+        (editorId) => {
+          const editor = EDITORS.find((editor) => editor.id === editorId);
+          return editor
+            ? resolveEditorCommand(editor, env).pipe(Effect.map(Option.isSome))
+            : Effect.succeed(false);
+        },
+        { concurrency: REMOTE_EDITOR_PROBE_CONCURRENCY },
+      ),
+      env,
     );
     return REMOTE_CAPABLE_EDITOR_IDS.filter((_, index) => resolved[index]);
   }),

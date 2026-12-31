@@ -4,6 +4,7 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 
 import { layerRemoteHttpClient } from "@t3tools/client-runtime/rpc";
 
+import * as ForkWebSocket from "../connection/forkWebSocket";
 import * as RequestHeaders from "../connection/requestHeaders";
 import * as Dpop from "../features/cloud/dpop";
 import * as ManagedRelayLayer from "../features/cloud/managedRelayLayer";
@@ -25,7 +26,7 @@ const layerHttpClient = layerRemoteHttpClient(RequestHeaders.addRequestHeadersTo
 
 type RuntimeLayerSource =
   | ReturnType<typeof ManagedRelayLayer.layer>
-  | typeof RequestHeaders.layerWebSocketConstructor
+  | typeof ForkWebSocket.layerWebSocketConstructor
   | typeof Dpop.layer
   | typeof layerHttpClient
   | typeof Persistence.layer
@@ -33,7 +34,7 @@ type RuntimeLayerSource =
 
 const layerRuntime = Layer.merge(
   ManagedRelayLayer.layer(configuredRelayUrl()),
-  RequestHeaders.layerWebSocketConstructor,
+  ForkWebSocket.layerWebSocketConstructor,
 ).pipe(
   Layer.provideMerge(Dpop.layer),
   Layer.provideMerge(layerHttpClient),
