@@ -92,5 +92,8 @@ export const FORK_KEYBINDING_COMMANDS = [
   "thread.nextUnread",
   "commandPalette.actions",
   "commandPalette.threads",
+  "timeline.scrollToReply",
+  "timeline.scrollToOwnMessage",
+  "timeline.scrollToUnread",
 ] as const;
 export type ForkKeybindingCommand = (typeof FORK_KEYBINDING_COMMANDS)[number];

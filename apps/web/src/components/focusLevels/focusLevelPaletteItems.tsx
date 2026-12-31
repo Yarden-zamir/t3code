@@ -1,6 +1,7 @@
 import type { ForkKeybindingCommand } from "@t3tools/contracts/forkKeybindings";
 import {
   ArchiveIcon,
+  ArrowUpToLineIcon,
   ClockIcon,
   KeyboardIcon,
   LinkIcon,
@@ -37,6 +38,12 @@ const THREAD_ITEMS: ReadonlyArray<[ForkKeybindingCommand, string, LucideIcon]> =
   ["thread.rename", "Rename thread", PencilIcon],
   ["thread.markUnread", "Mark thread unread", MailOpenIcon],
   ["keyboard.cheatSheet", "Show keyboard shortcuts", KeyboardIcon],
+];
+
+const SCROLL_ITEMS: ReadonlyArray<[ForkKeybindingCommand, string]> = [
+  ["timeline.scrollToReply", "Scroll to last message from the agent"],
+  ["timeline.scrollToOwnMessage", "Scroll to last message from you"],
+  ["timeline.scrollToUnread", "Scroll to first unread message"],
 ];
 
 /** The palette restores focus as it closes, so a focus move waits until that is done. */
@@ -116,6 +123,18 @@ export function focusLevelPaletteItems(
           },
         ]
       : []),
+    // An open timeline registers them (`ForkScrollToMessage`).
+    ...SCROLL_ITEMS.filter(([command]) => hasRegisteredFocusLevelCommand(command)).map(
+      ([command, title]) => ({
+        kind: "action" as const,
+        value: `action:${command}`,
+        searchTerms: ["jump", "go to", "timeline", "start", "reply", title],
+        title,
+        icon: <ArrowUpToLineIcon className={iconClassName} />,
+        shortcutCommand: command,
+        run: () => afterPaletteCloses(() => void runRegisteredFocusLevelCommand(command)),
+      }),
+    ),
     ...FOCUS_ITEMS.filter(([, level]) => !(terminalThread && level === "timeline")).map(
       ([command, level, chatTitle, ChatIcon]) => {
         const terminal = terminalThread && level === "composer";

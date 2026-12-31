@@ -37,7 +37,14 @@ import type { RememberedTimelinePosition } from "./timelineScrollAnchoring";
 
 /** Where a jump puts the timeline: a linked message, or where the user left a history entry. */
 export type ForkTimelineTarget =
-  | { readonly _tag: "message"; readonly messageId: MessageId }
+  | {
+      readonly _tag: "message";
+      readonly messageId: MessageId;
+      /** Set by "Scroll to message": the room above the message, which then gets no highlight. */
+      readonly room?: () => number;
+      /** The message is in its place. */
+      readonly onArrive?: (rowId: string) => void;
+    }
   | { readonly _tag: "position"; readonly position: RememberedTimelinePosition };
 
 export interface ForkMessageLinkRequest {
@@ -49,6 +56,8 @@ export interface ForkMessageLinkRequest {
   readonly threadKey: string;
   /** The thread caught up with the server, so a message that it lacks is older history. */
   readonly synced: boolean;
+  /** Something newer moved the view, so this stops at any step. */
+  readonly ended?: boolean;
 }
 
 /** Room above the linked message, so it does not sit flush against the top edge. */
@@ -179,13 +188,17 @@ export function useForkMessageLinkTarget({
     requestedPages: Set<string>;
     revealed: boolean;
   } | null>(null);
-  const positioning = request !== null && finishedKey !== request.key;
+  const positioning = request !== null && !request.ended && finishedKey !== request.key;
   const key = positioning ? request.key : null;
   const target = positioning ? request.target : null;
   const rowId = targetRowId(target, rows);
 
   const finish = useStableCallback((finished: string) => {
     if (finishedKey !== finished) setFinishedKey(finished);
+  });
+
+  const arrive = useStableCallback((arrived: string) => {
+    if (target?._tag === "message") target.onArrive?.(arrived);
   });
 
   // Without a row yet, load history through the message or open the fold that hides it.
@@ -199,7 +212,8 @@ export function useForkMessageLinkTarget({
     const { messageId } = request.target;
     if (progressRef.current?.key !== request.key) {
       progressRef.current = { key: request.key, requestedPages: new Set(), revealed: false };
-      onManualNavigation();
+      // "Scroll to message" did this itself, and any later navigation ends it.
+      if (request.target.room === undefined) onManualNavigation();
     }
     const progress = progressRef.current;
     const entry = foldInput.timelineEntries.find(
@@ -287,6 +301,7 @@ export function useForkMessageLinkTarget({
   const historySettled = !historyLoading && historyControls?.loading !== true;
   // The position object comes from the history store, so it is stable across renders.
   const position = target?._tag === "position" ? target.position : null;
+  const room = target?._tag === "message" ? target.room : undefined;
   useEffect(() => {
     const list = listRef.current;
     const scrollNode = list?.getScrollableNode();
@@ -321,7 +336,10 @@ export function useForkMessageLinkTarget({
         ? end
         : Math.max(
             0,
-            Math.min(rowTop + (position ? position.offsetWithinRow : -TOP_MARGIN_PX), end),
+            Math.min(
+              rowTop + (position ? position.offsetWithinRow : -(room?.() ?? TOP_MARGIN_PX)),
+              end,
+            ),
           );
       if (Math.abs(scrollNode.scrollTop - offset) > 1) {
         stableFrames = 0;
@@ -336,8 +354,9 @@ export function useForkMessageLinkTarget({
         return;
       }
       stopped = true;
-      if (!position) highlightRow(scrollNode.ownerDocument, rowId);
+      if (!position && room === undefined) highlightRow(scrollNode.ownerDocument, rowId);
       finish(key);
+      arrive(rowId);
       // ChatView's thread-open effect can run after the opt-out at the start. A position at the
       // end keeps the follow, so new output stays in view.
       if (!position?.atEnd) onManualNavigation();
@@ -352,7 +371,7 @@ export function useForkMessageLinkTarget({
               index,
               animated: false,
               viewPosition: 0,
-              viewOffset: position ? -position.offsetWithinRow : TOP_MARGIN_PX,
+              viewOffset: position ? -position.offsetWithinRow : (room?.() ?? TOP_MARGIN_PX),
             }),
     ).then(() => {
       if (!stopped) frame = requestAnimationFrame(settle);
@@ -361,7 +380,18 @@ export function useForkMessageLinkTarget({
       stopped = true;
       if (frame !== null) cancelAnimationFrame(frame);
     };
-  }, [finish, historySettled, key, listReady, listRef, onManualNavigation, position, rowId]);
+  }, [
+    arrive,
+    finish,
+    historySettled,
+    key,
+    listReady,
+    listRef,
+    onManualNavigation,
+    position,
+    room,
+    rowId,
+  ]);
 
   return {
     positioning,

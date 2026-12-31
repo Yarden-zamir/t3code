@@ -117,10 +117,13 @@ export function KeyHint(props: { label: string }) {
  * Fork: the keys of a menu item, as chips and as its `aria-keyshortcuts`. An item without a key
  * shows a faint dash, a sign that its item menu can bind one.
  */
-export function useMenuItemShortcut(command: KeybindingCommand | undefined) {
+export function useMenuItemShortcut(
+  command: KeybindingCommand | undefined,
+  context?: ShortcutContext,
+) {
   const enabled = useClientSettings(selectTooltipShortcuts);
-  const props = useKeybindingProps(command ?? null);
-  const labels = useShortcutLabels(command ?? null);
+  const props = useKeybindingProps(command ?? null, context);
+  const labels = useShortcutLabels(command ?? null, context);
   if (command === undefined) return { hint: null, props };
   return {
     props,

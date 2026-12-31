@@ -227,6 +227,8 @@ export const ForkClientSettingsFields = {
   backgroundWorkDetails: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** Fork: pin buttons on messages, and the lists of pins in thread details and the sidebar. */
   messagePins: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** Fork: the "Scroll to message" pill at the top of a chat. Its keys work without it. */
+  scrollToMessage: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** Fork: a changelog of fork releases, upstream changes and the merge agent pull request from the update UI. */
   forkChangelogEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /**
@@ -352,6 +354,7 @@ export const ForkClientSettingsPatchFields = {
   appToggleShortcuts: Schema.optionalKey(Schema.Array(TrimmedNonEmptyString)),
   backgroundWorkDetails: Schema.optionalKey(Schema.Boolean),
   messagePins: Schema.optionalKey(Schema.Boolean),
+  scrollToMessage: Schema.optionalKey(Schema.Boolean),
   forkChangelogEnabled: Schema.optionalKey(Schema.Boolean),
   installedAppEnabled: Schema.optionalKey(Schema.Boolean),
   webPushEnabled: Schema.optionalKey(Schema.Boolean),

@@ -209,6 +209,7 @@ const SHARED_ONLY_SETTINGS: Readonly<Record<SettingScope, ReadonlyArray<string>>
     "restartReconnectWarningGrace",
     "screenReaderAnnouncements",
     "screenReaderWindowTitle",
+    "scrollToMessage",
     "sendShortcut",
     "settingsFind",
     "sharedPanelWidth",

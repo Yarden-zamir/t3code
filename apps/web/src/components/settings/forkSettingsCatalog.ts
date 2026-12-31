@@ -204,6 +204,7 @@ const FORK_SETTING_GROUPS = [
         place: "general-sidebar",
       },
       { ids: ["message-pins"], place: "general-display" },
+      { ids: ["scroll-to-message"], place: "general-display" },
       { ids: ["nested-side-chats"], place: "labs-beta" },
       { ids: ["mobile-new-thread-project"], place: "appearance-mobile-app" },
       { ids: ["mobile-message-pins"], place: "appearance-mobile-app" },

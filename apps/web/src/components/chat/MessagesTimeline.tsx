@@ -2011,7 +2011,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
                 <TimelineCursor
                   viewport={timelineViewportElement}
                   onNavigate={navigateTimeline}
-                  onIsAtEndChange={onIsAtEndChange}
                   listRef={listRef}
                   rows={rows}
                   threadRef={citationThreadRef}
