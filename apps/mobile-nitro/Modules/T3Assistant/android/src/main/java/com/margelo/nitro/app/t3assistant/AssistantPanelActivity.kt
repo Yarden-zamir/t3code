@@ -12,6 +12,7 @@ import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import android.view.ViewGroup
@@ -29,7 +30,10 @@ import androidx.core.view.doOnPreDraw
 import com.margelo.nitro.app.t3voice.ForkRecording
 import com.margelo.nitro.renderer.HybridViewController
 
-internal fun Context.isPhoneLocked() = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+/** Android locks a moment after the screen goes off, so a dark screen counts too. */
+internal fun Context.isPhoneLocked() =
+  getSystemService(KeyguardManager::class.java).isKeyguardLocked ||
+    !getSystemService(PowerManager::class.java).isInteractive
 
 @Suppress("DEPRECATION")
 internal fun WindowManager.currentWindowMetricsCompat(): Rect =
