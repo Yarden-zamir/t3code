@@ -145,6 +145,7 @@ import { useIOSChromePosture } from "../../ui/chromePosture.ts";
 import { appearanceTypographyAtom } from "../../ui/fonts.ts";
 import { KeyboardInset } from "../../ui/KeyboardInset.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
+import { ForkUpNextLine } from "../upNext/ForkUpNextLine.tsx";
 import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { type Theme, useTheme } from "../../ui/theme.ts";
@@ -1356,6 +1357,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
             canOperate={canOperate}
           />
         ) : null}
+        <ForkUpNextLine threadRef={threadRef} />
       </>
     ),
     [

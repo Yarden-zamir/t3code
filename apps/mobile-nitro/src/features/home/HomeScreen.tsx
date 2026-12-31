@@ -7,9 +7,7 @@ import type {
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
 import {
-  buildThreadListItems,
   canLeadThreadList,
-  buildThreadListRowItems,
   getThreadListOrderedSection,
   resolveOlderSettledScopes,
   THREAD_LIST_SETTLED_INITIAL_COUNT,
@@ -167,6 +165,7 @@ import { useTouchStart } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { impactHaptic, isListScrolling, waitForScrollIdle } from "../../ui/uikit.ts";
 import { reviewPrompt } from "../appStore/reviewPrompt.ts";
+import * as UpNext from "../upNext/forkUpNextList.tsx";
 import { HostPressurePill } from "./HostPressurePill.tsx";
 import * as Actions from "./threadListActions.ts";
 import { ThreadListSelectionBar } from "./ThreadListSelectionBar.tsx";
@@ -253,7 +252,7 @@ type Rows = {
     readonly sidebarPane: boolean;
   };
   shelf: {
-    readonly kind: ShelfKind;
+    readonly kind: ShelfKind | UpNext.UpNextShelfKind;
     readonly count: number;
     readonly expanded: boolean;
     readonly onToggle: () => void;
@@ -1017,9 +1016,10 @@ function ChatsContent() {
       ),
     [countUnloadedSettled, threads, olderSettledScopes],
   );
+  const upNext = UpNext.useUpNextList(focused, searching);
   const layout = useMemo(
     () =>
-      buildThreadListItems({
+      UpNext.upNextLayout(upNext, {
         pendingOrder,
         threads,
         environmentId: environmentFilter === "all" ? null : environmentFilter,
@@ -1045,6 +1045,7 @@ function ChatsContent() {
         unloadedSettledCount,
       }),
     [
+      upNext,
       pendingOrder,
       threads,
       environmentFilter,
@@ -1088,7 +1089,7 @@ function ChatsContent() {
   const snoozeLabelNow = `${now.slice(0, 16)}:00.000Z`;
   const items = useMemo(
     () =>
-      buildThreadListRowItems({
+      UpNext.buildUpNextListRows(layout, {
         items: layout.items,
         pendingTasks,
         projectFolders: layout.projectFolders,
@@ -1334,6 +1335,7 @@ function ChatsContent() {
         onToggleMultiSelect: toggleMultiSelect,
         sidebarPane: inSidebar,
         syncing: syncingEnvironmentIds.has(environmentId),
+        yourTurn: upNext?.yourTurn.has(`${environmentId}:${thread.id}`) ?? false,
       };
     },
     [
@@ -1363,6 +1365,7 @@ function ChatsContent() {
       toggleMultiSelect,
       inSidebar,
       syncingEnvironmentIds,
+      upNext,
     ],
   );
   const toggleShelf = useCallback((kind: ShelfKind) => {
@@ -1634,11 +1637,13 @@ function ChatsContent() {
             count: entry.count,
             expanded: entry.expanded,
             onToggle: () => toggleShelf(kind),
+            ...UpNext.upNextShelf(upNext, entry.type),
             sidebarPane: inSidebar,
           },
         });
       }
     }
+    listRows.unshift(...UpNext.upNextCaughtUp(upNext, items));
     if (listRows.length === 0)
       listRows.push({
         type: "empty",
@@ -1715,6 +1720,7 @@ function ChatsContent() {
     emptyDetail,
     settledShelfExpanded,
     hiddenSettledCount,
+    upNext,
     olderSettledState,
     showMoreSettled,
     rows,

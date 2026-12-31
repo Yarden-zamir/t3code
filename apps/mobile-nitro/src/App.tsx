@@ -21,6 +21,7 @@ import pierrePullRequestIcon from "./ui/icons/pierre/pull-request.svg";
 import squircleDotFillIcon from "./ui/icons/pierre/squircle-dot-fill.svg";
 import squircleDotIcon from "./ui/icons/pierre/squircle-dot.svg";
 import { installStoreUpdateChecks } from "./features/appStore/storeUpdate.ts";
+import { installForkNativePush } from "./features/notifications/forkNativePush.ts";
 import { ConnectDeviceApprovalCoordinator } from "./features/connection/ConnectDeviceApprovalCoordinator.tsx";
 import { WelcomeCoordinator } from "./features/connection/WelcomeCoordinator.tsx";
 import { HomeScreen } from "./features/home/HomeScreen.tsx";
@@ -36,6 +37,7 @@ import { GlobalVoiceInputControl } from "./features/voice/GlobalVoiceInputContro
 import { UsageAccountScreen } from "./features/usage/UsageAccountScreen.tsx";
 import { UsageScreen } from "./features/usage/UsageScreen.tsx";
 import { WrappedScreen } from "./features/wrapped/WrappedScreen.tsx";
+import { installUpNext } from "./features/upNext/forkUpNextState.ts";
 import { WidgetSyncCoordinator } from "./widgets/WidgetSyncCoordinator.tsx";
 import { useMessages } from "./i18n/messages.ts";
 import { createSheetSplitNavigator } from "./navigation/createSheetSplitNavigator.tsx";
@@ -68,6 +70,8 @@ import { flushComposerDrafts } from "./state/composerDrafts.ts";
 import { useAppearanceTypography } from "./ui/fonts.ts";
 import { buildAndroidChromeConfigJson, useTheme } from "./ui/theme.ts";
 import { installComposeTab, setAlertButtonTitles, setAndroidNavigationStyle } from "./ui/uikit.ts";
+
+installUpNext();
 
 const Tabs = createBottomTabNavigator<TabRoutes>();
 const RootStack = createStackNavigator<RootRoutes>();
@@ -186,10 +190,12 @@ export function App() {
     const stopMovedThreadDrafts = installMovedThreadDrafts();
     const stopIdleThreadPages = installIdleThreadPages();
     const stopStoreUpdateChecks = installStoreUpdateChecks();
+    const stopNativePush = installForkNativePush();
     return () => {
       stopMovedThreadDrafts();
       stopIdleThreadPages();
       stopStoreUpdateChecks();
+      stopNativePush();
       stopDraftFlush();
       stopAgentRowLayout();
       stopShortcuts();

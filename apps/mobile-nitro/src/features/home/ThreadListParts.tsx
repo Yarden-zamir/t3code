@@ -39,12 +39,14 @@ import {
   startNewThreadInGroup,
   ungroupThreadGroup,
 } from "./threadGroupActions.ts";
+import { UP_NEXT_SHELF_LABELS } from "../upNext/forkUpNextList.tsx";
 import { chooseCustomSnooze } from "./threadListActions.ts";
 
 const SHELF_LABELS = {
   working: msg({ context: "thread list section" })`Working`,
   snoozed: msg({ context: "thread list section" })`Snoozed`,
   settled: msg({ context: "thread list section" })`Settled`,
+  ...UP_NEXT_SHELF_LABELS,
 } as const;
 
 // apps/mobile's sidebar pane: an 8 pt list gutter plus 0.75 rem (10.5 pt) of row padding.

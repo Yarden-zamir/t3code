@@ -63,6 +63,7 @@
   "743da2c020078364": "Cette app ne peut pas encore utiliser une invitation kitshn sur iPhone et iPad.",
   "c1d263153f2c04f0": "L’association a échoué et le jeton de service enregistré n’a pas pu être retiré.",
   "3015e702db8a4b61": "Cette vue ne fonctionne pas à travers le contrôle d’accès de la machine. Ouvrez-la sur la machine ou dans l’app de bureau.",
+  "e8bf5760d77ec0f4": "Le fil a changé entre-temps : rien n’a été annulé.",
   "1540ffbf659dfe1f": "Aucun thread correspondant.",
   "a1522e0f9c5d5f6f": "Les comptes n’ont pas changé",
   "da178586128ef414": [
@@ -81,8 +82,53 @@
   "b3b7504e84ed0965": "Bloque tout contact réseau que vous n'avez pas lancé. Désactivé garde les types recommandés : mises à jour de T3 Code et des fournisseurs et kitshn activés, T3 Connect et la télémétrie d'utilisation désactivés.",
   "64425402ce119ee6": "Hide advanced",
   "1e744044a1e16be3": "One switch per kind of contact.",
+  "85070393668c6a27": "Cette version de l’app n’a pas de service push. Installez une version plus récente.",
+  "ba23bf0db59ef426": "Le service push de Google n’a pas répondu. Vérifiez votre connexion et réessayez.",
+  "06137f24e850b333": "Aucun environnement connecté n’a accepté cet appareil. Les notifications commenceront dès qu’un environnement se connectera.",
+  "6fc9884db98c17aa": "Test envoyé",
+  "3c3f9ad3e9ebd711": [
+    "Notification de test envoyée depuis ",
+    [
+      "count",
+      "plural",
+      {
+        "many": [["count"], " environnements"],
+        "one": [["count"], " environnement"],
+        "other": [["count"], " environnements"]
+      }
+    ],
+    "."
+  ],
+  "182b3c77dc557d2a": [
+    "Réponse des environnements : ",
+    ["answers"],
+    ". Pour no-key, un environnement a besoin de sa clé FCM (t3 native-push set-key)."
+  ],
+  "192bb51838a88629": "Aucun environnement connecté. Connectez un environnement et réessayez.",
+  "d8f6982757eed755": "Chaque environnement connecté avertit ce téléphone quand un fil a besoin de vous, se termine ou échoue.",
+  "a37f38535c1cb889": "Envoyer une notification de test",
   "957cb1814ba23d25": "Discussions annexes dans des discussions annexes",
   "0f6349be2793c152": "Lancez une discussion annexe depuis une autre discussion annexe, à n’importe quelle profondeur. Chacune s’ouvre depuis la ligne des discussions annexes de celle d’où elle vient.",
+  "2a3d7130f490a515": "Terminé",
+  "b5d85352084c87bc": "Plus tard",
+  "13ff692dbfe87d65": "Touchez encore pour un nouveau fil",
+  "446f0b7103a6939d": "C’est le dernier fil",
+  "c2f5a1ceedd7afea": ["À jour · ", ["workingCount"], " en cours"],
+  "1f90c1f2a2c1f766": "À jour",
+  "3c8a8a84a8f2bb80": ["Envoyer, puis aller à : ", ["title"]],
+  "46ffeaaa9ab5eb68": ["Suivant : ", ["title"]],
+  "453a001b3505691b": "À suivre",
+  "8866944da22ccad7": "Une seule liste des fils qui vous attendent, de toutes vos machines. Une ligne au-dessus du champ de message mène au suivant. Modifiez ses règles sur le web ou l’application de bureau.",
+  "fc53aec5724731a8": "Les fils attendent votre décision",
+  "8f6f9a1b0e32b526": "Un fil reste dans la liste jusqu’à ce que vous répondiez, le clôturiez, le reportiez ou l’archiviez.",
+  "6a49ce3a48d282d8": "Fils épinglés en premier",
+  "0668127573310264": "Waiting",
+  "f308027f3cb66bcf": "Rien de nouveau",
+  "f8a4d11b3da31905": "Hors de la liste",
+  "11e52d73a99ef9b6": "Tout est à jour.",
+  "3b6846d89147cdb7": "Aucun fil ne vous attend.",
+  "28846ef77c2a6f87": "Message non envoyé",
+  "2fc7da2ccaeffac9": "Le message n’a peut-être pas été envoyé",
   "6bd7e3ebf64a55d4": "Saisis un port entre 1024 et 65535.",
   "d94d200a5ffd6ed9": [
     [

@@ -248,7 +248,6 @@ The APK of the old phone app, `t3code-<version>-android.apk`, gets no more updat
 - **Links:** the app opens `t3nitro-fork://` links. `t3-thread://` links are planned for Nitro. `t3nitro://` links open upstream's Nitro app, and `https://app.t3.codes` links open neither fork app by themselves.
 - **Limits:**
   - No data moves from the old app. Connect the machines again.
-  - No push notifications yet, see [Native push](#native-push).
   - arm64 phones only.
 
 ### Updates
@@ -632,7 +631,15 @@ Tabs under the sidebar search hold threads. A thread lives in one tab, so the ta
 One ordered list of the threads that want you, from every machine. The next key follows it, so you can go through 30 threads with one key.
 
 - **Setting:** client settings `upNextEnabled` (off by default), `upNextIgnoresRead` ("Threads wait until you decide", on by default), `upNextPinnedFirst` ("Pinned threads first", on by default), `upNextTabs` ("This tab first") and `upNextThreadKeys` ("Rows of the sidebar"). Settings > General > Sidebar > "Up next". The rows are the server setting `upNextRules` of the primary environment, and kitshn syncs them.
-- **Works on:** web and desktop. The mobile app ignores the settings. Planned for Nitro.
+- **Works on:** web, desktop and T3 Nitro (`apps/mobile-nitro`).
+- **On the phone** (T3 Nitro):
+  - **Setting:** Settings > General > "Up next", with `upNextEnabled`, `upNextIgnoresRead` and `upNextPinnedFirst`. The phone takes a shared value of these three from the first connected machine on kitshn. A change on the phone stays until the shared value changes again. Without kitshn, the phone keeps its own values. The rows come from the first machine in the list of the phone that has sent its settings.
+  - **The list:** Chats shows the same order as the desktop with all tabs as one list. The groups are shelves below it. The machine and project filters of Chats apply. A search shows the normal results.
+  - **The line** above the composer: **Done** settles the thread, **Later** snoozes it, and the button on the right goes to the next thread. A swipe to the left on the line does the same. It starts inside the screen, so the back gesture keeps the edges. Done and Later go on at once and have the normal Undo notice. After the last thread they go back to the list. A side chat and a delegated task have only the button on the right, because the list shows their parent.
+  - With text in the composer or a complete picked answer, the button sends it first and goes on as the message leaves. The send button itself stays in the thread. A send that fails later shows a dialog that opens the thread, also when Up next is off by then, and the text is back in its composer. When only the answer of the server got lost, the dialog says that the delivery is not confirmed.
+  - A draft that was there when the button opened the thread, or that came back after a failed send, stays unsent until you change its text or its files or press the normal send button. After a restart of the app, a draft that came back counts as any other draft. A complete answer that cannot leave yet keeps you in the thread.
+  - **Cost:** while the setting is off, nothing is worked out. At most one stream of the kitshn state is open, for the shared values. The phone asks one machine after the other. A machine outside kitshn has no stream until it reconnects or the app comes back to the front.
+  - **Limits:** no tabs, no order by hand, no actions on a group, and no editor for the rows. A terminal thread and a subagent thread have no composer, so they have no line. An option that the user did not pick completely is not sent. An unsent message counts only on the device that has it.
 - **The list:** it replaces the thread list of the sidebar. The threads that want you are on top. The others are in groups at the bottom: Nothing new, Working, Waiting, Snoozed and Settled. A thread that works is in Working or Waiting, also when it is pinned. The pinned ones are first in Working, Waiting and Nothing new. A colored line and a filled pin mark them everywhere.
   - Every thread that no agent works on is your turn, also after you read it. It leaves the list when you reply, settle, snooze or archive it. Nothing is read or unread then: no Done label, no Mark read and no Mark unread. Pinned threads wait like all others, on top of them. The group Nothing new becomes **Not in the list**. It holds the threads that your rules leave out and the idle ones of an offline machine, and it shows only when there are any.
   - With "Threads wait until you decide" off, opening a finished thread ends its wait, and it goes to Nothing new.
@@ -904,6 +911,8 @@ On a Settings page, `mod+f` opens a find box in the header. The rows of that pag
 
 A command palette query that starts with `@` lists only threads: title matches and message matches. A bare `@` lists the recent threads. Upstream's `>` lists only actions.
 
+Open threads come before settled ones, here and in the `@` menu of the composer. A settled thread still comes first when the query is its whole title, its pull request, issue or link. In the palette, one that you picked for this query before comes first too. An open thread that matches only by its project, its machine or the middle of a word comes after settled threads whose title matches.
+
 - **Setting:** none, because `@` meant nothing in the palette before. The keybinding commands `commandPalette.actions` and `commandPalette.threads` open the palette with `>` or `@` typed, and a second press closes it. They have no default key; bind them in Settings > Keybindings. The palette also has "Search actions" and "Search threads", each with its own key and **Keybindings…** menu.
 - **Works on:** web, desktop, and the hardware-keyboard palette of the mobile app. The prefix parser is `packages/shared/src/forkPaletteQuery.ts`.
 - **Limits:** inside a web submenu, `@` is plain text. Mobile has no `commandPalette.actions` and `commandPalette.threads` keys, because its hardware keys are a fixed command set (`hardwareKeyboardCommands.ts`), not the keybinding config.
@@ -992,11 +1001,21 @@ A phone gets thread notifications while the installed app is closed, from each s
 
 ### Native push
 
-Planned for Nitro: thread notifications on the phone from each connected server while the app is closed, without T3 Connect. The servers can send them already. No current phone app registers for them. The [old Android APK](#old-android-apk) still does.
+T3 Nitro gets thread notifications from each connected server while the app is closed, without T3 Connect.
 
+- **Setting:** Settings > Notifications > "Device Notifications" in the app (off until you turn it on). The app asks for the notification permission and contacts Firebase only then. "Send a test notification" asks each connected server for a test push.
 - **Setup:** each server needs the FCM service account of the fork's Firebase project. Run `t3 native-push set-key < service-account.json` on the machine. `t3 native-push clear-key` removes it. The server reads the key at the next push, so it needs no restart.
-- Each server sends the pushes itself through FCM, on the same events as [Web Push](#web-push). It encrypts each push with an AES-256-GCM key that the phone makes and registers, so FCM sees no thread titles.
-- **Limits:** the Firebase project also needs the package `com.yardenzamir.t3code.nitro`, see [Nitro APK build](operations.md#nitro-apk-build).
+- **Works on:** the [Nitro APK](#nitro-apk). Each server sends the pushes itself through FCM, on the same events as [Web Push](#web-push). The iOS app hides the page.
+- The phone makes AES-256-GCM keys and registers them with the servers, which encrypt each push. So the phone and its servers know the keys, and FCM sees no thread titles. The app makes one key for each machine and keeps them in Android's encrypted storage.
+- Turning the setting off deletes the keys at once and removes the phone from each connected server. Removing a machine in the app deletes its key too, so it can no longer notify, also if it was offline. A machine that is offline or switched off in the app keeps its key.
+- A tap opens the thread. A thread that you open on this phone also loses its notification.
+- **Limits:**
+  - A push shows an alert only. The ongoing activity card needs T3 Connect. Revisit if the owner wants the card from fork servers.
+  - A server that is offline when you turn the setting off or remove it keeps the device until FCM drops its token. Its pushes no longer decrypt, so the phone shows nothing.
+  - Firebase can change the token of the app. A change while the app stays open reaches the servers at the next connection, start or return to the app.
+  - An installed [old Android APK](#old-android-apk) with its notifications on is a second device for each server, so each event notifies twice. Turn them off there, or remove that app.
+  - A thread that you read on another device keeps its notification, because servers send no message for that.
+  - When notifications of several threads wait, Android can bundle them. A tap on the closed bundle opens only the app. Open the bundle first, then tap the thread.
 
 ### Themes
 

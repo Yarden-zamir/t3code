@@ -143,6 +143,16 @@ object T3AgentNotifications {
     }
   }
 
+  /** Fork: an alert that `ForkNativePush` decrypted. */
+  @Synchronized
+  internal fun showForkAlert(context: Context, data: Map<String, String>) {
+    channels(context)
+    val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+    showAlert(context, prefs, "t3nitro", data)
+  }
+
+  internal fun alertTag(group: String) = "$ALERT_THREAD_TAG$group"
+
   private fun userHash(userId: String, deviceId: String): String =
     MessageDigest.getInstance("SHA-256").digest("$userId:$deviceId".toByteArray())
       .joinToString("") { "%02x".format(it) }

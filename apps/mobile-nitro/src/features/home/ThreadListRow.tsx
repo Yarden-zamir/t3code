@@ -99,6 +99,7 @@ import {
   useThreadHostPressureNote,
 } from "../thread/ThreadHostPressureIcon.tsx";
 import { handleThreadSkillEntry, threadSkillEntries } from "../thread/forkPinnedSkills.tsx";
+import { UpNextPinnedLine } from "../upNext/forkUpNextList.tsx";
 import * as Actions from "./threadListActions.ts";
 import {
   addThreadToNewGroup,
@@ -413,6 +414,8 @@ export interface ThreadRowContext {
   readonly sidebarPane: boolean;
   /** The thread's environment is checking in, so the row can be out of date. */
   readonly syncing?: boolean;
+  /** Fork: Up next lists it until the user decides, so it is neither read nor done. */
+  readonly yourTurn?: boolean;
 }
 
 /** A row listed for a message match opens its thread at that message, by tap or by shortcut. */
@@ -586,10 +589,10 @@ type StatusThread = Parameters<typeof resolveThreadListRowStatus>[0] &
 function threadCardStatus(
   thread: StatusThread,
   wokeAt: string | null,
-  { selected, syncing = false, multiSelected }: CardContext,
+  { selected, syncing = false, multiSelected, yourTurn = false }: CardContext,
 ) {
   const status = resolveThreadListRowStatus(thread);
-  const isUnread = status === "ready" && threadHasUnseenCompletion(thread);
+  const isUnread = status === "ready" && !yourTurn && threadHasUnseenCompletion(thread);
   const showsWoke = status === "ready" && wokeAt !== null;
   const busy = status === "preparing" || status === "working" || status === "waiting";
   const recede = shouldRecedeThreadListRow({
@@ -617,6 +620,7 @@ function threadCardStatus(
     muteTitle:
       status === "ready" &&
       recede &&
+      !yourTurn &&
       !multiSelected &&
       !syncing &&
       thread.titleRegeneration == null,
@@ -744,6 +748,7 @@ type CardContext = Pick<
   | "rowLayout"
   | "selected"
   | "syncing"
+  | "yourTurn"
 > & { readonly multiSelected?: boolean };
 
 type ThreadPrBadge = NonNullable<ReturnType<typeof threadPrBadge>>;
@@ -1929,6 +1934,7 @@ function ThreadListRowView(props: ThreadRowData) {
   const row = (
     <Pressable onPress={openThread} style={background}>
       {rowContent}
+      {context.yourTurn && item.item.pinned ? <UpNextPinnedLine /> : null}
     </Pressable>
   );
 
@@ -2094,7 +2100,7 @@ function threadRowMenu(input: {
       ]
     : [];
   const secondaryMeta: RowMenuAction[] = [
-    ...(canMarkThreadUnread(thread)
+    ...(!context.yourTurn && canMarkThreadUnread(thread)
       ? [{ id: "mark-unread", title: m(msg("Mark unread")), image: "envelope.badge" }]
       : []),
     ...(context.titleRegenerationSupported

@@ -181,7 +181,11 @@ export async function declineForSend(
   return declinePendingApprovals(approvals, respond);
 }
 
-export function submitUserInput(ref: ThreadRef, request: ThreadPendingUserInput) {
+export function submitUserInput(
+  ref: ThreadRef,
+  request: ThreadPendingUserInput,
+  onSent?: () => void,
+) {
   const answers = buildPendingUserInputAnswers(
     request.questions,
     userInputDrafts(appAtomRegistry.get(userInputDraftsAtom), ref, request),
@@ -200,6 +204,7 @@ export function submitUserInput(ref: ThreadRef, request: ThreadPendingUserInput)
         requestId: request.requestId,
         answers,
         ...selection,
+        ...(onSent && { onSent }),
       },
     });
     if (result._tag === "Success" && selection.modelSelection) {

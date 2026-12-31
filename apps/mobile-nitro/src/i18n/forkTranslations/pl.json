@@ -63,6 +63,7 @@
   "743da2c020078364": "Ta aplikacja nie obsługuje jeszcze zaproszeń kitshn na iPhonie i iPadzie.",
   "c1d263153f2c04f0": "Parowanie nie powiodło się i nie udało się usunąć zapisanego tokenu usługi.",
   "3015e702db8a4b61": "Ten podgląd nie działa przez bramkę dostępu maszyny. Otwórz go na maszynie lub w aplikacji desktopowej.",
+  "e8bf5760d77ec0f4": "Wątek zmienił się w międzyczasie, więc niczego nie cofnięto.",
   "1540ffbf659dfe1f": "Brak pasujących wątków.",
   "a1522e0f9c5d5f6f": "Konta się nie zmieniły",
   "da178586128ef414": [
@@ -81,8 +82,54 @@
   "b3b7504e84ed0965": "Blokuje każdy kontakt sieciowy, którego nie rozpoczęto. Wyłączenie przywraca zalecane rodzaje: aktualizacje T3 Code i dostawców oraz kitshn włączone, T3 Connect i telemetria użycia wyłączone.",
   "64425402ce119ee6": "Hide advanced",
   "1e744044a1e16be3": "One switch per kind of contact.",
+  "85070393668c6a27": "Ta kompilacja aplikacji nie ma usługi push. Zainstaluj nowszą kompilację.",
+  "ba23bf0db59ef426": "Usługa push Google nie odpowiedziała. Sprawdź połączenie i spróbuj ponownie.",
+  "06137f24e850b333": "Żadne połączone środowisko nie przyjęło tego urządzenia. Powiadomienia zaczną działać, gdy połączy się środowisko.",
+  "6fc9884db98c17aa": "Test wysłany",
+  "3c3f9ad3e9ebd711": [
+    "Wysłano powiadomienie testowe z ",
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " środowisk"],
+        "many": [["count"], " środowisk"],
+        "one": [["count"], " środowiska"],
+        "other": [["count"], " środowiska"]
+      }
+    ],
+    "."
+  ],
+  "182b3c77dc557d2a": [
+    "Odpowiedzi środowisk: ",
+    ["answers"],
+    ". Przy no-key środowisko potrzebuje klucza FCM (t3 native-push set-key)."
+  ],
+  "192bb51838a88629": "Brak połączonego środowiska. Połącz środowisko i spróbuj ponownie.",
+  "d8f6982757eed755": "Każde połączone środowisko powiadamia ten telefon, gdy wątek cię potrzebuje, zakończy się lub nie powiedzie.",
+  "a37f38535c1cb889": "Wyślij powiadomienie testowe",
   "957cb1814ba23d25": "Czaty poboczne w czatach pobocznych",
   "0f6349be2793c152": "Rozpocznij czat poboczny z wnętrza innego czatu pobocznego, na dowolnej głębokości. Każdy otwiera się z wiersza czatów pobocznych czatu, z którego powstał.",
+  "2a3d7130f490a515": "Gotowe",
+  "b5d85352084c87bc": "Później",
+  "13ff692dbfe87d65": "Dotknij ponownie, aby zacząć nowy wątek",
+  "446f0b7103a6939d": "To ostatni wątek",
+  "c2f5a1ceedd7afea": ["Wszystko gotowe · pracuje: ", ["workingCount"]],
+  "1f90c1f2a2c1f766": "Wszystko gotowe",
+  "3c8a8a84a8f2bb80": ["Wyślij, a potem przejdź do: ", ["title"]],
+  "46ffeaaa9ab5eb68": ["Następny: ", ["title"]],
+  "453a001b3505691b": "Następne",
+  "8866944da22ccad7": "Jedna lista wątków, które na Ciebie czekają, ze wszystkich Twoich komputerów. Wiersz nad polem wiadomości prowadzi do następnego. Reguły zmienisz w przeglądarce lub aplikacji na komputer.",
+  "fc53aec5724731a8": "Wątki czekają na twoją decyzję",
+  "8f6f9a1b0e32b526": "Wątek zostaje na liście, dopóki nie odpowiesz, nie dokończysz, nie uśpisz lub nie zarchiwizujesz go.",
+  "6a49ce3a48d282d8": "Najpierw przypięte wątki",
+  "0668127573310264": "Waiting",
+  "f308027f3cb66bcf": "Nic nowego",
+  "f8a4d11b3da31905": "Poza listą",
+  "11e52d73a99ef9b6": "Wszystko nadrobione.",
+  "3b6846d89147cdb7": "Żaden wątek na Ciebie nie czeka.",
+  "28846ef77c2a6f87": "Wiadomość nie została wysłana",
+  "2fc7da2ccaeffac9": "Wiadomość mogła nie zostać wysłana",
   "6bd7e3ebf64a55d4": "Wpisz port od 1024 do 65535.",
   "d94d200a5ffd6ed9": [
     [
