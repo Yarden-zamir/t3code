@@ -6,10 +6,7 @@
  */
 import type { SidebarTab, SidebarTabs } from "@t3tools/contracts/sidebarTabs";
 import type { ThreadRuleField } from "@t3tools/contracts/sidebarTabs";
-import {
-  forkEffectiveSnoozed,
-  forkThreadWokeAt,
-} from "@t3tools/client-runtime/state/fork-terminal-threads";
+import { describeSidebarTabs } from "@t3tools/client-runtime/fork/sidebarTabView";
 import {
   buildThreadRuleContext,
   buildThreadRuleOptions,
@@ -39,7 +36,6 @@ import { readHeldThread, useSidebarTabStore, writeHeldThread } from "./sidebarTa
 import {
   createSidebarTab,
   DEFAULT_SIDEBAR_TAB_ID,
-  sidebarDefaultTabName,
   updateSidebarDefaultTab,
   deleteSidebarTab,
   compileSidebarTabs,
@@ -50,7 +46,6 @@ import {
   moveSidebarTab,
   moveSidebarThreads,
   pruneSidebarTabAssignments,
-  resolveSidebarTabStatus,
   resolveSidebarThreadTabId,
   sidebarTabRuleOptions,
   SIDEBAR_TAB_ATTENTION_STATUSES,
@@ -104,49 +99,20 @@ function buildSidebarTabItems(input: {
   readonly clockKey: number;
 }): readonly SidebarTabItem[] {
   const { threads, localLastVisitedAt, settings, compiled, showsThread, singleThreadOpens } = input;
-  const now = new Date().toISOString();
-  const states = threads.map((shell, index) => {
-    const thread = withLocalVisit(shell, localLastVisitedAt[index]);
-    const { lastVisitedAt } = thread;
-    const wokeAt = forkThreadWokeAt(thread, { now });
-    const settled = thread.settledOverride === "settled";
-    return {
-      thread,
-      settled,
-      asleep: settled || forkEffectiveSnoozed(thread, { now }),
-      isWoke:
-        wokeAt !== null &&
-        !settled &&
-        (lastVisitedAt == null || Date.parse(lastVisitedAt) < Date.parse(wokeAt)),
-    };
-  });
-  const describe = (
-    id: string,
-    name: string,
-    tab: SidebarTab | null,
-    look: SidebarTabs["defaultTab"],
-  ): SidebarTabItem => {
-    const shown = states.filter((state) => showsThread(id, state.thread));
-    const open = shown.filter((state) => !state.settled);
-    const kind = resolveSidebarTabStatus(shown.filter((state) => !state.asleep));
-    return {
-      id,
-      name,
-      isDefault: tab === null,
-      isView: tab !== null && compiled.byId.get(tab.id)?.isView === true,
-      icon: look.icon,
-      showName: look.showName !== false,
-      mutesOtherTabs: look.mutesOtherTabs === true,
-      threadCount: open.length,
-      status: kind === null ? null : sidebarTabStatus(kind),
-      needsAttention: kind !== null && SIDEBAR_TAB_ATTENTION_STATUSES.has(kind),
-      singleThread: singleThreadOpens && tab !== null && open.length === 1 ? open[0]!.thread : null,
-    };
-  };
-  return [
-    describe(DEFAULT_SIDEBAR_TAB_ID, sidebarDefaultTabName(settings), null, settings.defaultTab),
-    ...settings.tabs.map((tab) => describe(tab.id, tab.name, tab, tab)),
-  ];
+  return describeSidebarTabs({
+    threads: threads.map((shell, index) => withLocalVisit(shell, localLastVisitedAt[index])),
+    settings,
+    compiled,
+    showsThread,
+    now: new Date().toISOString(),
+  }).map(({ openThreads, status, waitingCount: _, ...tab }) => ({
+    ...tab,
+    threadCount: openThreads.length,
+    status: status === null ? null : sidebarTabStatus(status),
+    needsAttention: status !== null && SIDEBAR_TAB_ATTENTION_STATUSES.has(status),
+    singleThread:
+      singleThreadOpens && !tab.isDefault && openThreads.length === 1 ? openThreads[0]! : null,
+  }));
 }
 
 /** Reads the clock like `buildSidebarTabItems`, so rules on "Woke up" see each snooze wake. */

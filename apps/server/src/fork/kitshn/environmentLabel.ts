@@ -28,6 +28,7 @@ export const withKitshnMachineLabel = Effect.fn("KitshnGrants.withKitshnMachineL
         ...current.capabilities,
         providerTypeIcons: true,
         saveForAll: true,
+        sidebarTabEdits: true,
         threadOnlyIfIdle: true,
       },
     })),

@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { keepUnknownKeys } from "./forkKeepUnknownKeys.ts";
 import {
   type ForkKeybindingCommand,
   SIDEBAR_TAB_JUMP_KEYBINDING_COMMANDS,
@@ -29,37 +30,43 @@ const SidebarTabLook = {
 const mutesOtherTabs = Schema.optional(Schema.Boolean);
 
 /** A tab. A thread matches the tab when it matches every known rule. */
-export const SidebarTab = Schema.Struct({
-  id: TrimmedNonEmptyString,
-  name: TrimmedNonEmptyString,
-  rules: Schema.Array(StoredThreadRule).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
-  ...SidebarTabLook,
-  mutesOtherTabs,
-});
-export type SidebarTab = typeof SidebarTab.Type;
-
-export const SidebarTabs = Schema.Struct({
-  /** Tabs in tab order. The default tab is not in this list. */
-  tabs: Schema.Array(SidebarTab).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
-  /**
-   * Thread key (`environmentId:threadId`) to the tab that the user assigned the thread to.
-   * The id `default` keeps a thread in the default tab when a tab rule matches it. Clients
-   * drop an entry when its thread is gone or archived, or when its tab cannot hold threads.
-   */
-  assignments: Schema.Record(TrimmedNonEmptyString, TrimmedNonEmptyString).pipe(
-    Schema.withDecodingDefault(Effect.succeed({})),
-  ),
-  /**
-   * The first tab. `show` is `untabbed` (the threads in no other tab, the default) or `all`
-   * (every thread). An unknown value from a newer version reads as `untabbed`.
-   */
-  defaultTab: Schema.Struct({
-    name: Schema.optional(TrimmedNonEmptyString),
-    show: Schema.optional(Schema.String),
+export const SidebarTab = keepUnknownKeys(
+  Schema.Struct({
+    id: TrimmedNonEmptyString,
+    name: TrimmedNonEmptyString,
+    rules: Schema.Array(StoredThreadRule).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
     ...SidebarTabLook,
     mutesOtherTabs,
-  }).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
-});
+  }),
+);
+export type SidebarTab = typeof SidebarTab.Type;
+
+export const SidebarTabs = keepUnknownKeys(
+  Schema.Struct({
+    /** Tabs in tab order. The default tab is not in this list. */
+    tabs: Schema.Array(SidebarTab).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+    /**
+     * Thread key (`environmentId:threadId`) to the tab that the user assigned the thread to.
+     * The id `default` keeps a thread in the default tab when a tab rule matches it. Clients
+     * drop an entry when its thread is gone or archived, or when its tab cannot hold threads.
+     */
+    assignments: Schema.Record(TrimmedNonEmptyString, TrimmedNonEmptyString).pipe(
+      Schema.withDecodingDefault(Effect.succeed({})),
+    ),
+    /**
+     * The first tab. `show` is `untabbed` (the threads in no other tab, the default) or `all`
+     * (every thread). An unknown value from a newer version reads as `untabbed`.
+     */
+    defaultTab: keepUnknownKeys(
+      Schema.Struct({
+        name: Schema.optional(TrimmedNonEmptyString),
+        show: Schema.optional(Schema.String),
+        ...SidebarTabLook,
+        mutesOtherTabs,
+      }),
+    ).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+  }),
+);
 export type SidebarTabs = typeof SidebarTabs.Type;
 
 /** The stored keys from before tabs were called groups, and their new names, by settings scope. */
