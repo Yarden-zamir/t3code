@@ -24,6 +24,7 @@ import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 import type * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as EnvironmentTheme from "../environmentTheme.ts";
 import * as Keybindings from "../keybindings.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { syncedKeybindingRules } from "./machineMap/keybindingSync.ts";
@@ -94,6 +95,42 @@ export const environmentLabelUpdates = (initial: EnvironmentLabel) =>
         })),
       );
     }),
+  );
+
+/**
+ * The published themes for a phone. They follow `mobilePublishedThemes`, so a server with the
+ * setting off sends none. The phone draws no CSS and no icons, which are most of a theme's size.
+ */
+export const mobileThemeUpdates = Stream.unwrap(
+  Effect.gen(function* () {
+    const settings = yield* ServerSettings.ServerSettingsService;
+    const environmentTheme = yield* EnvironmentTheme.EnvironmentThemeService;
+    // Before the read, so a change between the two is not lost.
+    const changes = yield* settings.subscribeChanges;
+    const initial = yield* Effect.option(settings.getSettings);
+    return Stream.concat(Stream.fromIterable(Option.toArray(initial)), changes).pipe(
+      Stream.map((value) => value.mobilePublishedThemes),
+      Stream.changes,
+      Stream.switchMap((enabled) => (enabled ? environmentTheme.streamChanges : Stream.empty)),
+      Stream.map((themes) => ({
+        version: 1 as const,
+        type: "environmentThemesUpdated" as const,
+        payload: {
+          themes: themes.map(({ css: _css, icons: _icons, ...theme }) => theme),
+        },
+      })),
+    );
+  }),
+);
+
+/** What the fork adds to the live updates of a `subscribeServerConfig` stream. */
+export const serverConfigUpdates = (
+  initial: EnvironmentLabel,
+  input: { readonly mobilePublishedThemes?: boolean | undefined },
+) =>
+  Stream.merge(
+    environmentLabelUpdates(initial),
+    input.mobilePublishedThemes === true ? mobileThemeUpdates : Stream.empty,
   );
 
 /** Puts a label event into the client config and resends it whole; older clients read snapshots. */

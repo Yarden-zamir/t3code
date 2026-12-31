@@ -1,5 +1,6 @@
 import { T3Voice } from "app-t3voice";
 import * as Atom from "effect/reactivity/Atom";
+import { ownThemeChanges, withPublishedThemes } from "@t3tools/client-runtime/fork/publishedThemes";
 import { Appearance } from "nitro-ui-renderer";
 
 import { applyLanguage } from "../i18n/messages.ts";
@@ -14,10 +15,12 @@ import {
 import { PREFERENCES_FILE, readPreferencesFile } from "./preferencesFile.ts";
 import { appAtomRegistry } from "./registry.ts";
 
-export const preferencesAtom = Atom.make<Preferences>(DEFAULT_PREFERENCES).pipe(
-  Atom.keepAlive,
-  Atom.withLabel("nitro:preferences"),
-);
+/** Fork: what the owner saved, and what the file holds. */
+export const ownPreferencesAtom = Atom.make(DEFAULT_PREFERENCES).pipe(Atom.keepAlive);
+
+export const preferencesAtom = Atom.make((get) =>
+  withPublishedThemes(get(ownPreferencesAtom)),
+).pipe(Atom.keepAlive, Atom.withLabel("nitro:preferences"));
 
 export const preferencesLoadedAtom = Atom.make(false).pipe(
   Atom.keepAlive,
@@ -51,7 +54,7 @@ export function loadPreferences(): Promise<void> {
 
 function applyPreferences(raw: string | undefined): void {
   const preferences = raw === undefined ? DEFAULT_PREFERENCES : decodePreferences(raw);
-  if (preferences !== DEFAULT_PREFERENCES) appAtomRegistry.set(preferencesAtom, preferences);
+  if (preferences !== DEFAULT_PREFERENCES) appAtomRegistry.set(ownPreferencesAtom, preferences);
   Appearance.setColorScheme(preferences.theme);
   applyLoadedConnectionTraces(preferences.connectionTracesEnabled);
   void applyLanguage(preferences.language, systemLocales());
@@ -64,8 +67,9 @@ export function readPreferences(): Preferences {
 
 /** Applies `patch` now and writes the file after any earlier save. */
 export function savePreferences(patch: Partial<Preferences>): Promise<void> {
-  const next = { ...readPreferences(), ...patch };
-  appAtomRegistry.set(preferencesAtom, next);
+  const own = ownThemeChanges(patch, readPreferences());
+  const next = { ...appAtomRegistry.get(ownPreferencesAtom), ...own };
+  appAtomRegistry.set(ownPreferencesAtom, next);
   if (patch.theme !== undefined) Appearance.setColorScheme(patch.theme);
   if (patch.language !== undefined) void applyLanguage(patch.language, systemLocales());
   if (patch.connectionTracesEnabled !== undefined) {

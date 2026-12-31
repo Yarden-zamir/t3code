@@ -60,6 +60,7 @@ import { SplitEmptyDetail } from "./navigation/SplitEmptyDetail.tsx";
 import { subscribeTabSplitLayout } from "./navigation/splitView.ts";
 import type { RootRoutes, TabRoutes, TabStackRoutes, UsageRoutes } from "./routes.ts";
 import { beginNewChat, restoreUnsentNewChats } from "./state/newChat.ts";
+import { installPublishedThemes } from "./state/forkPublishedThemes.ts";
 import { preferencesAtom, preferencesLoadedAtom } from "./state/preferences.ts";
 import { installIdleThreadPages } from "./state/threads.ts";
 import { appAtomRegistry } from "./state/registry.ts";
@@ -191,11 +192,13 @@ export function App() {
     const stopIdleThreadPages = installIdleThreadPages();
     const stopStoreUpdateChecks = installStoreUpdateChecks();
     const stopNativePush = installForkNativePush();
+    const stopPublishedThemes = installPublishedThemes();
     return () => {
       stopMovedThreadDrafts();
       stopIdleThreadPages();
       stopStoreUpdateChecks();
       stopNativePush();
+      stopPublishedThemes();
       stopDraftFlush();
       stopAgentRowLayout();
       stopShortcuts();

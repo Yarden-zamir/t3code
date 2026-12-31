@@ -34,6 +34,11 @@ import {
   DEFAULT_UP_NEXT_PREFERENCES,
   UpNextPreferences,
 } from "./forkUpNextPreferences.ts";
+import {
+  decodePublishedThemePreferences,
+  DEFAULT_PUBLISHED_THEME_PREFERENCES,
+  PublishedThemePreferences,
+} from "./forkPublishedThemePreferences.ts";
 import { NAVIGATION_TAB_ORDER, type NavigationTab } from "../navigation/navigationTabs.ts";
 
 // apps/mobile's lib/appearancePreferences.ts & lib/terminalPreferences.ts.
@@ -172,8 +177,6 @@ export type ThemePreference = typeof ThemePreference.Type;
 export const ThemeId = Schema.Union([
   Schema.Literals(MOBILE_THEME_IDS),
   Schema.TemplateLiteral(["custom:", Schema.String]),
-  // Fork: the shared id type also names server-published themes. This app does not offer them.
-  Schema.TemplateLiteral(["published:", Schema.String]),
 ]);
 export type ThemeId = MobileThemeId;
 
@@ -347,6 +350,7 @@ const Preferences = Schema.Struct({
   /** Fill usage limit bars from 0% to 100% used instead of draining remaining allowance. */
   usageLimitsShowUsed: Schema.Boolean,
   ...UpNextPreferences,
+  ...PublishedThemePreferences,
 });
 export type Preferences = typeof Preferences.Type;
 
@@ -415,6 +419,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   openThreadsAtLastUserMessage: false,
   usageLimitsShowUsed: false,
   ...DEFAULT_UP_NEXT_PREFERENCES,
+  ...DEFAULT_PUBLISHED_THEME_PREFERENCES,
 };
 
 const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
@@ -706,6 +711,7 @@ export function decodePreferences(raw: string | undefined): Preferences {
       DEFAULT_PREFERENCES.usageLimitsShowUsed,
     ),
     ...decodeUpNextPreferences(record),
+    ...decodePublishedThemePreferences(record),
   };
 }
 

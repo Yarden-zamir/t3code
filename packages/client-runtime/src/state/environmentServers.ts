@@ -57,6 +57,7 @@ export interface ServerConfigSubscriptionOptions {
   readonly keybindingsOverridesOnly?: boolean;
   readonly sparseSettings?: boolean;
   readonly environmentThemes?: boolean | ((target: ConnectionTarget) => boolean);
+  readonly mobilePublishedThemes?: boolean;
   readonly usageLimitSources?: boolean;
   readonly hostPressure?: boolean;
   readonly usageLimitsCommand?: boolean;
@@ -275,6 +276,7 @@ export const makeEnvironmentServerConfigState = Effect.fn("EnvironmentServerConf
           }
         : {}),
       ...(environmentThemes ? { environmentThemes: true } : {}),
+      ...(subscription.mobilePublishedThemes === true ? { mobilePublishedThemes: true } : {}),
       ...(subscription.usageLimitSources === true ? { usageLimitSources: true } : {}),
       ...(subscription.hostPressure === true ? { hostPressure: true } : {}),
       ...(subscription.usageLimitsCommand === true ? { usageLimitsCommand: true } : {}),

@@ -1,3 +1,4 @@
+import { DEFAULT_PUBLISHED_THEME_PREFERENCES } from "./forkPublishedThemePreferences.ts";
 import { DEFAULT_UP_NEXT_PREFERENCES } from "./forkUpNextPreferences.ts";
 import { getThemeColorsForAppearance, T3_CHAT_THEME } from "@t3tools/shared/themePalettes";
 import { describe, expect, it } from "@effect/vitest";
@@ -51,6 +52,7 @@ describe("decodePreferences", () => {
   it("round-trips what it writes", () => {
     const preferences = {
       ...DEFAULT_UP_NEXT_PREFERENCES,
+      ...DEFAULT_PUBLISHED_THEME_PREFERENCES,
       language: "de",
       theme: "light",
       lightThemeId: "grove",

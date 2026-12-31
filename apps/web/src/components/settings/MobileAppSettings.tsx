@@ -31,7 +31,7 @@ export function MobilePublishedThemesSettingsRow() {
       {...searchableSetting("mobile-published-themes")}
       serverScoped
       settingKeys={["mobilePublishedThemes"]}
-      description="The mobile app follows the themes of this server: it offers the published themes, with their fonts, shape and canvas pattern, and takes the default theme."
+      description="The mobile app follows the themes of this server: it offers the published themes, with their colors and text font, and takes the default theme."
       resetAction={
         mixed || settings.mobilePublishedThemes !== fallback ? (
           <SettingResetButton
