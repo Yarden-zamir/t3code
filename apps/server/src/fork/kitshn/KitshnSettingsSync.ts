@@ -114,11 +114,13 @@ export class KitshnSettingsSync extends Context.Service<
     readonly clientState: Stream.Stream<MachineMapClientState>;
     /**
      * MM-411: one save for all machines. Runs `save` and publishes the values that it wrote.
-     * A failed publish leaves the save as it is.
+     * A failed publish leaves the save as it is. `onto` gives the server values to publish when
+     * kitshn has newer ones that did not apply here yet, or null to publish what `save` wrote.
      */
     readonly saveForAll: <E>(
       save: Effect.Effect<SettingValues, E>,
       client?: SettingValues,
+      onto?: (newer: SettingValues) => SettingValues | null,
     ) => Effect.Effect<Omit<SaveForAllResult, "settings">, E>;
     /** What `patch` wrote in `saved`, encoded as other machines get it. */
     readonly savedValues: (
@@ -265,6 +267,8 @@ const make = Effect.gen(function* () {
     ),
   );
 
+  /** The shared part that `run` took last. */
+  let sharedHere: KitshnProvider.KitshnSettingsParts["sharedSettings"];
   const run: KitshnSettingsSync["Service"]["run"] = Effect.gen(function* () {
     let last: KitshnProvider.KitshnSettingsParts | null = null;
     let warned: KitshnProvider.KitshnSettingsParts | null = null;
@@ -306,6 +310,7 @@ const make = Effect.gen(function* () {
         applied = { machineId, server };
         record = "read";
         last = parts;
+        sharedHere = parts.sharedSettings;
       }
       if (!unsaved || applied === null) return;
       // A search address of the owner can hold a key, so it stays out of the file.
@@ -383,6 +388,7 @@ const make = Effect.gen(function* () {
   const saveForAll = Effect.fn("KitshnSettingsSync.saveForAll")(function* <E>(
     save: Effect.Effect<SettingValues, E>,
     client: SettingValues = {},
+    onto?: (newer: SettingValues) => SettingValues | null,
   ) {
     const written = { server: yield* save, client };
     // Another window can turn the sync off meanwhile, and then the rules stay here.
@@ -404,10 +410,14 @@ const make = Effect.gen(function* () {
       return { status: "notOnKitshn", keys } as const;
     }
     const sent = yield* provider
-      .updateSharedSettings((shared) => ({
-        server: { ...shared.server, ...values.server },
-        client: { ...shared.client, ...values.client },
-      }))
+      .updateSharedSettings((shared) => {
+        const here = effectiveSettings({ settings: null, sharedSettings: sharedHere }).server;
+        const isNewer = keys.some((key) => !sameValue(shared.server[key], here[key]));
+        return {
+          server: { ...shared.server, ...((isNewer && onto?.(shared.server)) || values.server) },
+          client: { ...shared.client, ...values.client },
+        };
+      })
       .pipe(Effect.timeout(PUBLISH_LIMIT), Effect.result);
     if (sent._tag === "Success") return { status: "published", keys } as const;
     yield* Effect.logWarning("kitshn settings: could not store the shared settings.", {

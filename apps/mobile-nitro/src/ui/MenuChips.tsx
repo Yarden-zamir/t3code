@@ -11,7 +11,14 @@ import {
   useState,
 } from "react";
 import { Platform } from "nitro-ui-core";
-import { ListDataSource, List, type ListRenderers, Text, View } from "nitro-ui-renderer";
+import {
+  ListDataSource,
+  List,
+  type ListProps,
+  type ListRenderers,
+  Text,
+  View,
+} from "nitro-ui-renderer";
 
 import { Icon } from "./Icon.tsx";
 import { MenuOverlay } from "./MenuButton.tsx";
@@ -206,7 +213,12 @@ function flattenChipChildren(children: ReactNode, prefix = ""): ReactNode[] {
  * A sideways-scrolling row of chips, inset from the screen edges. Uses a horizontal native List
  * because Starlight alpha.17 constrains ScrollViewContent to the viewport width.
  */
-export function ChipRow(props: { readonly children: ReactNode; readonly inset?: number }) {
+export function ChipRow(props: {
+  readonly children: ReactNode;
+  readonly inset?: number;
+  /** Fork: keeps this chip in view, until the user scrolls the row. */
+  readonly anchor?: ListProps<ChipRows>["anchorItem"];
+}) {
   const inset = props.inset ?? 16;
   const items = flattenChipChildren(props.children);
   const entries = items.map((node, index) => ({
@@ -249,6 +261,7 @@ export function ChipRow(props: { readonly children: ReactNode; readonly inset?: 
         estimatedItemSize={96}
         contentPadding={{ left: inset, right: inset }}
         layout={CHIP_ROW_LAYOUT}
+        {...(props.anchor === undefined ? {} : { anchorItem: props.anchor })}
       />
     </ChipNodesContext.Provider>
   );

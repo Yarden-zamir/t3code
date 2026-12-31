@@ -7,6 +7,8 @@
 import type { SidebarTab, SidebarTabs } from "@t3tools/contracts/sidebarTabs";
 import { isKnownThreadRule, type ThreadRule } from "@t3tools/contracts/sidebarTabs";
 
+import { DEFAULT_SIDEBAR_TAB_ID, isSidebarTabView } from "@t3tools/shared/sidebarTabEdits";
+
 import {
   isThreadUnread,
   threadRuleMatches,
@@ -17,7 +19,16 @@ import {
   type ThreadRuleThread,
 } from "../fork/threadRules.ts";
 
-export const DEFAULT_SIDEBAR_TAB_ID = "default";
+export {
+  createSidebarTab,
+  DEFAULT_SIDEBAR_TAB_ID,
+  deleteSidebarTab,
+  moveSidebarTab,
+  pruneSidebarTabAssignments,
+  updateSidebarDefaultTab,
+  updateSidebarTab,
+} from "@t3tools/shared/sidebarTabEdits";
+
 export const DEFAULT_SIDEBAR_TAB_NAME = "Threads";
 
 /** The name of the first tab: the user's name for it, or "Threads". */
@@ -45,9 +56,6 @@ export const sidebarTabThreadKey = (thread: Pick<ThreadRuleThread, "environmentI
 /** The rules this version knows. A rule from a newer version is skipped. */
 const knownSidebarTabRules = (tab: Pick<SidebarTab, "rules">) =>
   tab.rules.filter(isKnownThreadRule);
-
-const isSidebarTabView = (tab: Pick<SidebarTab, "rules">) =>
-  knownSidebarTabRules(tab).some((rule) => rule.field === "tab");
 
 interface CompiledSidebarTab {
   readonly id: string;
@@ -94,7 +102,7 @@ const matchesEveryRule = (
 ) => tab.rules.every((rule) => threadRuleMatches(rule, thread, context, tabId));
 
 /** The tab that the rules alone give a thread: the first tab whose rules match it. */
-function resolveRuleTabId(
+export function resolveRuleTabId(
   thread: ThreadRuleThread,
   compiled: CompiledSidebarTabs,
   context: ThreadRuleContext,
@@ -228,74 +236,6 @@ export function moveSidebarThreads(
   return { ...settings, assignments };
 }
 
-/**
- * Drops assignments to a tab that cannot hold threads. An entry that the rules agree with stays,
- * because the drag must hold when the rules stop matching. Shells leave out archived and older
- * settled threads, so a thread the client does not hold keeps its entry. Limit: entries of deleted
- * threads stay; prune them if the synced settings grow large or shells start to report deletions.
- */
-export function pruneSidebarTabAssignments(settings: SidebarTabs): SidebarTabs {
-  const compiled = compileSidebarTabs(settings);
-  const assignments = Object.fromEntries(
-    Object.entries(settings.assignments).filter(([, tabId]) => canHold(compiled, tabId)),
-  );
-  return { ...settings, assignments };
-}
-
-/** A new tab named "Tab N" with the lowest free N. */
-export function createSidebarTab(settings: SidebarTabs, id: string): SidebarTabs {
-  const names = new Set(settings.tabs.map((tab) => tab.name));
-  let index = settings.tabs.length + 1;
-  while (names.has(`Tab ${index}`)) index += 1;
-  return { ...settings, tabs: [...settings.tabs, { id, name: `Tab ${index}`, rules: [] }] };
-}
-
-/** Deletes a tab. Its dragged threads go back to the rules, and views stop naming it. */
-export function deleteSidebarTab(settings: SidebarTabs, tabId: string): SidebarTabs {
-  const assignments = Object.fromEntries(
-    Object.entries(settings.assignments).filter(([, assigned]) => assigned !== tabId),
-  );
-  const tabs = settings.tabs
-    .filter((tab) => tab.id !== tabId)
-    .map((tab) => ({
-      ...tab,
-      // The rule stays, also with no values, so a view does not turn into a tab that holds threads.
-      rules: tab.rules.map((rule) =>
-        rule.field === "tab"
-          ? { ...rule, values: rule.values.filter((value) => value !== tabId) }
-          : rule,
-      ),
-    }));
-  return { ...settings, tabs, assignments };
-}
-
-export function updateSidebarTab(
-  settings: SidebarTabs,
-  tabId: string,
-  update: (tab: SidebarTab) => SidebarTab,
-): SidebarTabs {
-  return {
-    ...settings,
-    tabs: settings.tabs.map((tab) => (tab.id === tabId ? update(tab) : tab)),
-  };
-}
-
-export function updateSidebarDefaultTab(
-  settings: SidebarTabs,
-  update: (tab: SidebarTabs["defaultTab"]) => SidebarTabs["defaultTab"],
-): SidebarTabs {
-  return { ...settings, defaultTab: update(settings.defaultTab) };
-}
-
-/** Moves a tab to a new position, counted among the tabs (the default tab is fixed). */
-export function moveSidebarTab(settings: SidebarTabs, tabId: string, toIndex: number): SidebarTabs {
-  const tab = settings.tabs.find((candidate) => candidate.id === tabId);
-  if (tab === undefined) return settings;
-  const rest = settings.tabs.filter((candidate) => candidate.id !== tabId);
-  const index = Math.max(0, Math.min(toIndex, rest.length));
-  return { ...settings, tabs: [...rest.slice(0, index), tab, ...rest.slice(index)] };
-}
-
 // Highest first. A tab shows the status of its most urgent thread.
 const TAB_STATUS_PRIORITY: readonly SidebarTabStatusKind[] = [
   "approval",
@@ -327,6 +267,12 @@ function sidebarTabTopStatus(state: {
   return state.isUnread ? "done" : null;
 }
 
+/** The one that a tab shows, or null when every thread rests. */
+export const mostUrgentStatus = (
+  statuses: ReadonlyArray<SidebarTabStatusKind | null>,
+): SidebarTabStatusKind | null =>
+  TAB_STATUS_PRIORITY.find((status) => statuses.includes(status)) ?? null;
+
 /** The most urgent status of a tab, or null when every thread rests. */
 export function resolveSidebarTabStatus(
   states: ReadonlyArray<{
@@ -334,19 +280,15 @@ export function resolveSidebarTabStatus(
     readonly isWoke: boolean;
   }>,
 ): SidebarTabStatusKind | null {
-  let best: SidebarTabStatusKind | null = null;
-  for (const state of states) {
-    const kind = sidebarTabTopStatus({
-      status: threadRuleRowStatus(state.thread),
-      isUnread: isThreadUnread(state.thread),
-      isWoke: state.isWoke,
-    });
-    if (kind === null) continue;
-    if (best === null || TAB_STATUS_PRIORITY.indexOf(kind) < TAB_STATUS_PRIORITY.indexOf(best)) {
-      best = kind;
-    }
-  }
-  return best;
+  return mostUrgentStatus(
+    states.map(({ thread, isWoke }) =>
+      sidebarTabTopStatus({
+        status: threadRuleRowStatus(thread),
+        isUnread: isThreadUnread(thread),
+        isWoke,
+      }),
+    ),
+  );
 }
 
 /** The tabs that a rule on "Tab" can name: every other tab that holds threads. */

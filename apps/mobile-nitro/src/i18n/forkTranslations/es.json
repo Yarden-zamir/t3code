@@ -1,6 +1,8 @@
 {
   "e5aebd2ab70f5a8c": "Respondió la página de inicio de sesión del control de acceso en lugar de la máquina. Comprueba su token de acceso.",
   "127301783eae8321": "Nueva terminal",
+  "2a66bceaf17de9e7": "Editar pestaña",
+  "d69a57a70661adbb": "Mensajes fijados",
   "3cd959bcfe084cd5": "Mensaje no encontrado",
   "53cb6de5fbed59eb": "Puede que se haya eliminado o que no forme parte de este hilo.",
   "8420061c2271c29f": [
@@ -9,6 +11,16 @@
     ". Añádela como entorno para abrir este hilo."
   ],
   "22a15da06363ff3a": "Este hilo se mostrará cuando la máquina vuelva a estar disponible.",
+  "95f7f7220c4535bc": "La máquina que guarda las pestañas no está conectada.",
+  "769aea0ec228db10": "Este teléfono no puede cambiar los ajustes de esta máquina.",
+  "3943ff70313b5e0e": "La máquina que guarda las pestañas necesita una versión más reciente de T3 Code.",
+  "6313c3eec0ecd07d": "Se está guardando otro cambio.",
+  "dd9c60f8097df2e1": "Pestañas no guardadas",
+  "43195408c7bb7cf0": "Las pestañas en pantalla son ahora de otra máquina.",
+  "f9052cd62df40cdf": "Esta pestaña ya no existe. Puede que otro dispositivo la haya eliminado.",
+  "e60ee19673ab8f43": "El servidor no responde",
+  "c24bd4e2bbed58a9": "Puede que tus últimos cambios no se hayan guardado. Compruébalos aquí.",
+  "ccd1d06b9fb4e020": "Vuelve a conectarte y guarda de nuevo.",
   "0ba8cf328c6de18b": "Token de servicio de Cloudflare Access",
   "f271b3e7d0024f38": "Para servidores detrás de Cloudflare Access. La app envía este token de servicio solo a este servidor.",
   "1a548c149b925284": "Client Secret",
@@ -32,6 +44,35 @@
   "743da2c020078364": "Esta app aún no puede usar una invitación de kitshn en iPhone y iPad.",
   "c1d263153f2c04f0": "La vinculación falló y no se pudo quitar el token de servicio guardado.",
   "3015e702db8a4b61": "Este visor no funciona a través del control de acceso de la máquina. Ábrelo en la máquina o en la app de escritorio.",
+  "3bcdffb5029d083c": "Esta pestaña ya no existe, o su máquina tiene desactivadas las pestañas para el teléfono.",
+  "56e8dea13a388997": "Nombre de la pestaña",
+  "6f03f3567779d68d": "Sin icono",
+  "2b57f3e14b1eb3ff": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Esta pestaña tiene ", ["count"], " regla."],
+        "other": ["Esta pestaña tiene ", ["count"], " reglas."]
+      }
+    ],
+    " Edita las reglas en la web o en el escritorio."
+  ],
+  "3b3c4b853547cddb": "Mostrar el nombre en la pestaña",
+  "9b3c2f790bfd229a": "Eliminar pestaña",
+  "12c44353593670a9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " hilo espera"],
+        "other": [["count"], " hilos esperan"]
+      }
+    ]
+  ],
+  "ba010dff1a8de032": ["Pestaña ", ["name"], ", abierta"],
+  "7b31525c3c21c435": ["Pestaña ", ["name"]],
+  "5297e98478a7b900": "Editar pestañas",
   "2d84f2abd5fe5225": "Plan listo",
   "d2fc7f216d9cea79": "Modo plan",
   "29c6a4518620a3f6": "Tareas en segundo plano",
@@ -40,6 +81,19 @@
   "02d669b54983b597": "El límite de uso se restablece",
   "80b88a9559056d99": "Iniciado",
   "c6c08db9277ce891": "Mensajes",
+  "d0a6ea0437d3d98e": "Los filtros de la lista pueden ocultar sus hilos.",
+  "69d42b1bc9c74e63": "Todos tus hilos están en otras pestañas.",
+  "94d8e77e25b3044a": "Ningún hilo cumple ahora sus reglas. Cambia las reglas en la web o en el escritorio.",
+  "7ff7c9739255981b": "Mantén pulsado un hilo en otra pestaña y elige Asignar a pestaña.",
+  "65a11a5040aee09c": "No hay hilos en esta pestaña",
+  "347111e459e3e621": "Crear",
+  "80b86bab41ad1983": ["¿Eliminar la pestaña ", ["name"], "?"],
+  "b291b1b45b41af00": "Sus hilos se conservan. Pasan a la pestaña de sus reglas o a la primera.",
+  "d253fb0cb9593b85": "Editar pestaña…",
+  "9851a27471470db9": "Nueva pestaña…",
+  "2ea09f2d1cf5f195": "Asignar a pestaña",
+  "b882e07dcad9f6ee": ["Ahora en la pestaña ", ["name"]],
+  "ada9d3e382e48f3c": "Mostrar",
   "9fd9a9432ac5d331": "Hay un programa en ejecución en su terminal y archivar lo cerraría. Detén primero el programa.",
   "fca78995540d3669": "Hay un programa en ejecución en su terminal. Al eliminar, se cerrará.",
   "892d439719d62c41": "Hay programas en ejecución en algunas de estas terminales. Al eliminar, se cerrarán.",
@@ -59,6 +113,12 @@
   "be8ac91b994bc5a5": "Carpeta",
   "44ef16f15cee8fc2": "Carpeta del proyecto",
   "f13bdf5a69d1823d": "Abriendo la terminal…",
+  "4ad66d9a29fc3461": "Mensajes fijados no guardados",
+  "accb81a9503e701c": "Esta máquina ya tiene el máximo de mensajes fijados. Desfija uno primero.",
+  "c13eacff748c818e": "Desfijar mensaje",
+  "e7f022b49476cf3f": "Fijar mensaje",
+  "4790d2a27be60239": "No hay mensajes fijados. Fija uno con el botón de chincheta de un mensaje.",
+  "239e02315a53e240": "Mensaje",
   "a1522e0f9c5d5f6f": "Las cuentas no cambiaron",
   "da178586128ef414": [
     "El uso adicional está activado en ",
@@ -129,13 +189,18 @@
   "446f0b7103a6939d": "Este es el último hilo",
   "c2f5a1ceedd7afea": ["Al día · ", ["workingCount"], " trabajando"],
   "1f90c1f2a2c1f766": "Al día",
+  "6c70b77eca266481": [["name"], ": toca otra vez"],
   "3c8a8a84a8f2bb80": ["Enviar y luego ir a: ", ["title"]],
   "46ffeaaa9ab5eb68": ["Siguiente: ", ["title"]],
+  "d71e7bb0b23668f4": "Primero esta pestaña",
+  "fef83bf513a31eb3": "Una pestaña cada vez",
+  "04b3cd83fdd9552c": "Todo junto",
   "453a001b3505691b": "Siguiente",
   "8866944da22ccad7": "Una sola lista con los hilos que te esperan, de todos tus equipos. Una línea sobre el cuadro de mensaje lleva al siguiente. Cambia sus reglas en la web o en el escritorio.",
   "fc53aec5724731a8": "Los hilos esperan hasta que decidas",
   "8f6f9a1b0e32b526": "Un hilo sigue en la lista hasta que respondas, lo resuelvas, lo pospongas o lo archives.",
   "6a49ce3a48d282d8": "Primero los hilos fijados",
+  "b719b9ffc1bf00c8": "Siguiente hilo de",
   "0668127573310264": "Waiting",
   "f308027f3cb66bcf": "Sin novedades",
   "f8a4d11b3da31905": "Fuera de la lista",

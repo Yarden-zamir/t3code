@@ -7,7 +7,9 @@ import type {
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
 import {
+  buildThreadListItems,
   canLeadThreadList,
+  buildThreadListRowItems,
   getThreadListOrderedSection,
   resolveOlderSettledScopes,
   THREAD_LIST_SETTLED_INITIAL_COUNT,
@@ -165,7 +167,7 @@ import { useTouchStart } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { impactHaptic, isListScrolling, waitForScrollIdle } from "../../ui/uikit.ts";
 import { reviewPrompt } from "../appStore/reviewPrompt.ts";
-import * as UpNext from "../upNext/forkUpNextList.tsx";
+import * as Fork from "./forkChatsList.tsx";
 import { HostPressurePill } from "./HostPressurePill.tsx";
 import * as Actions from "./threadListActions.ts";
 import { ThreadListSelectionBar } from "./ThreadListSelectionBar.tsx";
@@ -252,8 +254,8 @@ type Rows = {
     readonly sidebarPane: boolean;
   };
   shelf: {
-    readonly kind: ShelfKind | UpNext.UpNextShelfKind;
-    readonly count: number;
+    readonly kind: ShelfKind | Fork.ShelfKind;
+    readonly count: number | string;
     readonly expanded: boolean;
     readonly onToggle: () => void;
     readonly sidebarPane: boolean;
@@ -889,7 +891,8 @@ function ChatsContent() {
 
   const [settledVisibleCount, setSettledVisibleCount] = useState(THREAD_LIST_SETTLED_INITIAL_COUNT);
   const [selection, setSelection] = useState<ThreadSelectionState>(IDLE_THREAD_SELECTION);
-  const settledResetKey = `${environmentFilter}:${projectFilter}:${searchQuery}`;
+  const forkList = Fork.useForkList(focused, searching);
+  const settledResetKey = `${environmentFilter}:${projectFilter}:${searchQuery}:${forkList.tabId}`;
   const [lastSettledResetKey, setLastSettledResetKey] = useState(settledResetKey);
   const resetSelection = lastSettledResetKey !== settledResetKey;
   if (resetSelection) {
@@ -1016,10 +1019,9 @@ function ChatsContent() {
       ),
     [countUnloadedSettled, threads, olderSettledScopes],
   );
-  const upNext = UpNext.useUpNextList(focused, searching);
   const layout = useMemo(
     () =>
-      UpNext.upNextLayout(upNext, {
+      Fork.layoutOf(forkList, buildThreadListItems, {
         pendingOrder,
         threads,
         environmentId: environmentFilter === "all" ? null : environmentFilter,
@@ -1045,7 +1047,7 @@ function ChatsContent() {
         unloadedSettledCount,
       }),
     [
-      upNext,
+      forkList,
       pendingOrder,
       threads,
       environmentFilter,
@@ -1089,7 +1091,7 @@ function ChatsContent() {
   const snoozeLabelNow = `${now.slice(0, 16)}:00.000Z`;
   const items = useMemo(
     () =>
-      UpNext.buildUpNextListRows(layout, {
+      Fork.rowsOf(layout, buildThreadListRowItems, {
         items: layout.items,
         pendingTasks,
         projectFolders: layout.projectFolders,
@@ -1335,7 +1337,7 @@ function ChatsContent() {
         onToggleMultiSelect: toggleMultiSelect,
         sidebarPane: inSidebar,
         syncing: syncingEnvironmentIds.has(environmentId),
-        yourTurn: upNext?.yourTurn.has(`${environmentId}:${thread.id}`) ?? false,
+        yourTurn: Fork.isYourTurn(item),
       };
     },
     [
@@ -1365,7 +1367,6 @@ function ChatsContent() {
       toggleMultiSelect,
       inSidebar,
       syncingEnvironmentIds,
-      upNext,
     ],
   );
   const toggleShelf = useCallback((kind: ShelfKind) => {
@@ -1637,13 +1638,13 @@ function ChatsContent() {
             count: entry.count,
             expanded: entry.expanded,
             onToggle: () => toggleShelf(kind),
-            ...UpNext.upNextShelf(upNext, entry.type),
+            ...Fork.shelfOf(forkList, entry),
             sidebarPane: inSidebar,
           },
         });
       }
     }
-    listRows.unshift(...UpNext.upNextCaughtUp(upNext, items));
+    listRows.unshift(...Fork.emptyRows(forkList, items));
     if (listRows.length === 0)
       listRows.push({
         type: "empty",
@@ -1720,7 +1721,7 @@ function ChatsContent() {
     emptyDetail,
     settledShelfExpanded,
     hiddenSettledCount,
-    upNext,
+    forkList,
     olderSettledState,
     showMoreSettled,
     rows,
@@ -1920,9 +1921,10 @@ function ChatsContent() {
             }
           : {})}
         railCompose
+        {...Fork.pinsMenu(forkList)}
       />
       {hasAnyThreads ? (
-        chatsList
+        <Fork.ForkTabs list={forkList}>{chatsList}</Fork.ForkTabs>
       ) : (
         <HomeEmptyState
           title={emptyState.title}

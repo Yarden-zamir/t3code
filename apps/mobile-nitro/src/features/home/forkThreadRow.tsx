@@ -2,9 +2,9 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 
 import type { MenuEntry } from "../../ui/ContextMenu.tsx";
-import { withThreadSkills } from "../thread/forkPinnedSkills.tsx";
+import { withForkEntries } from "./forkTabActions.ts";
 
-export { handleThreadSkillEntry } from "../thread/forkPinnedSkills.tsx";
+export { handleForkThreadEntry } from "./forkTabActions.ts";
 export { UpNextPinnedLine } from "../upNext/forkUpNextList.tsx";
 export { useThreadCardLayout } from "./forkThreadCardLayout.ts";
 
@@ -18,11 +18,11 @@ function withoutMarkUnread(menu: ReadonlyArray<MenuEntry>): MenuEntry[] {
   });
 }
 
-/** The menu of a row with the pinned skills. */
+/** The menu of a row with the pinned skills and "Assign to tab". */
 export function threadRowMenu(
   menu: ReadonlyArray<MenuEntry>,
   thread: EnvironmentThreadShell,
   yourTurn: boolean | undefined,
-): MenuEntry[] {
-  return withThreadSkills(yourTurn === true ? withoutMarkUnread(menu) : menu, thread);
+): ReadonlyArray<MenuEntry> {
+  return withForkEntries(yourTurn === true ? withoutMarkUnread(menu) : menu, thread);
 }

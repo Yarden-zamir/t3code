@@ -60,6 +60,7 @@ import {
 } from "./forkStorageCleanup.ts";
 import { KeybindingsConfigError } from "./keybindings.ts";
 import { SaveForAllInput, SaveForAllResult } from "./forkSaveForAll.ts";
+import { SidebarTabEdit, SidebarTabEditResult } from "./forkSidebarTabEdit.ts";
 import { ServerSettingsError, StorageCleanupReport } from "./settings.ts";
 import { ForkRecreateThreadWorktreeInput } from "./forkWorktreeRecreate.ts";
 import { WorktreeMcpFailure, WorktreeMcpHandoffResult } from "./worktreeMcp.ts";
@@ -88,6 +89,7 @@ export const FORK_WS_METHODS = {
   machineMapShareSettings: "machineMap.shareSettings",
   machineMapSaveForAll: "machineMap.saveForAll",
   machineMapReadableEnvironments: "machineMap.readableEnvironments",
+  sidebarTabsEdit: "sidebarTabs.edit",
 
   // Fork: Web Push (webPush.ts)
   webPushPublicKey: "webPush.publicKey",
@@ -165,6 +167,12 @@ const WsMachineMapSaveForAllRpc = Rpc.make(FORK_WS_METHODS.machineMapSaveForAll,
   payload: SaveForAllInput,
   success: SaveForAllResult,
   error: Schema.Union([ServerSettingsError, KeybindingsConfigError, EnvironmentAuthorizationError]),
+});
+
+const WsSidebarTabsEditRpc = Rpc.make(FORK_WS_METHODS.sidebarTabsEdit, {
+  payload: SidebarTabEdit,
+  success: SidebarTabEditResult,
+  error: Schema.Union([ServerSettingsError, EnvironmentAuthorizationError]),
 });
 
 /** MM-1907: the environments whose threads the agents of this server can read. */
@@ -317,6 +325,7 @@ export const ForkWsRpcGroup = RpcGroup.make(
   WsMachineMapShareSettingsRpc,
   WsMachineMapSaveForAllRpc,
   WsMachineMapReadableEnvironmentsRpc,
+  WsSidebarTabsEditRpc,
   WsWebPushPublicKeyRpc,
   WsWebPushSubscribeRpc,
   WsWebPushTestRpc,
@@ -349,6 +358,8 @@ export const FORK_CLIENT_GUARDED_RPC_SCOPES = {
   // Fork: MM-411. Sets shared values of the map, like a settings change on every machine.
   [FORK_WS_METHODS.machineMapShareSettings]: AuthSettingsWriteScope,
   [FORK_WS_METHODS.machineMapSaveForAll]: AuthSettingsWriteScope,
+  // Fork: a change of the setting `sidebarTabs`.
+  [FORK_WS_METHODS.sidebarTabsEdit]: AuthSettingsWriteScope,
   // Fork: the local desktop app reports desktop command results and its waiting update.
   // Fork: creates a worktree, as `vcs.createWorktree` does, and runs the project setup script.
   [FORK_WS_METHODS.vcsPrepareDraftWorktree]: AuthSourceControlWriteScope,

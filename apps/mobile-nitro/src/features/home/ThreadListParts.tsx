@@ -56,7 +56,7 @@ export const SHELF_MIN_HEIGHT = 32;
 /** apps/mobile's ThreadListShelfHeader: a label, the shelf's count, and a disclosure chevron. */
 export function ShelfHeader(props: {
   readonly kind: keyof typeof SHELF_LABELS;
-  readonly count: number;
+  readonly count: number | string;
   readonly expanded: boolean;
   readonly onToggle: () => void;
   /** On the split view's drawer surface, where apps/mobile uses the drawer's own roles. */

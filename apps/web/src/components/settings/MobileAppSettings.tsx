@@ -63,7 +63,7 @@ export function MobileMessagePinsSettingsRow() {
       {...searchableSetting("mobile-message-pins")}
       serverScoped
       settingKeys={["mobileMessagePins"]}
-      description="A long press on a message in the mobile app offers Pin and Unpin. Pinned messages show in the sidebar and in thread details of the desktop and web app."
+      description="Messages in the mobile app get a pin button beside the copy button, and Chats lists the pinned messages. The desktop and web app show the same pins."
       resetAction={
         mixed || settings.mobileMessagePins !== fallback ? (
           <SettingResetButton
@@ -176,7 +176,7 @@ export function MobileSidebarTabsSettingsRow() {
       {...searchableSetting("mobile-sidebar-tabs")}
       serverScoped
       settingKeys={["mobileSidebarTabs"]}
-      description="The thread list of the mobile app shows the sidebar tabs. Tap a tab to show its threads."
+      description="The thread list of the mobile app shows the sidebar tabs. Tap a tab to show its threads, and hold it to change it."
       resetAction={
         mixed || settings.mobileSidebarTabs !== fallback ? (
           <SettingResetButton
