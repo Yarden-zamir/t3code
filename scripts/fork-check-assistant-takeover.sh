@@ -26,7 +26,8 @@ sleep 6
 log | grep -q "panel shown after .* cold" || fail "The panel did not appear after a cold start."
 process="$(on_device shell pidof "$package")"
 
-on_device shell monkey -p "$package" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+on_device shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
+  -n "$package/com.t3tools.nitrotrial.MainActivity" >/dev/null
 sleep 6
 [[ "$(on_device shell pidof "$package")" == "$process" ]] || fail "The app started a second process."
 log | grep -q "main window took over" || fail "The main window did not take over."
