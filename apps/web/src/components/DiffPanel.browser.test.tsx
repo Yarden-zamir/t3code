@@ -1180,6 +1180,8 @@ it("reopens a sheet at the line it was left on in a file past the first batch", 
       else if (offset !== -40) scroller().scrollTop += offset + 40;
       expect(offset).toBe(-40);
     });
+    // The viewer saves a position on its scroll event, which the browser sends in the next frame.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
   }
   await using _reopened = await render(panel());
   await vi.waitFor(() => {
