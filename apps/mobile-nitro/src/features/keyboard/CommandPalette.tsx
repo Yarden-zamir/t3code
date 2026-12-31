@@ -13,7 +13,6 @@ import {
   claimThreadOpen,
   filterSearchableThreads,
   leadFor,
-  nextShownOrder,
   threadSearchSubject,
   type EnvironmentThreadSearchMatch,
   type ShownOrder,
@@ -96,8 +95,11 @@ import {
   nextPaletteIndex,
 } from "./commandPaletteItems.ts";
 import { type HardwareKeyboardCommand, threadJumpIndex } from "./hardwareKeyboardCommands.ts";
-import { rankPaletteMessages } from "@t3tools/client-runtime/fork/openThreadsFirst";
-import { parseCommandPaletteQuery } from "@t3tools/shared/forkPaletteQuery";
+import {
+  nextPaletteOrder,
+  paletteQuery,
+  rankPaletteMessages,
+} from "@t3tools/client-runtime/fork/openThreadsFirst";
 
 export const PALETTE_HARDWARE_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [
   "commandPalette",
@@ -307,9 +309,7 @@ function OpenCommandPaletteContent() {
   const insets = useSafeArea("left", "right");
   const bottomInset = useBottomInset();
   const query = useAtomValue(queryAtom);
-  const { filter, search: paletteSearch } = parseCommandPaletteQuery(query);
-  // Fork: thread search reads the query without its `@`.
-  const threadQuery = filter === "actions" ? "" : paletteSearch;
+  const { filter, search: paletteSearch, threadQuery } = paletteQuery(query);
   const now = useAtomValue(openedAtAtom);
   const activeRoute = useAtomValue(activeNavigationRouteAtom);
   const presentationById = useAtomValue(environmentPresentations.presentationsAtom);
@@ -703,17 +703,17 @@ function OpenCommandPaletteContent() {
     );
     const keyOf = (match: EnvironmentThreadSearchMatch) =>
       scopedKey(match.environmentId, match.threadId);
-    return rankPaletteMessages(
-      filter,
+    return rankPaletteMessages(filter)(
       search.matches,
       (match) => subjectByKey.get(keyOf(match)),
       foldSearchQuery(threadQuery),
       now,
+      { withoutTitleMatches: true },
     ).map(keyOf);
   }, [filter, items, now, threadQuery, search.matches]);
 
   const [shownOrder, setShownOrder] = useState<ShownOrder | null>(null);
-  const messageOrder = nextShownOrder(
+  const messageOrder = nextPaletteOrder(filter)(
     shownOrder,
     search.query,
     rankedMessageKeys,

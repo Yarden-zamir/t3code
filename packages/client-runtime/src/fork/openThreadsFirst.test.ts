@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { openThreadsFirst } from "./openThreadsFirst.ts";
+import { nextPaletteOrder, openThreadsFirst, rankPaletteMessages } from "./openThreadsFirst.ts";
 
 const thread = (name: string, match: object = {}) => ({
   name,
@@ -34,5 +34,39 @@ describe("openThreadsFirst", () => {
     expect(
       names([thread("open", { contextOnly: true }), thread("settled", { settled: true })]),
     ).toEqual(["settled", "open"]);
+  });
+});
+
+describe("matches in messages with @", () => {
+  const picks = [{ query: "garden", at: 0 }];
+  const subjects = {
+    settled: { title: "Fence", activityAt: 0, settled: true },
+    picked: {
+      title: "Paint",
+      activityAt: 0,
+      settled: true,
+      opens: { score: 1, openedAt: 0, picks },
+    },
+    open: { title: "Seeds", activityAt: 0 },
+  };
+  const matches = (["settled", "picked", "open"] as const).map((id) => ({
+    id,
+    quality: 1,
+    hits: 1,
+  }));
+  const ranked = (filter: "threads" | null, query = "garden") =>
+    rankPaletteMessages(filter)(matches, ({ id }) => subjects[id], query, 0).map(({ id }) => id);
+
+  it("come before settled threads, except one that was picked for this query", () => {
+    expect(ranked("threads").at(-1)).toBe("settled");
+    expect(ranked("threads", "gard").at(0)).toBe("open");
+  });
+
+  it("start a new order when @ is added to a finished search", () => {
+    const before = nextPaletteOrder(null)(null, "garden", ["settled", "open"], 1);
+    const next = (filter: "threads" | null) =>
+      nextPaletteOrder(filter)(before, "garden", ["open", "settled"], 1, { locked: true }).keys;
+    expect(next(null)).toEqual(["settled", "open"]);
+    expect(next("threads")).toEqual(["open", "settled"]);
   });
 });

@@ -1,10 +1,11 @@
-import { rankPaletteMessages } from "@t3tools/client-runtime/fork/openThreadsFirst";
-import type { CommandPaletteQueryFilter } from "./forkCommandPaletteFilter";
+import {
+  rankPaletteMessages,
+  nextPaletteOrder,
+} from "@t3tools/client-runtime/fork/openThreadsFirst";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { findForMessageMatch, openThreadFindOnQuery } from "./chat/threadFindStore";
 import {
   leadFor,
-  nextShownOrder,
   type EnvironmentThreadSearchMatch,
   type ShownOrder,
 } from "@t3tools/client-runtime/state/thread-search";
@@ -229,7 +230,7 @@ export function useCommandPaletteThreadItems(input: {
   readonly activeThread: PaletteActiveThread | null;
   readonly threadSearchQuery: string;
   readonly hasInteractedWithResults?: boolean;
-  readonly filter: CommandPaletteQueryFilter;
+  readonly filter: Parameters<typeof rankPaletteMessages>[0];
 }) {
   const { activeThread, threadSearchQuery, hasInteractedWithResults = false } = input;
   const messages = useMessages();
@@ -278,12 +279,12 @@ export function useCommandPaletteThreadItems(input: {
   const itemByValue = new Map(threadItems.map((item) => [item.value, item]));
   const itemForMatch = (match: EnvironmentThreadSearchMatch) =>
     itemByValue.get(`thread:${match.environmentId}:${match.threadId}`);
-  const rankedMessageItems = rankPaletteMessages(
-    input.filter,
+  const rankedMessageItems = rankPaletteMessages(input.filter)(
     messageSearch.matches,
     (match) => itemForMatch(match)?.threadSearch,
     foldSearchQuery(threadSearchQuery),
     now,
+    { withoutTitleMatches: true },
   ).flatMap((match) => {
     const item = itemForMatch(match);
     if (!item) return [];
@@ -315,7 +316,7 @@ export function useCommandPaletteThreadItems(input: {
   });
 
   const messageItemByValue = new Map(rankedMessageItems.map((item) => [item.value, item]));
-  const order = nextShownOrder(
+  const order = nextPaletteOrder(input.filter)(
     shownOrder,
     messageSearch.query,
     rankedMessageItems.map((item) => item.value),

@@ -1,10 +1,16 @@
 /** Fork: the order of a thread search with `@`: what is still open, then what is settled. */
-import type { CommandPaletteQueryFilter } from "@t3tools/shared/forkPaletteQuery";
+import {
+  type CommandPaletteQueryFilter,
+  parseCommandPaletteQuery,
+} from "@t3tools/shared/forkPaletteQuery";
 import {
   type RankedSearchItem,
   rankMessageMatches,
+  pickedQuery,
   rankSearchGroups,
 } from "@t3tools/shared/paletteSearch";
+
+import { nextShownOrder, type ShownOrder } from "../state/threadSearch.ts";
 
 interface ThreadMatch {
   readonly score: number;
@@ -63,15 +69,32 @@ export function openFirst<T>(
 }
 
 /** `rankMessageMatches` for the palette, sorted before a limit cuts the list. */
-export function rankPaletteMessages<T extends Parameters<typeof rankMessageMatches>[0][number]>(
-  filter: CommandPaletteQueryFilter,
-  matches: ReadonlyArray<T>,
-  subjectOf: Parameters<typeof rankMessageMatches<T>>[1],
-  normalizedQuery: string,
-  now: number,
-): T[] {
-  const ranked = rankMessageMatches(matches, subjectOf, normalizedQuery, now, {
-    withoutTitleMatches: true,
-  });
-  return filter === "threads" ? openFirst(ranked, (match) => subjectOf(match)?.settled) : ranked;
+export const rankPaletteMessages =
+  (filter: CommandPaletteQueryFilter): typeof rankMessageMatches =>
+  (matches, subjectOf, normalizedQuery, now, options) => {
+    const ranked = rankMessageMatches(matches, subjectOf, normalizedQuery, now, options);
+    if (filter !== "threads") return ranked;
+    const query = pickedQuery(normalizedQuery);
+    return openFirst(ranked, (match) => {
+      const thread = subjectOf(match);
+      return thread?.settled && !thread.opens?.picks.some((pick) => pick.query === query);
+    });
+  };
+
+const filterOfOrder = new WeakMap<ShownOrder, CommandPaletteQueryFilter>();
+
+/** `nextShownOrder` for the palette: adding or removing `@` lets the rows take new places. */
+export const nextPaletteOrder =
+  (filter: CommandPaletteQueryFilter): typeof nextShownOrder =>
+  (previous, ...rest) => {
+    const held = previous !== null && filterOfOrder.get(previous) === filter ? previous : null;
+    const order = nextShownOrder(held, ...rest);
+    filterOfOrder.set(order, filter);
+    return order;
+  };
+
+/** The prefix filter of the palette, and the words to search threads for. */
+export function paletteQuery(query: string) {
+  const parsed = parseCommandPaletteQuery(query);
+  return { ...parsed, threadQuery: parsed.filter === "actions" ? "" : parsed.search };
 }
