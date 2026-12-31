@@ -151,6 +151,7 @@ import {
 import { SubagentProviderMark, useSubagentProvider, SubagentStatusDot } from "./SubagentMeta.tsx";
 import { resolveSubagentRowPresentation } from "./threadAgentsPresentation.ts";
 import { useTimelineEmbedWidth } from "./embedWidth.ts";
+import { useForkRowRef } from "./forkScrollToMessage.tsx";
 import { CopyMessageLinkButton } from "./forkThreadLinks.tsx";
 import { type WorktreeSetupCardProps, WorktreeSetupFoldChip } from "./WorktreeSetupCard.tsx";
 
@@ -2205,7 +2206,10 @@ const UNDIMMED_STYLE = { opacity: 1 } as const;
 export const TimelineEntry = memo(function TimelineEntry(props: { readonly row: TimelineRow }) {
   // Always wrapped, so a sync that starts or ends does not rebuild the cell.
   return (
-    <View style={props.row.dimmed ? SYNC_DIMMED_STYLE : UNDIMMED_STYLE}>
+    <View
+      ref={useForkRowRef(props.row.entry.id)}
+      style={props.row.dimmed ? SYNC_DIMMED_STYLE : UNDIMMED_STYLE}
+    >
       <TimelineEntryContent row={props.row} />
     </View>
   );
