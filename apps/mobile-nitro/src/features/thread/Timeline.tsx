@@ -151,6 +151,7 @@ import {
 import { SubagentProviderMark, useSubagentProvider, SubagentStatusDot } from "./SubagentMeta.tsx";
 import { resolveSubagentRowPresentation } from "./threadAgentsPresentation.ts";
 import { useTimelineEmbedWidth } from "./embedWidth.ts";
+import { CopyMessageLinkButton } from "./forkThreadLinks.tsx";
 import { type WorktreeSetupCardProps, WorktreeSetupFoldChip } from "./WorktreeSetupCard.tsx";
 
 /** What a row needs from the screen besides its own entry: toggles, copy and history. */
@@ -832,6 +833,7 @@ const AutomationMessage = memo(function AutomationMessage(props: {
               {formatMessageTime(message.createdAt)}
             </Text>
             {copied.trim().length > 0 ? <CopyButton text={copied} /> : null}
+            <CopyMessageLinkButton threadRef={threadRef} messageId={message.id} />
           </View>
         ) : null}
       </View>
@@ -1016,6 +1018,7 @@ const UserMessage = memo(function UserMessage(props: {
             {formatMessageTime(message.createdAt)}
           </Text>
           {copied.trim().length > 0 ? <CopyButton text={copied} /> : null}
+          <CopyMessageLinkButton threadRef={threadRef} messageId={message.id} />
         </View>
       </View>
     </View>
@@ -1086,6 +1089,7 @@ const AssistantMessage = memo(function AssistantMessage(props: {
       {props.showMeta ? (
         <View layout={ASSISTANT_META_LAYOUT}>
           <CopyButton text={text} size={30} />
+          <CopyMessageLinkButton threadRef={threadRef} messageId={message.id} />
           {canQuote && hasText ? (
             <Pressable
               onPress={() =>

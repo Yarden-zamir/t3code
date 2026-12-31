@@ -80,6 +80,7 @@ class MainActivity : NitroActivity() {
     if (url != null) {
       if (
         url.startsWith("t3nitro://") ||
+        ForkLinkScheme.isThreadLink(url) ||
         url.startsWith("t3nitro-dev://") ||
         url.startsWith("t3code://") ||
         url.startsWith("t3code-dev://") ||

@@ -3,6 +3,7 @@ import { T3TerminalView } from "app-t3terminal";
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { registerView, type SharedViewProps, viewPropsSetters } from "nitro-ui-renderer";
 
+import { useAutoFocus } from "./forkNavigateOnly.ts";
 import { createTerminalOutputWriter } from "./terminalOutputWriter.ts";
 import { buildGhosttyThemeConfig, type TerminalTheme } from "./terminalTheme.ts";
 
@@ -178,7 +179,7 @@ export function TerminalSurface(
       fontFamily={props.fontFamily ?? "ui-monospace"}
       focusRequest={props.focusRequest}
       readOnly={props.readOnly}
-      autoFocus={props.autoFocus}
+      autoFocus={useAutoFocus(props.autoFocus)}
       appearanceScheme={props.appearance}
       themeConfig={buildGhosttyThemeConfig(props.theme)}
       terminalBackground={props.theme.background}

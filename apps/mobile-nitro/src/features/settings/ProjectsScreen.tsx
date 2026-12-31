@@ -45,6 +45,7 @@ import {
   TextBlock,
   ToggleRow,
 } from "./controls.tsx";
+import { withProjectProgramNotice } from "../home/forkTerminalProgram.ts";
 import { ProjectRepositoriesSection } from "./ProjectRepositoriesSection.tsx";
 
 type Navigation = StackNavigationProp<SettingsRoutes & AddProjectRoutes>;
@@ -145,7 +146,7 @@ async function confirmRemoveProject(group: ProjectGroup<EnvironmentProject>): Pr
   try {
     const confirmed = await confirmAlert({
       title: mNow(msg("Remove project")),
-      message: removal.confirmationMessage,
+      message: withProjectProgramNotice(members, removal.confirmationMessage),
       confirmTitle: mNow(msg("Remove project")),
       destructive: true,
     });
@@ -337,7 +338,7 @@ function ProjectOverview(props: { readonly group: ProjectGroup<EnvironmentProjec
   const removalRow = (key: string, targets: ReadonlyArray<EnvironmentProject>) => {
     const removal = plan(targets);
     return {
-      confirmTitle: removal.confirmationMessage,
+      confirmTitle: withProjectProgramNotice(targets, removal.confirmationMessage),
       onArm: () => armedRemovals.current.set(key, removal),
       onConfirm: () => {
         const armed = armedRemovals.current.get(key) ?? removal;

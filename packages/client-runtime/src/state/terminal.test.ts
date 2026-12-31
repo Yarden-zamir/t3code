@@ -95,6 +95,7 @@ function setup(
     readonly initialInput?: string;
     readonly beforeCommand?: (name: string, input: CommandInput) => Promise<void>;
     readonly resizeFailure?: () => boolean;
+    readonly keepEnded?: boolean;
   } = {},
 ) {
   // Tests flush the registry's scheduled work to control when driver finalizers run.
@@ -158,6 +159,7 @@ function setup(
       target: { environmentId, threadId, terminalId: "term-1" },
       gridSize: { cols: 120, rows: 40 },
       initialInput: options.initialInput,
+      ...(options.keepEnded ? { keepEnded: true } : {}),
       canOperate: () => access.canOperate,
       onExit: () => exits.push(true),
       onLiveChange: (value) => live.push(value),
@@ -322,6 +324,18 @@ it.each(["failed resize", "starting snapshot", "unmeasured grid"] as const)(
     ]);
   },
 );
+
+it("keepEnded leaves an ended shell and its output until the user starts one", () => {
+  const { attached, emit, mount, of, exits } = setup({ keepEnded: true });
+  mount(attached);
+  emit({ status: "exited", version: 1 });
+  expect(of("open")).toEqual([]);
+  emit({ status: "running", version: 2 });
+  emit({ status: "exited", version: 3 });
+  expect(exits).toHaveLength(1);
+  expect(of("close")).toEqual([]);
+  expect(of("open")).toEqual([]);
+});
 
 it("closes and reports a shell that exits while attached", () => {
   const { attached, emit, mount, of, exits, live } = setup();
