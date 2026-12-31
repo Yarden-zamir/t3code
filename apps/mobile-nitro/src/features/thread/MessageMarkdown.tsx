@@ -304,11 +304,7 @@ function linkedThreadRef(link: ThreadLink, messageEnvironmentId: EnvironmentId):
  * apps/mobile's useOpenThreadLink: the thread a link names opens in place where this app is
  * connected to its environment, else read-only through the linking thread's environment.
  */
-export function openThreadLink(
-  navigation: Navigation,
-  via: ScopedThreadRef,
-  link: ForkLink.WrittenLink,
-) {
+export function openThreadLink(navigation: Navigation, via: ScopedThreadRef, link: ForkLink.Link) {
   const ref = linkedThreadRef(link, via.environmentId);
   ForkLink.requestLinkedMessage(ref, link.href);
   const state = navigation.getState();

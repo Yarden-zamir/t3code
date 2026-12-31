@@ -45,7 +45,7 @@ function requestMessage(threadRef: ScopedThreadRef, fragment: string): void {
 }
 
 /** A thread link with the text it was read from, which can also name a message. */
-export type WrittenLink = ThreadLink & { readonly href?: string };
+export type Link = ThreadLink & { readonly href?: string };
 
 /** Asks the thread to show the message that a link names, once its screen has the message. */
 export function requestLinkedMessage(threadRef: ScopedThreadRef, href = ""): void {
