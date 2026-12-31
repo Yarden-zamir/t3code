@@ -13,7 +13,6 @@ import {
   claimThreadOpen,
   filterSearchableThreads,
   leadFor,
-  nextShownOrder,
   threadSearchSubject,
   type EnvironmentThreadSearchMatch,
   type ShownOrder,
@@ -29,7 +28,6 @@ import {
   PALETTE_MESSAGE_LIMIT,
   pickedQuery,
   projectSearchPathTerm,
-  rankMessageMatches,
   threadRecentUse,
 } from "@t3tools/shared/paletteSearch";
 import { searchMatchHintLabel } from "@t3tools/shared/paletteSearchCopy";
@@ -97,7 +95,11 @@ import {
   nextPaletteIndex,
 } from "./commandPaletteItems.ts";
 import { type HardwareKeyboardCommand, threadJumpIndex } from "./hardwareKeyboardCommands.ts";
-import { parseCommandPaletteQuery } from "@t3tools/shared/forkPaletteQuery";
+import {
+  nextPaletteOrder,
+  paletteQuery,
+  rankPaletteMessages,
+} from "@t3tools/client-runtime/fork/openThreadsFirst";
 
 export const PALETTE_HARDWARE_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [
   "commandPalette",
@@ -307,9 +309,7 @@ function OpenCommandPaletteContent() {
   const insets = useSafeArea("left", "right");
   const bottomInset = useBottomInset();
   const query = useAtomValue(queryAtom);
-  const { filter: paletteFilter, search: paletteSearch } = parseCommandPaletteQuery(query);
-  // Fork: thread search reads the query without its `@`.
-  const threadQuery = paletteFilter === "actions" ? "" : paletteSearch;
+  const { filter, search: paletteSearch, threadQuery } = paletteQuery(query);
   const now = useAtomValue(openedAtAtom);
   const activeRoute = useAtomValue(activeNavigationRouteAtom);
   const presentationById = useAtomValue(environmentPresentations.presentationsAtom);
@@ -703,17 +703,17 @@ function OpenCommandPaletteContent() {
     );
     const keyOf = (match: EnvironmentThreadSearchMatch) =>
       scopedKey(match.environmentId, match.threadId);
-    return rankMessageMatches(
+    return rankPaletteMessages(filter)(
       search.matches,
       (match) => subjectByKey.get(keyOf(match)),
       foldSearchQuery(threadQuery),
       now,
       { withoutTitleMatches: true },
     ).map(keyOf);
-  }, [items, now, threadQuery, search.matches]);
+  }, [filter, items, now, threadQuery, search.matches]);
 
   const [shownOrder, setShownOrder] = useState<ShownOrder | null>(null);
-  const messageOrder = nextShownOrder(
+  const messageOrder = nextPaletteOrder(filter)(
     shownOrder,
     search.query,
     rankedMessageKeys,
@@ -871,7 +871,7 @@ function OpenCommandPaletteContent() {
             ? m(msg("Searching…"))
             : search.failed
               ? m(msg("Couldn't search messages"))
-              : paletteFilter === "threads"
+              : filter === "threads"
                 ? m(msg("No matching threads."))
                 : m(msg("No results")),
           footer: false,
@@ -903,7 +903,7 @@ function OpenCommandPaletteContent() {
           },
         });
       });
-      if (search.isPending && paletteFilter !== "actions") {
+      if (search.isPending && filter !== "actions") {
         rows.push({
           type: "status",
           key: "searching-messages",
@@ -912,15 +912,7 @@ function OpenCommandPaletteContent() {
       }
     }
     return rows;
-  }, [
-    contentMatchByKey,
-    m,
-    paletteFilter,
-    results,
-    search.failed,
-    search.isPending,
-    selectedIndex,
-  ]);
+  }, [contentMatchByKey, filter, m, results, search.failed, search.isPending, selectedIndex]);
 
   useEffect(() => {
     dataSource.replaceData(listItems);

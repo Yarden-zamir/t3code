@@ -895,6 +895,8 @@ On a Settings page, `mod+f` opens a find box in the header. The rows of that pag
 
 A command palette query that starts with `@` lists only threads: title matches and message matches. A bare `@` lists the recent threads. Upstream's `>` lists only actions.
 
+Open threads come before settled ones, here and in the `@` menu of the composer. A settled thread still comes first when the query is its whole title, its pull request, issue or link. In the palette, one that you picked for this query before comes first too. An open thread that matches only by its project, its machine or the middle of a word comes after settled threads whose title matches.
+
 - **Setting:** none, because `@` meant nothing in the palette before. The keybinding commands `commandPalette.actions` and `commandPalette.threads` open the palette with `>` or `@` typed, and a second press closes it. They have no default key; bind them in Settings > Keybindings. The palette also has "Search actions" and "Search threads", each with its own key and **Keybindings…** menu.
 - **Works on:** web, desktop, and the hardware-keyboard palette of the mobile app. The prefix parser is `packages/shared/src/forkPaletteQuery.ts`.
 - **Limits:** inside a web submenu, `@` is plain text. Mobile has no `commandPalette.actions` and `commandPalette.threads` keys, because its hardware keys are a fixed command set (`hardwareKeyboardCommands.ts`), not the keybinding config.
