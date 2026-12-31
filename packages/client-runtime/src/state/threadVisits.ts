@@ -105,6 +105,16 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
   // rewind leaves updatedAt untouched.
   let lastDispatchedUpdatedAt: string | null = null;
   let lastAcceptedUpdatedAt: string | null = null;
+  // Fork: a watermark that moves back is a mark-unread, on any device. It covers what came before it.
+  let lastWatermarkMs = NaN;
+  const holdMarkedUnread = (shell: VisitedShell) => {
+    const watermarkMs = shell.lastVisitedAt ? Date.parse(shell.lastVisitedAt) : NaN;
+    const rewound = watermarkMs < lastWatermarkMs && !openPending && !retryPending;
+    lastWatermarkMs = watermarkMs;
+    if (!rewound || Date.parse(lastDispatchedUpdatedAt ?? "") >= Date.parse(shell.updatedAt))
+      return;
+    lastDispatchedUpdatedAt = shell.updatedAt;
+  };
   let retryPending = false;
   let pendingOpenConfirmation: {
     readonly openedAtBefore: number | null;
@@ -226,6 +236,7 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
   const onShell = (shell: VisitedShell | null) => {
     clearTimer();
     if (shell === null) return;
+    holdMarkedUnread(shell);
     if (!hooks.viewing()) return;
 
     const shellUpdatedAtMs = Date.parse(shell.updatedAt);

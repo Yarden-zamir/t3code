@@ -136,7 +136,6 @@ import {
   threadSendsInFlightAtom,
   threadStateAtom,
   unconfirmedEnvironmentAtom,
-  visitThread,
 } from "../../state/threads.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import { vcsEnvironment } from "../../state/vcs.ts";
@@ -577,10 +576,6 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   // The route's subtitle stands in until the project reaches this client.
   const projectTitle =
     useAtomValue(environmentProjects.projectsAtom, selectProjectTitle) ?? params.subtitle;
-
-  useEffect(() => {
-    void visitThread(threadRef);
-  }, [threadRef]);
 
   const focused = useIsFocused();
   const shellRun = shell?.latestRun ?? null;
