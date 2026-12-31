@@ -132,7 +132,7 @@ import {
 } from "./threadInspectorContext.ts";
 import { hasThreadLinks, useThreadLinkChips } from "./threadLinkChips.ts";
 import { useForkThreadAddresses } from "./forkThreadLinks.tsx";
-import { requestLinkedMessage, showUnknownMachine } from "../../navigation/forkThreadLink.ts";
+import { followThreadLink, showUnknownMachine } from "../../navigation/forkThreadLink.ts";
 import { cachedImageDimensions, displaySize, rememberImageDimensions } from "./ViewedImages.tsx";
 
 type Navigation = StackNavigationProp<DetailRoutes>;
@@ -445,7 +445,7 @@ function openMessageLink(
   );
   switch (target.kind) {
     case "thread":
-      requestLinkedMessage(linkedThreadRef(target.link, threadRef.environmentId), href);
+      followThreadLink(linkedThreadRef(target.link, threadRef.environmentId), href);
       openThreadLink(navigation, threadRef, target.link);
       return;
     case "workflowRun":

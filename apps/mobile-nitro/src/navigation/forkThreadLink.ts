@@ -42,10 +42,11 @@ function requestMessage(threadRef: ScopedThreadRef, fragment: string): void {
   requestThreadMessageJump(threadKey, first);
 }
 
-/** Asks the thread to show the message that a link names, once its screen has the message. */
-export function requestLinkedMessage(threadRef: ScopedThreadRef, href: string): void {
+/** A link in a chat opens `threadRef`: shows the message it names, or says why nothing shows. */
+export function followThreadLink(threadRef: ScopedThreadRef, href: string): void {
   const fragment = threadLinkMessageId(href);
   if (fragment !== null) requestMessage(threadRef, fragment);
+  void explainEmptyThread(threadRef);
 }
 
 /** The thread has no message with the requested id: tries its other spelling, else says so. */
