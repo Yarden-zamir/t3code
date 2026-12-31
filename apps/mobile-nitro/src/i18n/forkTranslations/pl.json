@@ -67,6 +67,32 @@
   "b3b7504e84ed0965": "Blokuje każdy kontakt sieciowy, którego nie rozpoczęto. Wyłączenie przywraca zalecane rodzaje: aktualizacje T3 Code i dostawców oraz kitshn włączone, T3 Connect i telemetria użycia wyłączone.",
   "64425402ce119ee6": "Hide advanced",
   "1e744044a1e16be3": "One switch per kind of contact.",
+  "85070393668c6a27": "Ta kompilacja aplikacji nie ma usługi push. Zainstaluj nowszą kompilację.",
+  "ba23bf0db59ef426": "Usługa push Google nie odpowiedziała. Sprawdź połączenie i spróbuj ponownie.",
+  "06137f24e850b333": "Żadne połączone środowisko nie przyjęło tego urządzenia. Powiadomienia zaczną działać, gdy połączy się środowisko.",
+  "6fc9884db98c17aa": "Test wysłany",
+  "3c3f9ad3e9ebd711": [
+    "Wysłano powiadomienie testowe z ",
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " środowisk"],
+        "many": [["count"], " środowisk"],
+        "one": [["count"], " środowiska"],
+        "other": [["count"], " środowiska"]
+      }
+    ],
+    "."
+  ],
+  "182b3c77dc557d2a": [
+    "Odpowiedzi środowisk: ",
+    ["answers"],
+    ". Przy no-key środowisko potrzebuje klucza FCM (t3 native-push set-key)."
+  ],
+  "192bb51838a88629": "Brak połączonego środowiska. Połącz środowisko i spróbuj ponownie.",
+  "d8f6982757eed755": "Każde połączone środowisko powiadamia ten telefon, gdy wątek cię potrzebuje, zakończy się lub nie powiedzie.",
+  "a37f38535c1cb889": "Wyślij powiadomienie testowe",
   "9874ba802924976e": "Wątki terminala",
   "ade5cae49c2a5bef": "Nowy wątek oferuje Terminal: wątek, którego ekranem jest działająca powłoka.",
   "3bf7282a002cdf23": "Adresowanie wątków",

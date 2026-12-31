@@ -248,7 +248,6 @@ The APK of the old phone app, `t3code-<version>-android.apk`, gets no more updat
 - **Links:** the app opens `t3nitro-fork://` and `t3-thread://v2` links. While the old app is installed, Android asks which app opens `t3-thread://`. `t3nitro://` links open upstream's Nitro app, and `https://app.t3.codes` links open neither fork app by themselves.
 - **Limits:**
   - No data moves from the old app. Connect the machines again.
-  - No push notifications yet, see [Native push](#native-push).
   - arm64 phones only.
 
 ### Updates
@@ -897,6 +896,8 @@ On a Settings page, `mod+f` opens a find box in the header. The rows of that pag
 
 A command palette query that starts with `@` lists only threads: title matches and message matches. A bare `@` lists the recent threads. Upstream's `>` lists only actions.
 
+Open threads come before settled ones, here and in the `@` menu of the composer. A settled thread still comes first when the query is its whole title, its pull request, issue or link. In the palette, one that you picked for this query before comes first too. An open thread that matches only by its project, its machine or the middle of a word comes after settled threads whose title matches.
+
 - **Setting:** none, because `@` meant nothing in the palette before. The keybinding commands `commandPalette.actions` and `commandPalette.threads` open the palette with `>` or `@` typed, and a second press closes it. They have no default key; bind them in Settings > Keybindings. The palette also has "Search actions" and "Search threads", each with its own key and **Keybindings…** menu.
 - **Works on:** web, desktop, and the hardware-keyboard palette of the mobile app. The prefix parser is `packages/shared/src/forkPaletteQuery.ts`.
 - **Limits:** inside a web submenu, `@` is plain text. Mobile has no `commandPalette.actions` and `commandPalette.threads` keys, because its hardware keys are a fixed command set (`hardwareKeyboardCommands.ts`), not the keybinding config.
@@ -986,11 +987,21 @@ A phone gets thread notifications while the installed app is closed, from each s
 
 ### Native push
 
-Planned for Nitro: thread notifications on the phone from each connected server while the app is closed, without T3 Connect. The servers can send them already. No current phone app registers for them. The [old Android APK](#old-android-apk) still does.
+T3 Nitro gets thread notifications from each connected server while the app is closed, without T3 Connect.
 
+- **Setting:** Settings > Notifications > "Device Notifications" in the app (off until you turn it on). The app asks for the notification permission and contacts Firebase only then. "Send a test notification" asks each connected server for a test push.
 - **Setup:** each server needs the FCM service account of the fork's Firebase project. Run `t3 native-push set-key < service-account.json` on the machine. `t3 native-push clear-key` removes it. The server reads the key at the next push, so it needs no restart.
-- Each server sends the pushes itself through FCM, on the same events as [Web Push](#web-push). It encrypts each push with an AES-256-GCM key that the phone makes and registers, so FCM sees no thread titles.
-- **Limits:** the Firebase project also needs the package `com.yardenzamir.t3code.nitro`, see [Nitro APK build](operations.md#nitro-apk-build).
+- **Works on:** the [Nitro APK](#nitro-apk). Each server sends the pushes itself through FCM, on the same events as [Web Push](#web-push). The iOS app hides the page.
+- The phone makes AES-256-GCM keys and registers them with the servers, which encrypt each push. So the phone and its servers know the keys, and FCM sees no thread titles. The app makes one key for each machine and keeps them in Android's encrypted storage.
+- Turning the setting off deletes the keys at once and removes the phone from each connected server. Removing a machine in the app deletes its key too, so it can no longer notify, also if it was offline. A machine that is offline or switched off in the app keeps its key.
+- A tap opens the thread. A thread that you open on this phone also loses its notification.
+- **Limits:**
+  - A push shows an alert only. The ongoing activity card needs T3 Connect. Revisit if the owner wants the card from fork servers.
+  - A server that is offline when you turn the setting off or remove it keeps the device until FCM drops its token. Its pushes no longer decrypt, so the phone shows nothing.
+  - Firebase can change the token of the app. A change while the app stays open reaches the servers at the next connection, start or return to the app.
+  - An installed [old Android APK](#old-android-apk) with its notifications on is a second device for each server, so each event notifies twice. Turn them off there, or remove that app.
+  - A thread that you read on another device keeps its notification, because servers send no message for that.
+  - When notifications of several threads wait, Android can bundle them. A tap on the closed bundle opens only the app. Open the bundle first, then tap the thread.
 
 ### Themes
 

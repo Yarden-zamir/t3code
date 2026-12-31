@@ -324,7 +324,7 @@ import { isTerminalThread } from "@t3tools/contracts/forkTerminalThreads";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { runKeybindingCommand } from "../shortcuts/commandRunner";
 import { focusLevelPaletteItems } from "./focusLevels/focusLevelPaletteItems";
-import { parseCommandPaletteQuery } from "./forkCommandPaletteFilter";
+import { parseCommandPaletteQuery, threadQueryOf } from "./forkCommandPaletteFilter";
 import { commandPaletteFilterItems } from "./ForkCommandPaletteFilterItems";
 import {
   FORK_TERMINAL_NEW_THREAD_IN_GROUP,
@@ -650,8 +650,7 @@ function OpenCommandPaletteDialog(props: {
     query: deferredQuery,
   });
   const currentView = viewStack.at(-1)?.view ?? null;
-  const threadSearchQuery =
-    currentView === null && paletteQuery.filter !== "actions" ? paletteQuery.search : "";
+  const threadSearchQuery = currentView === null ? threadQueryOf(paletteQuery) : "";
   const [previousThreadSearchQuery, setPreviousThreadSearchQuery] = useState(threadSearchQuery);
   if (previousThreadSearchQuery !== threadSearchQuery) {
     setPreviousThreadSearchQuery(threadSearchQuery);
@@ -1175,6 +1174,7 @@ function OpenCommandPaletteDialog(props: {
     isSearchPending: isThreadSearchPending,
     isSearchFailed: isThreadSearchFailed,
   } = useCommandPaletteThreadItems({
+    filter: paletteQuery.filter,
     activeThread: activeThread ?? null,
     threadSearchQuery,
     hasInteractedWithResults:

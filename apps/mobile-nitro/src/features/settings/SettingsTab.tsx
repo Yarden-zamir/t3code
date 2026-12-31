@@ -48,7 +48,7 @@ import {
 import { UsageSourceFormScreen, UsageSourceScreen } from "./UsageSourceScreens.tsx";
 import { McpServerScreen, McpServerVariableScreen } from "./McpServerScreen.tsx";
 import { NavigationTabsScreen } from "./NavigationTabsScreen.tsx";
-import { NotificationsScreen } from "./NotificationsScreen.tsx";
+import { ForkNotificationsScreen as NotificationsScreen } from "./ForkNotificationsScreen.tsx";
 import { PairingLinkScreen } from "./PairingLinkScreen.tsx";
 import { ChatScreen, GeneralScreen, KeyboardScreen, LanguageScreen } from "./PreferencePages.tsx";
 import { ProjectScreen, ProjectsScreen } from "./ProjectsScreen.tsx";

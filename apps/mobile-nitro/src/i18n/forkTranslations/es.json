@@ -67,6 +67,31 @@
   "b3b7504e84ed0965": "Bloquea todo contacto de red que no hayas iniciado. Desactivado mantiene los tipos recomendados: actualizaciones de T3 Code y de proveedores y kitshn activados, T3 Connect y la telemetría de uso desactivados.",
   "64425402ce119ee6": "Hide advanced",
   "1e744044a1e16be3": "One switch per kind of contact.",
+  "85070393668c6a27": "Esta versión de la app no tiene servicio push. Instala una versión más reciente.",
+  "ba23bf0db59ef426": "El servicio push de Google no respondió. Comprueba tu conexión e inténtalo de nuevo.",
+  "06137f24e850b333": "Ningún entorno conectado aceptó este dispositivo. Las notificaciones empiezan cuando se conecte un entorno.",
+  "6fc9884db98c17aa": "Prueba enviada",
+  "3c3f9ad3e9ebd711": [
+    "Se envió una notificación de prueba desde ",
+    [
+      "count",
+      "plural",
+      {
+        "many": [["count"], " entornos"],
+        "one": [["count"], " entorno"],
+        "other": [["count"], " entornos"]
+      }
+    ],
+    "."
+  ],
+  "182b3c77dc557d2a": [
+    "Los entornos respondieron: ",
+    ["answers"],
+    ". Con no-key, un entorno necesita su clave FCM (t3 native-push set-key)."
+  ],
+  "192bb51838a88629": "No hay ningún entorno conectado. Conecta un entorno e inténtalo de nuevo.",
+  "d8f6982757eed755": "Cada entorno conectado avisa a este teléfono cuando un hilo te necesita, termina o falla.",
+  "a37f38535c1cb889": "Enviar una notificación de prueba",
   "9874ba802924976e": "Hilos de terminal",
   "ade5cae49c2a5bef": "Un hilo nuevo ofrece Terminal: un hilo cuya pantalla es un shell en vivo.",
   "3bf7282a002cdf23": "Direcciones de hilos",

@@ -67,6 +67,30 @@
   "b3b7504e84ed0965": "Blockiert jeden Netzwerkkontakt, den du nicht gestartet hast. Aus behält die empfohlenen Arten: Updates von T3 Code und Anbietern sowie kitshn an, T3 Connect und Nutzungstelemetrie aus.",
   "64425402ce119ee6": "Hide advanced",
   "1e744044a1e16be3": "One switch per kind of contact.",
+  "85070393668c6a27": "Diese App-Version hat keinen Push-Dienst. Installiere eine neuere Version.",
+  "ba23bf0db59ef426": "Der Push-Dienst von Google hat nicht geantwortet. Prüfe deine Verbindung und versuche es erneut.",
+  "06137f24e850b333": "Keine verbundene Umgebung hat dieses Gerät angenommen. Benachrichtigungen beginnen, sobald sich eine Umgebung verbindet.",
+  "6fc9884db98c17aa": "Test gesendet",
+  "3c3f9ad3e9ebd711": [
+    "Testbenachrichtigung von ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Umgebung"],
+        "other": [["count"], " Umgebungen"]
+      }
+    ],
+    " gesendet."
+  ],
+  "182b3c77dc557d2a": [
+    "Die Umgebungen haben geantwortet: ",
+    ["answers"],
+    ". Bei no-key braucht eine Umgebung ihren FCM-Schlüssel (t3 native-push set-key)."
+  ],
+  "192bb51838a88629": "Keine verbundene Umgebung. Verbinde eine Umgebung und versuche es erneut.",
+  "d8f6982757eed755": "Jede verbundene Umgebung benachrichtigt dieses Telefon, wenn ein Thread dich braucht, fertig ist oder fehlschlägt.",
+  "a37f38535c1cb889": "Testbenachrichtigung senden",
   "9874ba802924976e": "Terminal-Threads",
   "ade5cae49c2a5bef": "Ein neuer Thread bietet „Terminal“ an: einen Thread, dessen Bildschirm eine Live-Shell ist.",
   "3bf7282a002cdf23": "Thread-Adressierung",

@@ -1,4 +1,5 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import { openFirst, rankPaletteGroups } from "@t3tools/client-runtime/fork/openThreadsFirst";
 import { insertLead } from "@t3tools/client-runtime/state/thread-search";
 import {
   foldSearchQuery,
@@ -6,7 +7,6 @@ import {
   isNamePhraseMatch,
   PALETTE_SECONDARY_LIMIT,
   PALETTE_THREAD_LIMIT,
-  rankSearchGroups,
   scoreSearchTerms,
   scoreThreadSearch,
   type SearchMatchHint,
@@ -61,11 +61,14 @@ export function filterCommandPaletteItems(
   const normalizedQuery = foldSearchQuery(filter ? search : query);
   // Fork: `@` keeps only threads.
   const keptKind = actionsOnly ? "action" : filter === "threads" ? "thread" : null;
-  const candidates = keptKind ? items.filter((item) => item.kind === keptKind) : items;
+  const kept = keptKind ? items.filter((item) => item.kind === keptKind) : items;
+  const candidates =
+    filter === "threads" ? openFirst(kept, (item) => item.threadSearch?.settled) : kept;
   if (!normalizedQuery) return candidates.filter((item) => item.kind !== "project");
 
   const kinds = ["action", "thread", "project"] as const;
-  const groups = rankSearchGroups(
+  const groups = rankPaletteGroups(
+    filter,
     kinds.map((kind) => ({ group: kind, items: candidates.filter((item) => item.kind === kind) })),
     (
       item,
