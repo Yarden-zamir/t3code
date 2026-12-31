@@ -39,8 +39,8 @@ import {
   steadyShellsHoldingEnvironmentIdsAtom,
   threadEnvironment,
 } from "../../state/threads.ts";
-import { programBlocksArchive, withProgramNotice } from "./forkTerminalProgram.ts";
-import { alert, chooseOption, confirm, impactHaptic, pickDate, prompt } from "../../ui/uikit.ts";
+import { programBlocksArchive, confirmEndingPrograms } from "./forkTerminalProgram.ts";
+import { alert, chooseOption, impactHaptic, pickDate, prompt } from "../../ui/uikit.ts";
 import { showThreadUndoNotice } from "./threadUndoNotice.ts";
 
 // apps/mobile's useThreadListActions, as plain functions: Nitro's list rows call them from
@@ -352,13 +352,10 @@ export function archiveThread(thread: Thread) {
 export async function confirmDeleteThread(thread: Thread) {
   const live = liveThread(thread);
   if (!checkPermission(live, m(ACTION_FAILURE_TITLES.delete))) return false;
-  const confirmed = await confirm({
+  const confirmed = await confirmEndingPrograms([live], {
     title: m(msg("Delete thread?")),
-    message: withProgramNotice(
-      live,
-      m(
-        msg`“${{ title: live.title }}” will be permanently deleted, including its terminal history.`,
-      ),
+    message: m(
+      msg`“${{ title: live.title }}” will be permanently deleted, including its terminal history.`,
     ),
     confirmText: m(msg({ context: "verb, confirms deleting a thread" })`Delete`),
     destructive: true,
@@ -1569,7 +1566,7 @@ export async function confirmDeleteThreads(
   try {
     const count = targets.length;
     const only = count === 1 ? targets[0]! : null;
-    const confirmed = await confirm({
+    const confirmed = await confirmEndingPrograms(targets, {
       title:
         only !== null
           ? m(msg("Delete thread?"))

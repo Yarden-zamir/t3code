@@ -2,10 +2,16 @@ import {
   terminalThreadRowStatus,
   terminalThreadStatusLabel,
 } from "@t3tools/client-runtime/state/fork-terminal-threads";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import type {
+  EnvironmentProject,
+  EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/shell";
 import { msg } from "gt-i18n";
 
 import { m } from "../../i18n/messages.ts";
+import { appAtomRegistry } from "../../state/registry.ts";
+import { environmentThreadShells } from "../../state/threads.ts";
+import { confirm } from "../../ui/uikit.ts";
 
 type Thread = Pick<EnvironmentThreadShell, "terminal">;
 
@@ -15,11 +21,41 @@ export const programBlocksArchive = (thread: Thread): string | null =>
     ? m(msg("A program runs in its terminal, and archive would end it. Stop the program first."))
     : null;
 
-/** Fork: the delete question, which also says that a program that runs in the terminal ends. */
-export const withProgramNotice = (thread: Thread, question: string): string =>
-  thread.terminal?.running === true
-    ? `${question} ${m(msg("A program runs in its terminal. Delete ends it."))}`
+/**
+ * Fork: asks before a delete that ends the programs of terminal threads. The question then also
+ * says so.
+ */
+export function confirmEndingPrograms(
+  threads: ReadonlyArray<Thread>,
+  question: Parameters<typeof confirm>[0],
+): Promise<boolean> {
+  if (!threads.some((thread) => thread.terminal?.running)) return confirm(question);
+  const notice =
+    threads.length === 1
+      ? m(msg("A program runs in its terminal. Delete ends it."))
+      : m(msg("Programs run in some of these terminals. Delete ends them."));
+  return confirm({ ...question, message: `${question.message} ${notice}` });
+}
+
+/** Fork: the question to remove a project, which also says when it ends programs in terminals. */
+export function withProjectProgramNotice(
+  projects: ReadonlyArray<Pick<EnvironmentProject, "environmentId" | "id">>,
+  question: string,
+): string {
+  const running = appAtomRegistry
+    .get(environmentThreadShells.threadShellsAtom)
+    .some(
+      (thread) =>
+        thread.terminal?.running === true &&
+        projects.some(
+          (project) =>
+            project.environmentId === thread.environmentId && project.id === thread.projectId,
+        ),
+    );
+  return running
+    ? `${question} ${m(msg("Programs run in terminals of this project. Removing it ends them."))}`
     : question;
+}
 
 /** Fork: the row status of a terminal thread, which its main terminal fills in while no run does. */
 export const terminalRowStatus = <Status extends Parameters<typeof terminalThreadRowStatus>[0]>(

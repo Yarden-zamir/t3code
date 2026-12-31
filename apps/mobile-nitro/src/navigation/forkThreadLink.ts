@@ -1,15 +1,17 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { linkedMessageIds } from "@t3tools/client-runtime/fork/linkedMessageIds";
+import { linkedIds } from "@t3tools/client-runtime/fork/linkedIds";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
 import {
   finishThreadMessageJump,
   requestThreadMessageJump,
 } from "@t3tools/client-runtime/thread-message-jump";
-import type { MessageId } from "@t3tools/contracts/baseSchemas";
+import { MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { readThreadAppLink, type ThreadAddress } from "@t3tools/shared/threadAddress";
+import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 import { threadLinkMessageId } from "@t3tools/shared/threadMessageLinks";
+import type * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 
 import { m } from "../i18n/messages.ts";
@@ -36,17 +38,22 @@ const otherSpelling = new Map<string, MessageId>();
 
 function requestMessage(threadRef: ScopedThreadRef, fragment: string): void {
   const threadKey = scopedThreadKey(threadRef);
-  const [first, second] = linkedMessageIds(fragment);
+  const [first, second] = linkedIds(fragment);
   otherSpelling.clear();
-  if (second !== null) otherSpelling.set(threadKey, second);
-  requestThreadMessageJump(threadKey, first);
+  if (second !== null) otherSpelling.set(threadKey, MessageId.make(second));
+  requestThreadMessageJump(threadKey, MessageId.make(first));
 }
 
-/** A link in a chat opens `threadRef`: shows the message it names, or says why nothing shows. */
-export function followThreadLink(threadRef: ScopedThreadRef, href: string): void {
+/** Asks the thread to show the message that a link names, once its screen has the message. */
+export function requestLinkedMessage(threadRef: ScopedThreadRef, href: string): void {
   const fragment = threadLinkMessageId(href);
   if (fragment !== null) requestMessage(threadRef, fragment);
-  void explainEmptyThread(threadRef);
+}
+
+/** A link in a chat opened a thread that the list does not have: its message, or why it is empty. */
+export function openedUnlistedThread(threadRef: ScopedThreadRef, href: string): void {
+  requestLinkedMessage(threadRef, href);
+  void explainOffline(threadRef);
 }
 
 /** The thread has no message with the requested id: tries its other spelling, else says so. */
@@ -82,7 +89,17 @@ export function showUnknownMachine(environmentId: string): void {
 export function openForkThreadLink(url: string): boolean {
   const address = readThreadAppLink(url);
   if (address === null) return false;
-  openForkThread(address, threadLinkMessageId(url) ?? address.messageId);
+  // The address is decoded, but a copied link holds the ids as they are.
+  const [threadId, otherThreadId] = linkedIds(
+    parseThreadLinkHref(url)?.threadId ?? address.threadId,
+  );
+  openForkThread(
+    { ...address, threadId: ThreadId.make(threadId) },
+    {
+      fragment: threadLinkMessageId(url) ?? address.messageId,
+      otherThreadId: otherThreadId === null ? undefined : ThreadId.make(otherThreadId),
+    },
+  );
   return true;
 }
 
@@ -94,104 +111,140 @@ let latest = 0;
  */
 export function openForkThread(
   address: ThreadAddress,
-  fragment: string | undefined = address.messageId,
+  link: {
+    readonly fragment?: string | undefined;
+    /** The other spelling of the thread id, for when only that thread exists. */
+    readonly otherThreadId?: ThreadId | undefined;
+  } = { fragment: address.messageId },
 ): void {
   const request = ++latest;
-  const threadRef = { environmentId: address.environmentId, threadId: address.threadId };
-  whenCatalogReady(() => {
+  const { environmentId } = address;
+  const threadRef = { environmentId, threadId: address.threadId };
+  const show = (ref: ScopedThreadRef) => {
+    if (link.fragment !== undefined) requestMessage(ref, link.fragment);
+    openAppLink({ kind: "thread", ...ref });
+  };
+  whenCatalogReady(async () => {
     // A later link wins over one that waited for the start or for the links of a machine.
     if (request !== latest) return;
-    const known = appAtomRegistry
-      .get(environmentCatalog.catalogValueAtom)
-      .entries.has(address.environmentId);
-    if (known) {
-      if (fragment !== undefined) requestMessage(threadRef, fragment);
-      openAppLink({ kind: "thread", ...threadRef });
-      void explainEmptyThread(threadRef);
+    if (appAtomRegistry.get(environmentCatalog.catalogValueAtom).entries.has(environmentId)) {
+      show(threadRef);
+      if (isListed(threadRef)) return;
+      const other = await explainEmptyThread(threadRef, link.otherThreadId);
+      if (other !== null && request === latest) show(other);
       return;
     }
-    void findLinkingMachine(threadRef).then((found) => {
-      if (request !== latest) return;
-      if (found === null) showUnknownMachine(address.environmentId);
-      else openTabDetail("Chats", "LinkedThread", { ...found, ...threadRef });
-    });
+    // At a cold start, a machine that links to this one may still be connecting.
+    await waitFor(environmentPresentations.presentationsAtom, (presentations) =>
+      [...presentations.values()].every(
+        ({ connection, serverConfig }) =>
+          connection.phase !== "connecting" &&
+          (connection.phase !== "connected" || serverConfig !== null),
+      ),
+    );
+    const found = await findLinkingMachine(threadRef);
+    if (request !== latest) return;
+    if (found === null) showUnknownMachine(environmentId);
+    // Known limit: the read-only view opens at its end, not at the message.
+    else openTabDetail("Chats", "LinkedThread", { ...found, ...threadRef });
   });
 }
 
-/** How long a link waits for its machine before it says that the machine is not connected. */
-const CONNECT_WAIT_MS = 8_000;
+const isListed = (threadRef: ScopedThreadRef) =>
+  appAtomRegistry.get(environmentThreadShells.threadShellAtom(threadRef)) !== null;
+
+/** The thread is on screen, and there is nothing of it to show. */
+function isShownEmpty(threadRef: ScopedThreadRef): boolean {
+  const shown = appAtomRegistry.get(activeNavigationRouteAtom).threadRef;
+  return (
+    shown?.environmentId === threadRef.environmentId &&
+    shown.threadId === threadRef.threadId &&
+    !isListed(threadRef) &&
+    appAtomRegistry.get(environmentThreadDetails.threadOutlineAtom(threadRef)) === null
+  );
+}
+
+const environmentLabel = (environmentId: ScopedThreadRef["environmentId"]) =>
+  appAtomRegistry.get(environmentPresentations.presentationsAtom).get(environmentId)?.entry.target
+    .label ?? "";
+
+/** Names the machine of an empty thread when it does not connect. True once it is connected. */
+async function explainOffline(threadRef: ScopedThreadRef): Promise<boolean> {
+  const { environmentId } = threadRef;
+  const connected = await waitFor(
+    environmentPresentations.connectionPhaseAtom(environmentId),
+    (phase) => phase === "connected",
+  );
+  if (!connected && isShownEmpty(threadRef)) {
+    void showAlert(
+      m(msg`${{ environment: environmentLabel(environmentId) }} is not connected.`),
+      m(msg("This thread shows when the machine is back.")),
+    );
+  }
+  return connected;
+}
 
 /**
  * A thread that the list does not have opens at once, since it can be archived or not synced yet.
- * An empty chat must not stand for a machine that is not connected, or for a deleted thread.
+ * An empty chat must not stand for an offline machine or a deleted thread. Returns the thread of
+ * the other spelling when only that one exists.
  */
-async function explainEmptyThread(threadRef: ScopedThreadRef): Promise<void> {
+async function explainEmptyThread(
+  threadRef: ScopedThreadRef,
+  otherThreadId: ThreadId | undefined,
+): Promise<ScopedThreadRef | null> {
+  if (!(await explainOffline(threadRef))) return null;
   const { environmentId, threadId } = threadRef;
-  const isEmpty = () => {
-    const shown = appAtomRegistry.get(activeNavigationRouteAtom).threadRef;
-    return (
-      shown?.environmentId === environmentId &&
-      shown.threadId === threadId &&
-      appAtomRegistry.get(environmentThreadShells.threadShellAtom(threadRef)) === null &&
-      appAtomRegistry.get(environmentThreadDetails.threadOutlineAtom(threadRef)) === null
-    );
-  };
-  if (appAtomRegistry.get(environmentThreadShells.threadShellAtom(threadRef)) !== null) return;
-  const connected = await waitForConnection(environmentId);
-  const environment =
-    appAtomRegistry.get(environmentPresentations.presentationsAtom).get(environmentId)?.entry.target
-      .label ?? "";
-  if (!connected) {
-    if (!isEmpty()) return;
-    void showAlert(
-      m(msg`${{ environment }} is not connected.`),
-      m(msg("This thread shows when the machine is back.")),
-    );
-    return;
-  }
+  const threadIds = otherThreadId === undefined ? [threadId] : [threadId, otherThreadId];
   const result = await executeAtomQuery(
     appAtomRegistry,
-    orchestrationEnvironment.threadLinkMetadata({
-      environmentId,
-      input: { threadIds: [threadId] },
-    }),
+    orchestrationEnvironment.threadLinkMetadata({ environmentId, input: { threadIds } }),
     { label: "thread link target", reportFailure: false },
   );
-  if (result._tag !== "Success" || result.value[threadId] !== undefined || !isEmpty()) return;
+  if (result._tag !== "Success" || result.value[threadId] !== undefined) return null;
+  if (!isShownEmpty(threadRef)) return null;
+  if (otherThreadId !== undefined && result.value[otherThreadId] !== undefined) {
+    return { environmentId, threadId: otherThreadId };
+  }
   goBackInActiveStack();
+  const environment = environmentLabel(environmentId);
   void showAlert(
     m(msg("Thread not found")),
     m(msg`It may be deleted or not on ${{ environment }}.`),
   );
+  return null;
 }
 
-function waitForConnection(environmentId: ScopedThreadRef["environmentId"]): Promise<boolean> {
-  const phaseAtom = environmentPresentations.connectionPhaseAtom(environmentId);
+/** How long a link waits for a machine before it says that the machine is not connected. */
+const CONNECT_WAIT_MS = 8_000;
+
+/** Whether `accepts` came true in time. */
+function waitFor<A>(atom: Atom.Atom<A>, accepts: (value: A) => boolean): Promise<boolean> {
   return new Promise((resolve) => {
-    const finish = (connected: boolean) => {
+    const finish = (accepted: boolean) => {
       clearTimeout(timer);
       stop();
-      resolve(connected);
+      resolve(accepted);
     };
     const timer = setTimeout(() => finish(false), CONNECT_WAIT_MS);
-    const stop = appAtomRegistry.subscribe(phaseAtom, (phase) => {
-      if (phase === "connected") finish(true);
+    const stop = appAtomRegistry.subscribe(atom, (value) => {
+      if (accepts(value)) finish(true);
     });
-    if (appAtomRegistry.get(phaseAtom) === "connected") finish(true);
+    if (accepts(appAtomRegistry.get(atom))) finish(true);
   });
 }
 
 /** Runs `then` now, or once the saved environments are read from the disk. */
-function whenCatalogReady(then: () => void): void {
+function whenCatalogReady(then: () => Promise<void>): void {
   const { catalogValueAtom } = environmentCatalog;
   if (appAtomRegistry.get(catalogValueAtom).isReady) {
-    then();
+    void then();
     return;
   }
   const stop = appAtomRegistry.subscribe(catalogValueAtom, (catalog) => {
     if (!catalog.isReady) return;
     stop();
-    then();
+    void then();
   });
 }
 

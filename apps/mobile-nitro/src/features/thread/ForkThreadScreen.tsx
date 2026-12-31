@@ -1,11 +1,10 @@
 import { useRoute } from "nitro-ui-navigation";
+import { useState } from "react";
 
 import type { DetailRoutes } from "../../routes.ts";
 import { useIsTerminalThread } from "../terminal/forkTerminalThread.tsx";
 import { ThreadTerminalScreen } from "../terminal/ThreadTerminalScreen.tsx";
 import { type ThreadInspectorPreviewProps, ThreadScreen } from "./ThreadScreen.tsx";
-
-const stay = () => {};
 
 /**
  * Fork: the Thread route. A terminal thread shows its terminal here, so links, the thread list and
@@ -18,6 +17,7 @@ export function ForkThreadScreen(props?: {
   const preview = props?.inspectorPreview;
   const { environmentId, threadId } = preview ?? route;
   const terminal = useIsTerminalThread({ environmentId, threadId });
+  const [terminalId, setTerminalId] = useState<string>();
   if (!terminal) return <ThreadScreen {...(preview ? { inspectorPreview: preview } : {})} />;
   if (preview === undefined) return <ThreadTerminalScreen />;
   return (
@@ -25,9 +25,10 @@ export function ForkThreadScreen(props?: {
       inspector={{
         environmentId,
         threadId,
-        onSelectTerminalId: stay,
+        terminalId,
+        onSelectTerminalId: setTerminalId,
         onMaximize: preview.onMaximize,
-        onClose: preview.onBackToAgents ?? stay,
+        onClose: preview.onBackToAgents ?? (() => {}),
       }}
     />
   );

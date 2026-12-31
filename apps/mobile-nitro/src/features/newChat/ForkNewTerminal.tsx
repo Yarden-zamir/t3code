@@ -91,6 +91,7 @@ type Creation =
 
 const NO_SETUP = Atom.make(AsyncResult.initial<never, never>());
 const NO_THREAD = Atom.make(null);
+const NO_PERMISSION = Atom.make(false);
 
 function failed(result: AtomCommandResult<unknown, unknown>, fallback: string): Creation {
   if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return { phase: "idle" };
@@ -134,10 +135,21 @@ function NewTerminal(props: { readonly draft: NewChatDraft }) {
   const refs = context.branchList?.refs ?? [];
   const workspaceRoot = project?.workspaceRoot ?? null;
   const worktrees = workspaceRoot === null ? [] : existingTerminalWorktrees(refs, workspaceRoot);
-  const [chosenWorktree, setChosenWorktree] = useState<ExistingWorktree | null>(null);
-  // Another machine or project does not have the chosen folder.
-  const worktree = worktrees.find((one) => one.worktreePath === chosenWorktree?.worktreePath);
+  // A folder belongs to its project: another machine can have the same path.
+  const scope = `${environmentId}:${project?.id}`;
+  const [chosenWorktree, setChosenWorktree] = useState<{
+    readonly scope: string;
+    readonly worktreePath: string;
+  } | null>(null);
+  const worktree = worktrees.find(
+    (one) => chosenWorktree?.scope === scope && one.worktreePath === chosenWorktree.worktreePath,
+  );
   const newWorktree = worktree === undefined && context.workspaceMode === "worktree";
+  const canPrepare = useAtomValue(
+    environmentId === null
+      ? NO_PERMISSION
+      : vcsEnvironment.prepareDraftWorktree.permissionAtom(environmentId),
+  );
   const baseRef =
     context.branchList === null
       ? null
@@ -147,6 +159,11 @@ function NewTerminal(props: { readonly draft: NewChatDraft }) {
   const [threadId] = useState(() => ThreadId.make(randomUUID()));
   const [creation, setCreation] = useState<Creation>({ phase: "idle" });
   const busy = creation.phase !== "idle" && creation.phase !== "failed";
+  // A worktree whose thread did not start stays for the next try with the same choices.
+  const [prepared, setPrepared] = useState<{
+    readonly key: string;
+    readonly folder: { readonly worktreePath: string | null; readonly branch: string | null };
+  } | null>(null);
   const setup = AsyncResult.getOrElse(
     useAtomValue(
       environmentId !== null && creation.phase === "preparing"
@@ -157,7 +174,8 @@ function NewTerminal(props: { readonly draft: NewChatDraft }) {
   );
 
   const created = useAtomValue(
-    environmentId !== null && creation.phase === "opening"
+    // A lost answer reads as a failure, so a thread that did start still opens.
+    environmentId !== null && (creation.phase === "opening" || creation.phase === "failed")
       ? environmentThreadShells.threadShellAtom({ environmentId, threadId })
       : NO_THREAD,
   );
@@ -172,7 +190,7 @@ function NewTerminal(props: { readonly draft: NewChatDraft }) {
 
   const chooseFolder = (mode: "local" | "worktree", existing: ExistingWorktree | null = null) => {
     if (busy) return;
-    setChosenWorktree(existing);
+    setChosenWorktree(existing && { scope, worktreePath: existing.worktreePath });
     updateNewChat({ workspaceMode: mode });
     setCreation({ phase: "idle" });
   };
@@ -188,33 +206,36 @@ function NewTerminal(props: { readonly draft: NewChatDraft }) {
     if (chosen !== undefined) setWantedShell(chosen.slug);
   };
   const start = async () => {
-    if (busy || environmentId === null || project === null) return;
+    if (busy || blocked !== null || environmentId === null || project === null) return;
     let target: { readonly worktreePath: string | null; readonly branch: string | null } =
       worktree ?? { worktreePath: null, branch: context.currentBranch };
     if (newWorktree) {
       if (baseRef === null) return;
-      setCreation({ phase: "preparing" });
       const chosen = context.repositorySelection.strategyRepositories;
-      const prepared = await runAtomCommand(
-        appAtomRegistry,
-        vcsEnvironment.prepareDraftWorktree,
-        {
-          environmentId,
-          input: {
-            projectId: project.id,
-            threadId,
-            baseRef,
-            startFromOrigin: context.startFromOrigin,
-            ...(chosen === undefined ? {} : { repositories: chosen }),
-          },
-        },
-        { reportFailure: false },
-      );
-      if (prepared._tag === "Failure") {
-        setCreation(failed(prepared, mNow(msg("The worktree could not be created."))));
-        return;
+      const input = {
+        projectId: project.id,
+        threadId,
+        baseRef,
+        startFromOrigin: context.startFromOrigin,
+        ...(chosen === undefined ? {} : { repositories: chosen }),
+      };
+      const key = JSON.stringify([environmentId, input]);
+      if (prepared?.key === key) target = prepared.folder;
+      else {
+        setCreation({ phase: "preparing" });
+        const result = await runAtomCommand(
+          appAtomRegistry,
+          vcsEnvironment.prepareDraftWorktree,
+          { environmentId, input },
+          { reportFailure: false },
+        );
+        if (result._tag === "Failure") {
+          setCreation(failed(result, mNow(msg("The worktree could not be created."))));
+          return;
+        }
+        target = result.value;
+        setPrepared({ key, folder: result.value });
       }
-      target = prepared.value;
     }
     setCreation({ phase: "creating" });
     const result = await runAtomCommand(
@@ -222,14 +243,17 @@ function NewTerminal(props: { readonly draft: NewChatDraft }) {
       threadEnvironment.create,
       {
         environmentId,
-        input: terminalThreadCreateInput({
-          threadId,
-          projectId: project.id,
-          shell,
-          branch: target.branch,
-          worktreePath: target.worktreePath,
-          createdAt: new Date().toISOString(),
-        }),
+        input: {
+          ...terminalThreadCreateInput({
+            threadId,
+            projectId: project.id,
+            shell,
+            branch: target.branch,
+            worktreePath: target.worktreePath,
+            createdAt: new Date().toISOString(),
+          }),
+          creationSource: "mobile",
+        },
       },
       { reportFailure: false },
     );
@@ -249,6 +273,8 @@ function NewTerminal(props: { readonly draft: NewChatDraft }) {
     );
   };
 
+  // Without the branches nobody knows whether a wanted worktree is possible, so the user decides.
+  const branchesFailed = !context.isScratchDraft && context.branchesResult._tag === "Failure";
   const check = <Icon name="checkmark" size={16} color={theme.foreground} />;
   const blocked =
     project === null
@@ -257,9 +283,13 @@ function NewTerminal(props: { readonly draft: NewChatDraft }) {
         ? m(msg("Terminal threads are off on this machine."))
         : shells.length === 0
           ? m(msg("Loading the shells of this machine…"))
-          : newWorktree && baseRef === null
+          : !context.isScratchDraft && context.branchesResult._tag === "Initial"
             ? m(msg("Still reading the project's branches."))
-            : null;
+            : worktree === undefined &&
+                context.wantsWorktree &&
+                (newWorktree ? !canPrepare || baseRef === null : branchesFailed)
+              ? m(msg("A new worktree is not possible here. Choose another folder."))
+              : null;
   const note = creation.phase === "failed" ? creation.message : blocked;
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
@@ -301,7 +331,7 @@ function NewTerminal(props: { readonly draft: NewChatDraft }) {
               title={m(msg("Project folder"))}
               subtitle={project.workspaceRoot}
               disabled={busy}
-              accessory={worktree === undefined && !newWorktree ? check : null}
+              accessory={worktree === undefined && !newWorktree && blocked === null ? check : null}
               onPress={() => chooseFolder("local")}
             />
             {worktrees.map((one) => (
@@ -314,7 +344,7 @@ function NewTerminal(props: { readonly draft: NewChatDraft }) {
                 onPress={() => chooseFolder("local", one)}
               />
             ))}
-            {context.canWorktree ? (
+            {context.canWorktree && (canPrepare || newWorktree) ? (
               <GroupedRow
                 title={m(msg("New worktree"))}
                 disabled={busy}

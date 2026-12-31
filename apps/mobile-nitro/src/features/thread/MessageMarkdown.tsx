@@ -132,7 +132,11 @@ import {
 } from "./threadInspectorContext.ts";
 import { hasThreadLinks, useThreadLinkChips } from "./threadLinkChips.ts";
 import { useForkThreadAddresses } from "./forkThreadLinks.tsx";
-import { followThreadLink, showUnknownMachine } from "../../navigation/forkThreadLink.ts";
+import {
+  openedUnlistedThread,
+  requestLinkedMessage,
+  showUnknownMachine,
+} from "../../navigation/forkThreadLink.ts";
 import { cachedImageDimensions, displaySize, rememberImageDimensions } from "./ViewedImages.tsx";
 
 type Navigation = StackNavigationProp<DetailRoutes>;
@@ -304,8 +308,14 @@ function linkedThreadRef(link: ThreadLink, messageEnvironmentId: EnvironmentId):
  * apps/mobile's useOpenThreadLink: the thread a link names opens in place where this app is
  * connected to its environment, else read-only through the linking thread's environment.
  */
-export function openThreadLink(navigation: Navigation, via: ScopedThreadRef, link: ThreadLink) {
+export function openThreadLink(
+  navigation: Navigation,
+  via: ScopedThreadRef,
+  link: ThreadLink,
+  href = "",
+) {
   const ref = linkedThreadRef(link, via.environmentId);
+  requestLinkedMessage(ref, href);
   const state = navigation.getState();
   const step = threadLinkStep(state.routes, state.index, ref);
   if (step === "stay") return;
@@ -371,6 +381,7 @@ export function openThreadLink(navigation: Navigation, via: ScopedThreadRef, lin
       }
       // An environment that does not answer still opens the thread, which says it is offline.
       navigation.push("Thread", { ...target, title: found?.title ?? "", subtitle: "" });
+      openedUnlistedThread(target, href);
     });
   };
   if (resolveLinkedThreadOpen({ ...reach, linked: true }) === "direct") {
@@ -445,8 +456,7 @@ function openMessageLink(
   );
   switch (target.kind) {
     case "thread":
-      followThreadLink(linkedThreadRef(target.link, threadRef.environmentId), href);
-      openThreadLink(navigation, threadRef, target.link);
+      openThreadLink(navigation, threadRef, target.link, href);
       return;
     case "workflowRun":
       navigation.push("WorkflowRun", { ...target.run, title: m(msg("Workflow")) });
