@@ -41,7 +41,12 @@ describe("sharedSettingsToApply (MM-416)", () => {
 describe("createFirstJoinedMachine", () => {
   /** Machines whose answers the test sets. `open` counts the streams that something reads. */
   function setup(connected: ReadonlyArray<string>) {
-    const registry = AtomRegistry.make();
+    const registry = AtomRegistry.make({
+      scheduleTask: (run) => {
+        queueMicrotask(run);
+        return () => {};
+      },
+    });
     const connectedAtom = Atom.make(connected).pipe(Atom.keepAlive);
     const open = new Set<string>();
     const answers = Atom.family((_id: string) =>
