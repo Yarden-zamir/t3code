@@ -7,7 +7,11 @@ import {
   type RootStackNavigation,
 } from "../../lib/root-stack-reset";
 import { threadSelectionDeferral } from "../layout/deferred-navigation";
-import { SETTINGS_PAGE_TARGETS, type SettingsPageTarget } from "./components/settings-page-targets";
+import {
+  type ForkSettingsPageTarget,
+  SETTINGS_PAGE_TARGETS,
+  type SettingsPageTarget,
+} from "./components/settings-page-targets";
 
 type RootParams = ReactNavigation.RootParamList;
 
@@ -30,7 +34,10 @@ export function isSettingsRoute(name: string): boolean {
 const SETTINGS_PAGE_TARGET_SET: ReadonlySet<string> = new Set(SETTINGS_PAGE_TARGETS);
 
 const SETTINGS_ROW_TARGET: Readonly<
-  Record<Exclude<SettingsPageName, SettingsPageTarget>, SettingsPageTarget | null> &
+  Record<
+    Exclude<SettingsPageName, SettingsPageTarget>,
+    SettingsPageTarget | ForkSettingsPageTarget | null
+  > &
     Partial<Record<SettingsPageTarget, SettingsPageTarget | null>>
 > = {
   SettingsEnvironmentDetail: "SettingsEnvironments",
@@ -74,10 +81,17 @@ const SETTINGS_ROW_TARGET: Readonly<
   SettingsOpenSourceLicense: "SettingsAbout",
   SettingsUsage: null,
   SettingsUsageAccount: null,
+  SettingsFork: "SettingsFork",
+  SettingsForkPins: "SettingsForkPins",
+  SettingsAssistant: "SettingsAssistant",
+  SettingsAssistantProject: "SettingsAssistant",
+  SettingsSidebarTab: null,
 };
 
 /** The top-level Settings sidebar row that owns `routeName`, or `null` when none does. */
-export function selectedSettingsRowTarget(routeName: string | null): SettingsPageTarget | null {
+export function selectedSettingsRowTarget(
+  routeName: string | null,
+): SettingsPageTarget | ForkSettingsPageTarget | null {
   if (routeName === null) return null;
   if (Object.hasOwn(SETTINGS_ROW_TARGET, routeName)) {
     return SETTINGS_ROW_TARGET[routeName as keyof typeof SETTINGS_ROW_TARGET] ?? null;

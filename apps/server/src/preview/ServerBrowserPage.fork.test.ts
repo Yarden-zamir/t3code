@@ -60,6 +60,7 @@ describe("server browser snapshot timeouts", () => {
           page,
           cdp,
           renderScale: stage === "metrics" ? "display" : 1,
+          zoomFactor: 1,
           consoleEntries: [],
           networkEntries: [],
           actionTimeline: [],

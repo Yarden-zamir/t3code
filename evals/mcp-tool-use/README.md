@@ -122,6 +122,7 @@ The unlinked-machine sentence is in the kitshn-only line because of these runs o
 
 - `br-look-on-web-missing-cli` fails as often on upstream's text. The kitshn tool names happened to lift it on main.
 - In the failing `OWN-03` samples, the agent chained `open …; snapshot` with `;`, so one call counted two device failures. Any one of three fork-only sentences, set back to upstream's wording, restored 12/12. The fix moves the unlinked-machine sentence into the kitshn-only line, where it applies.
+
 ## Templates
 
 When the harness prompt or native tools change, capture a T3 turn through CLIProxyAPI with

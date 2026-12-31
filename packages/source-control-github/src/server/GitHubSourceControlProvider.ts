@@ -633,7 +633,7 @@ export const make = Effect.gen(function* () {
   const readRemotes = Effect.fnUntraced(function* (cwd: string) {
     const reads = yield* SourceControlProvider.LookupReads;
     const kept = reads?.get(cwd);
-    if (kept !== undefined) return kept;
+    if (kept !== undefined) return { ...kept, complete: true };
     const read = yield* readRemotesFromGit(cwd);
     if (read.complete) reads?.set(cwd, read);
     return read;

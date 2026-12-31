@@ -1872,7 +1872,8 @@ export function KeybindingsSettingsPanel() {
     const failed = results.find((result) => result._tag === "Failure");
     if (
       failed?._tag !== "Failure" ||
-      reportPartialWrite("remove", primaryEnvironment, targets, results, gt, m) ||
+      (primaryEnvironment !== null &&
+        reportPartialWrite("remove", primaryEnvironment, targets, results, gt, m)) ||
       isAtomCommandInterrupted(failed)
     )
       return;

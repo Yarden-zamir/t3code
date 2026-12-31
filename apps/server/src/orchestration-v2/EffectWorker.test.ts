@@ -943,6 +943,7 @@ it.effect("a hub refill releases a held model before the reset it reported", () 
               current: Effect.succeed([]),
               streamChanges: Stream.fromPubSub(hubChanges),
               refresh: Effect.void,
+              add: () => Effect.never,
               consumeResetCredit: () => Effect.die("unused"),
             }),
           ),

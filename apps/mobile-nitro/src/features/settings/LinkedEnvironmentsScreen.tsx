@@ -229,7 +229,6 @@ function LinkRow(props: {
   readonly onOpen: (link: PeerLinkSummary, status: string) => Promise<void>;
 }) {
   const theme = useTheme();
-  const m = useMessages();
   const { link } = props;
   const health = peerLinkHealth(link, props.now);
   const status = arrowLinkStatus(link, health);

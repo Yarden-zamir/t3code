@@ -13679,7 +13679,6 @@
   "5cca6d87cbcf034e": "Configurar ou gerenciar apps",
   "bc71baaa5ad620aa": "Reset MCP OAuth address to default",
   "f5e28c8c13ee5ff0": "Expose an MCP OAuth address",
-  "d0841c5b286626df": ["Share a thread with a guest who watches it live in a browser and sends messages you approve. Needs T3 Connect: sign in and link this machine in", " ", { "t": "Link", "i": 1, "c": "Sharing & access" }, ".", { "i": 2, "v": "v" }, " ", "Turning it off stops every guest link."],
   "3b1747f6fd711b6e": "O T3 Code escolhe um",
   "ab6551300c0dd1ce": "Os que o servidor pede",
   "d034f4ad47f671e1": "Porta de redirecionamento, se o cliente foi registrado com uma",

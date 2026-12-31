@@ -5,6 +5,7 @@
 On web and desktop, open the **Filter** button in the sidebar header (`mod+shift+f`) to narrow the thread list by **Project**, **Machine**, **Model**, **Branch**, or **Owner** (when Pull request filters are enabled).
 
 Each field offers **Show only** and **Hide**. Click a chip's **is** / **is not** label to flip it, click **×** to remove one chip, or choose **Clear all** when two or more chips are active. The project filter is remembered per device; the other filters are saved in client settings.
+
 ## Start a thread
 
 Choose **New thread** and a project. On web or desktop, Shift-click to use the current project. Mobile reuses the last project unless you turn off **Settings → General → Use last project**.

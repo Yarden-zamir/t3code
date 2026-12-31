@@ -22,7 +22,11 @@ import {
 } from "@t3tools/contracts/settings";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { MOBILE_THEME_IDS, readSavedMobileThemes } from "@t3tools/shared/mobileTheme";
+import {
+  MOBILE_THEME_IDS,
+  type MobileThemeId,
+  readSavedMobileThemes,
+} from "@t3tools/shared/mobileTheme";
 import type { ThemeDefinition } from "@t3tools/shared/themePalettes";
 
 import { NAVIGATION_TAB_ORDER, type NavigationTab } from "../navigation/navigationTabs.ts";
@@ -163,9 +167,10 @@ export type ThemePreference = typeof ThemePreference.Type;
 export const ThemeId = Schema.Union([
   Schema.Literals(MOBILE_THEME_IDS),
   Schema.TemplateLiteral(["custom:", Schema.String]),
+  // Fork: the shared id type also names server-published themes. This app does not offer them.
+  Schema.TemplateLiteral(["published:", Schema.String]),
 ]);
-// Fork: the shared MobileThemeId also names server-published themes, which this trial app does not offer.
-export type ThemeId = typeof ThemeId.Type;
+export type ThemeId = MobileThemeId;
 
 export const MobileFontId = Schema.Literals(["system", "dm-sans"]);
 export type MobileFontId = typeof MobileFontId.Type;

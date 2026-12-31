@@ -9,7 +9,6 @@ import {
   MOBILE_THEME_IDS as SHARED_MOBILE_THEME_IDS,
   RESERVED_THEME_IDS,
   THEME_COLOR_ROLES,
-  type MobileThemeId as SharedMobileThemeId,
   type ThemeAppearance,
   type ThemeColorRole,
   type ThemeColors,

@@ -128,6 +128,7 @@ The last matching rule in `keybindings.json` wins, even across different command
 - `settings.find` (`mod+f` on a Settings page): Hides the Settings rows that do not match. It works only while **Settings → Keybindings → Find in settings** is on; otherwise `mod+f` searches all settings.
 - `commandPalette.actions` / `commandPalette.threads` (unbound by default, web and desktop): Opens the command palette with `>` (actions only) or `@` (threads only) already typed. Press the same shortcut again to close it.
 - `chat.newTerminal` (`mod+alt+t`) / `chat.newTerminalLocal` (`mod+alt+shift+n`): The same two commands for a [terminal thread](../fork/terminal-threads.md). The first may ask for a project; the second starts in the focused project. They do nothing until a server turns on Terminal threads.
+
 ## Reserved and platform shortcuts
 
 - `mod+w` (desktop) closes the focused terminal, the selected range of right-panel tabs, or the active tab if there is no range. On web, browsers intercept `mod+w`. Rebind `rightPanel.close` and `terminal.close` to a shortcut such as `alt+w`.

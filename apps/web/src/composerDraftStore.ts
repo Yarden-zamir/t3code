@@ -5000,7 +5000,7 @@ joinUnsavedDrafts({
   hasContent: composerDraftHasUserContent,
   write: (again) => {
     if (again) composerDraftStore.setState({});
-    return composerDebouncedStorage.flush();
+    return composerDebouncedStorage.flush() === "saved";
   },
 });
 
