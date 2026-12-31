@@ -229,3 +229,31 @@ it("asks a server that refused again only on its own new session or a retry", as
   await push.sync(true);
   expect(asked).toBe(3);
 });
+
+it("keeps the new registration when the one from before turning off and on arrives late", async () => {
+  const first = Promise.withResolvers<void>();
+  // Like the server: one device for each token, and the last registration wins.
+  const devices = new Map<string, string>();
+  let requests = 0;
+  const { push, state } = setup({
+    register: async (_id, { deviceId, token }) => {
+      if (requests++ === 0) await first.promise;
+      devices.set(token, deviceId);
+    },
+    unregister: async (_id, { deviceId }) => {
+      for (const [token, device] of devices) if (device === deviceId) devices.delete(token);
+    },
+  });
+  const outdated = push.enable();
+  await settle();
+  push.disable();
+  // The new registration does not wait for the old one.
+  expect(await push.enable()).toBe(1);
+  expect(devices.get("token-1")).toBe(state.phone?.[mac]?.deviceId);
+
+  first.resolve();
+  await outdated;
+  await settle();
+  expect(devices.get("token-1")).toBe(state.phone?.[mac]?.deviceId);
+  expect(requests).toBe(3);
+});

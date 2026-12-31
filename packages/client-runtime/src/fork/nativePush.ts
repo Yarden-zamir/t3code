@@ -44,7 +44,7 @@ interface Registration {
   readonly deviceId: string;
   readonly token: string;
   readonly done: Promise<void>;
-  failed: boolean;
+  state: "pending" | "accepted" | "refused";
 }
 interface Link {
   readonly session: number;
@@ -82,9 +82,16 @@ export function createNativePush(deps: NativePushDeps) {
         if (link === undefined) return;
         // After its own registration, but apart from any later one.
         const { registration } = link;
+        const late = registration?.state === "pending";
         link.registration = null;
         await registration?.done.catch(() => undefined);
-        await deps.unregister(id, { deviceId });
+        const unregistered = deps.unregister(id, { deviceId });
+        if (late) {
+          // It may have replaced a newer one: a server keeps one device for each token.
+          link.registration = null;
+          void sync();
+        }
+        await unregistered;
       }),
     );
   };
@@ -110,14 +117,21 @@ export function createNativePush(deps: NativePushDeps) {
     if (identity === null) return false;
     const { deviceId } = identity;
     let last = link.registration;
-    if (last?.deviceId !== deviceId || last.token !== token || (retry && last.failed)) {
+    if (
+      last?.deviceId !== deviceId ||
+      last.token !== token ||
+      (retry && last.state === "refused")
+    ) {
       const next: Registration = {
         deviceId,
         token,
         done: deps.register(id, { ...identity, token }),
-        failed: false,
+        state: "pending",
       };
-      next.done.catch(() => void (next.failed = true));
+      next.done.then(
+        () => void (next.state = "accepted"),
+        () => void (next.state = "refused"),
+      );
       link.registration = last = next;
     }
     await last.done;
