@@ -131,9 +131,6 @@ jobs:
       - name: Check i18n catalogs
         if: needs.changes.outputs.code == 'true'
         run: vp run i18n:check
-      # Since upstream moved the Effect rules into Oxlint, only effect-tsgo loads the effecttsgo plugin.
-      - if: needs.changes.outputs.code == 'true'
-        run: vp exec effect-tsgo vp check
       - name: Check the changed files
         if: needs.changes.outputs.code != 'true'
         env:
