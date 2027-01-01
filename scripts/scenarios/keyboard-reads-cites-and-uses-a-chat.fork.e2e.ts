@@ -79,6 +79,9 @@ test(
     await expect(screen.getByTestId("composer-editor")).toContainText("Tomatoes");
     await press("Escape");
     await expect.poll(text).toMatch(/^Tomatoes/);
+    // And again, from elsewhere in the chat.
+    await press("ArrowDown", "ArrowDown", "ControlOrMeta+Alt+Digit3", "Escape");
+    await expect.poll(text).toMatch(/^Tomatoes/);
 
     // Tab to the links, the digit for one, and the button of the code block.
     await press("Tab", "Tab");

@@ -48,8 +48,13 @@ const listRef = createRef<LegendListRef | null>();
 function Chat({
   entries,
   onCite = () => true,
+  quoted = false,
+  threadId = "reading-thread",
 }: {
   entries: TimelineProps["timelineEntries"];
+  /** The draft in the composer has a quote. */
+  quoted?: boolean;
+  threadId?: string;
   onCite?: NonNullable<TimelineProps["onCiteAssistantText"]>;
 }) {
   useFocusLevelShortcuts();
@@ -61,7 +66,7 @@ function Chat({
         latestRun={null}
         turnDiffSummaries={[]}
         runs={[]}
-        routeThreadKey="environment-local:reading-thread"
+        routeThreadKey={`environment-local:${threadId}`}
         onOpenThread={() => {}}
         onForkFromRun={async () => {}}
         supportsConversationRollback={false}
@@ -89,6 +94,7 @@ function Chat({
         style={{ position: "absolute", insetInline: 0, bottom: 0, height: COMPOSER_HEIGHT }}
       >
         <button type="button">Composer</button>
+        {quoted ? <span data-composer-citation-chip="true" /> : null}
       </div>
       <input aria-label="Elsewhere" />
     </div>
@@ -113,6 +119,8 @@ async function openChat(props: ComponentProps<typeof Chat>) {
   return {
     screen,
     press,
+    update: (next: ComponentProps<typeof Chat>) => screen.rerender(<Chat {...next} />),
+    toComposer: () => act(() => composer.element().focus()),
     /** Escape from the composer waits for every other listener first. */
     enter: async () => {
       await press("{Escape}");
@@ -284,6 +292,7 @@ it("cites each reply of a selection, and comes back to it from the composer", as
       message("two", "assistant", "Second reply"),
     ],
     onCite,
+    quoted: true,
   });
   await chat.enter();
   await chat.press("{Shift>}{ArrowUp}{ArrowUp}{/Shift}{Enter}");
@@ -297,6 +306,77 @@ it("cites each reply of a selection, and comes back to it from the composer", as
   await act(() => chat.screen.getByRole("button", { name: "Composer" }).element().focus());
   await chat.enter();
   expect(selected()).toMatch(/^First reply.*Question.*Second reply$/);
+});
+
+it("comes back to a quote as long as it is in the composer", async () => {
+  const threadId = "quoted-thread";
+  const entries = [
+    message("one", "assistant", "First block\n\nQuoted block\n\nThird block"),
+    message("two", "assistant", "Last reply"),
+  ];
+  await using chat = await openChat({ entries, quoted: true, threadId });
+  await chat.enter();
+  await chat.press("{ArrowUp}{ArrowUp}");
+  expect(selected()).toBe("Quoted block");
+  await chat.press("{Enter}");
+  for (let count = 0; count < 2; count += 1) {
+    await chat.toComposer();
+    await chat.enter();
+    expect(selected()).toBe("Quoted block");
+  }
+
+  // The agent goes on meanwhile.
+  await chat.toComposer();
+  const more = [...entries, message("three", "assistant", "Newest reply")];
+  await chat.update({ entries: more, quoted: true, threadId });
+  await chat.enter();
+  expect(selected()).toBe("Quoted block");
+
+  // Another thread, and back.
+  await chat.toComposer();
+  await chat.update({ entries: more, quoted: true, threadId: "other-thread" });
+  await chat.enter();
+  expect(selected()).toBe("Newest reply");
+  await chat.toComposer();
+  await chat.update({ entries: more, quoted: true, threadId });
+  await chat.enter();
+  expect(selected()).toBe("Quoted block");
+
+  // Sent, or taken out.
+  await chat.toComposer();
+  await chat.update({ entries: more, threadId });
+  await chat.enter();
+  expect(selected()).toBe("Newest reply");
+});
+
+it("comes back to what the mouse cited, and not to another message when that is folded away", async () => {
+  const threadId = "mouse-quoted-thread";
+  const last = message("two", "assistant", "Last reply");
+  const entries = [
+    message("one", "assistant", "First block\n\nQuoted block\n\nThird block"),
+    message("q", "user", "Question"),
+    last,
+  ];
+  const onCite = vi.fn(() => true);
+  await using chat = await openChat({ entries, onCite, quoted: true, threadId });
+  const from = chat.screen.getByText("Quoted block").element().firstChild!;
+  const to = chat.screen.getByText("Last reply").element().firstChild!;
+  // A drag that ends in the next reply cites only the one that it takes most of.
+  await userEvent.click(chat.screen.getByText("Quoted block"));
+  getSelection()!.setBaseAndExtent(from, 0, to, 1);
+  await page.getByRole("button", { name: "Cite selection in composer" }).click();
+  expect(onCite).toHaveBeenCalledWith(
+    expect.objectContaining({ messageId: "one" }),
+    expect.anything(),
+  );
+  await chat.toComposer();
+  await chat.enter();
+  expect(selected()).toBe("Quoted block Third block");
+
+  await chat.toComposer();
+  await chat.update({ entries: [last], onCite, quoted: true, threadId });
+  await chat.enter();
+  await vi.waitFor(() => expect(selected()).toBe("Last reply"));
 });
 
 it("shows the Cite prompt for a mouse selection until a key takes it over", async () => {
@@ -471,6 +551,7 @@ it("comes back to a long quote whose ends are far apart, unless the user went el
     entries: Array.from({ length: 100 }, (_, index) =>
       message(`m${index}`, "assistant", text(index)),
     ),
+    quoted: true,
   });
   const composer = chat.screen.getByRole("button", { name: "Composer" }).element();
   const row = (id: string) => document.querySelector(`[data-timeline-row-id="${id}-row"]`);

@@ -63,6 +63,11 @@ export function isTimelineOfComposer(timeline: HTMLElement, target: EventTarget 
   return area?.querySelector(levelSelector("timeline")) === timeline;
 }
 
+/** Whether the composer that holds `target` has a quote in its draft. */
+export const hasQuote = (target: EventTarget | null): boolean =>
+  isElementOfAnyWindow(target) &&
+  target.closest(levelSelector("composer"))?.querySelector("[data-composer-citation-chip]") != null;
+
 /** The `when` flags of the focus levels while `keyboardFocusLevels` is off. */
 export const FOCUS_LEVELS_OFF = {
   composerFocus: false,
