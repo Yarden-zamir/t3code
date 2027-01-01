@@ -27,8 +27,6 @@ export interface PullRequestOwnerFilter {
   readonly exclude: ReadonlyArray<string>;
 }
 
-export const NO_PULL_REQUEST_OWNER_FILTER: PullRequestOwnerFilter = { include: [], exclude: [] };
-
 /** Fork: the menu filter, one operator for all of its owners. */
 export function pullRequestMenuOwnerFilter(
   owners: ReadonlyArray<string>,
