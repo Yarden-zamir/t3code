@@ -2091,7 +2091,7 @@ describe("CursorAdapter", () => {
       const session = yield* Effect.acquireRelease(
         runner.open({
           operation: "create",
-          options: liveAgentOptions("composer-2", home, "cursor-mcp-reuse", "auto-accept-edits"),
+          options: liveAgentOptions("composer-2", home, "cursor-mcp-reuse", "full-access"),
           threadId: ThreadId.make("cursor-mcp-reuse"),
           providerSessionId: ProviderSessionId.make("cursor-mcp-reuse"),
         }),
