@@ -21,14 +21,10 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import type { ExtensionPublicState, ExtensionRequest } from "../shared/messages";
+import { type ExtensionPublicState, sendBg } from "../shared/messages";
 import { normalizeEndpointUrl, permissionOriginPattern } from "../shared/storage";
 import { ThemeSurface } from "../ui/ShadowThemeHost";
 import "../ui/styles.css";
-
-function sendBg<T>(message: ExtensionRequest): Promise<T> {
-  return chrome.runtime.sendMessage<T>(message);
-}
 
 function OptionsApp() {
   const [state, setState] = useState<ExtensionPublicState | null>(null);
@@ -44,41 +40,30 @@ function OptionsApp() {
     ...DEFAULT_BROWSER_EXTENSION_TEMPLATES,
   });
 
-  const loadState = useCallback(async () => {
-    const resp = await sendBg<
-      { readonly ok: true; readonly data: ExtensionPublicState } | { readonly ok: false }
-    >({ type: "getState" });
-    if (resp && resp.ok) {
-      setState(resp.data);
-      setCustomHostsDraft(resp.data.settings.enabledSites.customJiraHosts.join(", "));
-      setTemplatesDraft(resp.data.settings.templates);
-    }
+  const showState = useCallback((next: ExtensionPublicState) => {
+    setState(next);
+    setCustomHostsDraft(next.settings.enabledSites.customJiraHosts.join(", "));
+    setTemplatesDraft(next.settings.templates);
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    void sendBg<
-      { readonly ok: true; readonly data: ExtensionPublicState } | { readonly ok: false }
-    >({ type: "getState" }).then((resp) => {
-      if (cancelled || !resp || !resp.ok) return;
-      setState(resp.data);
-      setCustomHostsDraft(resp.data.settings.enabledSites.customJiraHosts.join(", "));
-      setTemplatesDraft(resp.data.settings.templates);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    void sendBg({ type: "getState" }).then((resp) => resp?.ok && showState(resp.data));
+  }, [showState]);
+
+  /** The endpoint that the field names, or null after showing why it is not one. */
+  const readEndpointInput = (): string | null => {
+    try {
+      return normalizeEndpointUrl(endpointInput);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Invalid endpoint URL.");
+      return null;
+    }
+  };
 
   const openPrefilledLink = (target: "desktop" | "web") => {
     setErrorMessage(null);
-    let normalized: string;
-    try {
-      normalized = normalizeEndpointUrl(endpointInput);
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "Invalid endpoint URL.");
-      return;
-    }
+    const normalized = readEndpointInput();
+    if (normalized === null) return;
     const url = buildPrefilledPairingLink({
       ...(target === "web" ? { origin: normalized } : {}),
       label: labelInput.trim() || "Browser Extension",
@@ -96,13 +81,8 @@ function OptionsApp() {
     setErrorMessage(null);
     setStatusMessage(null);
 
-    let normalized: string;
-    try {
-      normalized = normalizeEndpointUrl(endpointInput);
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "Invalid endpoint URL.");
-      return;
-    }
+    const normalized = readEndpointInput();
+    if (normalized === null) return;
     if (!codeInput.trim()) {
       setErrorMessage("Paste the one-time pairing code from T3 Code.");
       return;
@@ -120,10 +100,7 @@ function OptionsApp() {
 
     setPairingBusy(true);
     try {
-      const resp = await sendBg<
-        | { readonly ok: true; readonly data: ExtensionPublicState }
-        | { readonly ok: false; readonly error: string }
-      >({
+      const resp = await sendBg({
         type: "pairEndpoint",
         ...(editingId ? { id: editingId } : {}),
         name: labelInput.trim() || new URL(normalized).host,
@@ -131,7 +108,7 @@ function OptionsApp() {
         pairingCode: codeInput.trim(),
       });
       if (!resp.ok) {
-        setErrorMessage(resp.error);
+        setErrorMessage(resp.error ?? null);
         return;
       }
       setState(resp.data);
@@ -144,9 +121,7 @@ function OptionsApp() {
   };
 
   const handleRemove = async (id: string) => {
-    const resp = await sendBg<
-      { readonly ok: true; readonly data: ExtensionPublicState } | { readonly ok: false }
-    >({ type: "removeEndpoint", id });
+    const resp = await sendBg({ type: "removeEndpoint", id });
     if (resp && resp.ok) {
       setState(resp.data);
       setStatusMessage("Removed endpoint.");
@@ -154,9 +129,7 @@ function OptionsApp() {
   };
 
   const patchSettings = async (patch: BrowserExtensionSettingsPatch) => {
-    const resp = await sendBg<
-      { readonly ok: true; readonly data: ExtensionPublicState } | { readonly ok: false }
-    >({ type: "updateSettings", patch });
+    const resp = await sendBg({ type: "updateSettings", patch });
     if (resp && resp.ok) {
       setState(resp.data);
       setStatusMessage(
@@ -184,7 +157,9 @@ function OptionsApp() {
           </div>
           <button
             type="button"
-            onClick={() => void sendBg({ type: "refreshAll" }).then(loadState)}
+            onClick={() =>
+              void sendBg({ type: "refreshAll" }).then((resp) => resp?.ok && showState(resp.data))
+            }
             className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium hover:bg-muted"
           >
             <RefreshCwIcon aria-hidden className="size-3.5" />
@@ -341,26 +316,16 @@ function OptionsApp() {
             </div>
 
             <div className="divide-y divide-border/60 rounded-lg border border-border/70">
-              <label className="flex items-center justify-between gap-3 px-3 py-2.5 text-xs">
-                <span>Enable on GitHub (github.com)</span>
-                <input
-                  type="checkbox"
-                  checked={settings.enabledSites.github}
-                  onChange={(event) =>
-                    void patchSettings({ enabledSites: { github: event.target.checked } })
-                  }
-                />
-              </label>
-              <label className="flex items-center justify-between gap-3 px-3 py-2.5 text-xs">
-                <span>Enable on Jira (*.atlassian.net)</span>
-                <input
-                  type="checkbox"
-                  checked={settings.enabledSites.jira}
-                  onChange={(event) =>
-                    void patchSettings({ enabledSites: { jira: event.target.checked } })
-                  }
-                />
-              </label>
+              <CheckboxRow
+                label="Enable on GitHub (github.com)"
+                checked={settings.enabledSites.github}
+                onChange={(checked) => void patchSettings({ enabledSites: { github: checked } })}
+              />
+              <CheckboxRow
+                label="Enable on Jira (*.atlassian.net)"
+                checked={settings.enabledSites.jira}
+                onChange={(checked) => void patchSettings({ enabledSites: { jira: checked } })}
+              />
               <div className="flex items-center justify-between gap-3 px-3 py-2.5 text-xs">
                 <div>
                   <span>Custom Jira hosts (comma-separated)</span>
@@ -406,34 +371,21 @@ function OptionsApp() {
                   </button>
                 </div>
               </div>
-              <label className="flex items-center justify-between gap-3 px-3 py-2.5 text-xs">
-                <span>Show live-status badges on PR, Issue, and Jira lists</span>
-                <input
-                  type="checkbox"
-                  checked={settings.showListBadges}
-                  onChange={(event) => void patchSettings({ showListBadges: event.target.checked })}
-                />
-              </label>
-              <label className="flex items-center justify-between gap-3 px-3 py-2.5 text-xs">
-                <span>Include archived threads</span>
-                <input
-                  type="checkbox"
-                  checked={settings.includeArchived}
-                  onChange={(event) =>
-                    void patchSettings({ includeArchived: event.target.checked })
-                  }
-                />
-              </label>
-              <label className="flex items-center justify-between gap-3 px-3 py-2.5 text-xs">
-                <span>Include sub-agent threads</span>
-                <input
-                  type="checkbox"
-                  checked={settings.includeSubagents}
-                  onChange={(event) =>
-                    void patchSettings({ includeSubagents: event.target.checked })
-                  }
-                />
-              </label>
+              <CheckboxRow
+                label="Show live-status badges on PR, Issue, and Jira lists"
+                checked={settings.showListBadges}
+                onChange={(checked) => void patchSettings({ showListBadges: checked })}
+              />
+              <CheckboxRow
+                label="Include archived threads"
+                checked={settings.includeArchived}
+                onChange={(checked) => void patchSettings({ includeArchived: checked })}
+              />
+              <CheckboxRow
+                label="Include sub-agent threads"
+                checked={settings.includeSubagents}
+                onChange={(checked) => void patchSettings({ includeSubagents: checked })}
+              />
               <div className="flex items-center justify-between gap-3 px-3 py-2.5 text-xs">
                 <span>Open thread and Ask T3 links in</span>
                 <select
@@ -522,6 +474,27 @@ function OptionsApp() {
         ) : null}
       </div>
     </ThemeSurface>
+  );
+}
+
+function CheckboxRow({
+  label,
+  checked,
+  onChange,
+}: {
+  readonly label: string;
+  readonly checked: boolean;
+  readonly onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="flex items-center justify-between gap-3 px-3 py-2.5 text-xs">
+      <span>{label}</span>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+    </label>
   );
 }
 

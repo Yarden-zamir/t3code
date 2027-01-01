@@ -19,20 +19,8 @@ function endpointUrl(endpoint: string, pathname: string): string {
   return `${endpoint.replace(/\/+$/, "")}/${pathname.replace(/^\/+/, "")}`;
 }
 
-export class ExtensionApiError extends Error {
-  readonly status: number;
-  readonly code: string | null;
-
-  constructor(message: string, status: number, code: string | null = null) {
-    super(message);
-    this.status = status;
-    this.code = code;
-  }
-}
-
-async function parseJsonError(response: Response): Promise<ExtensionApiError> {
+async function parseJsonError(response: Response): Promise<Error> {
   let message = `Request failed (${response.status}).`;
-  let code: string | null = null;
   try {
     const body = (await response.json()) as Record<string, unknown>;
     if (typeof body.message === "string" && body.message.trim()) {
@@ -42,39 +30,32 @@ async function parseJsonError(response: Response): Promise<ExtensionApiError> {
     } else if (typeof body.error === "string" && body.error.trim()) {
       message = body.error;
     }
-    if (typeof body.code === "string") code = body.code;
-    else if (typeof body.error === "string") code = body.error;
   } catch {
     // Ignore unparseable body and keep status-based message.
   }
-  return new ExtensionApiError(message, response.status, code);
+  return new Error(message);
 }
 
 async function requestJson<T>(
   endpoint: string,
   pathname: string,
   options: {
-    readonly method?: "GET" | "POST";
     readonly token: string;
+    /** With a body the request is a POST. */
     readonly body?: unknown;
-    readonly signal?: AbortSignal;
   },
 ): Promise<T> {
-  const headers: Record<string, string> = {
-    Authorization: `Bearer ${options.token}`,
-    Accept: "application/json",
-  };
-  let body: string | undefined;
-  if (options.body !== undefined) {
-    headers["Content-Type"] = "application/json";
-    body = JSON.stringify(options.body);
-  }
-  const response = await fetch(endpointUrl(endpoint, pathname), {
-    method: options.method ?? "GET",
-    headers,
-    ...(body !== undefined ? { body } : {}),
-    ...(options.signal !== undefined ? { signal: options.signal } : {}),
-  });
+  const headers = { Authorization: `Bearer ${options.token}`, Accept: "application/json" };
+  const response = await fetch(
+    endpointUrl(endpoint, pathname),
+    options.body === undefined
+      ? { headers }
+      : {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify(options.body),
+        },
+  );
   if (!response.ok) {
     throw await parseJsonError(response);
   }
@@ -161,7 +142,7 @@ export async function fetchMatchPage(
   const result = await requestJson<{ readonly threads: ReadonlyArray<BrowserExtensionThreadCard> }>(
     endpoint,
     "/api/extension/threads/match",
-    { method: "POST", token, body: payload },
+    { token, body: payload },
   );
   return result.threads;
 }
@@ -174,7 +155,6 @@ export async function fetchMatchBatch(
   const result = await requestJson<{
     readonly matches: Readonly<Record<string, ReadonlyArray<BrowserExtensionThreadCard>>>;
   }>(endpoint, "/api/extension/threads/match-batch", {
-    method: "POST",
     token,
     body: payload,
   });
@@ -211,7 +191,6 @@ export async function postWatchToggle(
   payload: BrowserExtensionWatchRequest,
 ): Promise<{ readonly watching: boolean }> {
   return requestJson<{ readonly watching: boolean }>(endpoint, "/api/extension/watch", {
-    method: "POST",
     token,
     body: payload,
   });
@@ -225,7 +204,7 @@ export async function postSettingsPatch(
   return requestJson<{ readonly settings: BrowserExtensionSettings }>(
     endpoint,
     "/api/extension/settings",
-    { method: "POST", token, body: patch },
+    { token, body: patch },
   );
 }
 

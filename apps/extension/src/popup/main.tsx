@@ -14,14 +14,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import {
-  canWatchForEnvironment,
-  endpointUrlForEnvironment,
-  type ExtensionPublicState,
-  type ExtensionRequest,
-  type MatchPageResponse,
-  type RecentThreadsResponse,
-} from "../shared/messages";
+import { type ExtensionPublicState, sendBg, toggleWatch } from "../shared/messages";
 import { parseGitHubPageFromUrl } from "../sites/github";
 import { parseJiraPageFromUrl } from "../sites/jira";
 import type { PageDetailContext } from "../sites/types";
@@ -35,10 +28,6 @@ import { AskT3Menu, AskT3Picker } from "../ui/AskT3Menu";
 import { ExtensionThreadCard } from "../ui/ExtensionThreadCard";
 import { ThemeSurface } from "../ui/ShadowThemeHost";
 import "../ui/styles.css";
-
-function sendBg<T>(message: ExtensionRequest): Promise<T> {
-  return chrome.runtime.sendMessage<T>(message);
-}
 
 function openUrlFromPopup(url: string): void {
   if (url.startsWith("t3code://") || url.startsWith("t3-thread://")) {
@@ -73,9 +62,7 @@ function PopupApp() {
   const loadData = useCallback(async (overrideArchived?: boolean, overrideSubagents?: boolean) => {
     setLoading(true);
     try {
-      const stateResp = await sendBg<
-        { readonly ok: true; readonly data: ExtensionPublicState } | { readonly ok: false }
-      >({ type: "getState" });
+      const stateResp = await sendBg({ type: "getState" });
       if (!stateResp || !stateResp.ok) return;
       const nextState = stateResp.data;
       setState(nextState);
@@ -107,7 +94,7 @@ function PopupApp() {
       setPageContext(detected);
 
       if (detected && nextState.configured) {
-        const matchResp = await sendBg<MatchPageResponse | { readonly ok: false }>({
+        const matchResp = await sendBg({
           type: "matchPage",
           query: detected.query,
           includeArchived: archived,
@@ -141,7 +128,7 @@ function PopupApp() {
     if (tab !== "find" || !state?.configured) return;
     let cancelled = false;
     const timer = setTimeout(() => {
-      void sendBg<RecentThreadsResponse | { readonly ok: false }>({
+      void sendBg({
         type: "recentThreads",
         search: searchQuery,
         includeArchived,
@@ -160,18 +147,13 @@ function PopupApp() {
   }, [tab, searchQuery, includeArchived, includeSubagents, state?.configured]);
 
   const handleToggleWatch = async (environmentId: string, watch: BrowserExtensionWatchRequest) => {
-    const resp = await sendBg<
-      { readonly ok: true } | { readonly ok: false; readonly error?: string }
-    >({ type: "toggleWatch", environmentId, watch });
-    if (!resp || !resp.ok) {
-      throw new Error(resp?.error ?? "Failed to update watch status.");
-    }
+    await toggleWatch(environmentId, watch);
     await loadData(includeArchived, includeSubagents);
   };
 
   const handleSearchRecent = useCallback(
     async (query: string) => {
-      const resp = await sendBg<RecentThreadsResponse | { readonly ok: false }>({
+      const resp = await sendBg({
         type: "recentThreads",
         search: query,
         includeArchived,
@@ -202,14 +184,10 @@ function PopupApp() {
           <div className="flex items-center gap-1">
             {pageContext && state?.configured ? (
               <AskT3Menu
-                compact
+                state={state}
                 templateKind={pageContext.templateKind}
-                templates={state.settings.templates}
                 context={pageContext.templateContext}
                 relatedThreads={pageThreads}
-                openTarget={state.settings.openTarget}
-                endpointUrl={state.primaryEndpointUrl}
-                resolveEndpointUrl={(envId) => endpointUrlForEnvironment(state, envId)}
                 newThreadRepo={pageContext.newThreadRepo}
                 newThreadPr={pageContext.newThreadPr}
                 onSearchRecent={handleSearchRecent}
@@ -275,40 +253,27 @@ function PopupApp() {
 
             <div className="flex items-center justify-between gap-2 border-b border-sidebar-border px-3 py-2">
               <div className="flex gap-1">
-                <button
-                  type="button"
-                  onClick={() => setTab("page")}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                    tab === "page"
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                  }`}
-                >
-                  {pageContext ? pageContext.heading : "This page"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTab("find")}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                    tab === "find"
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                  }`}
-                >
-                  Find threads
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTab("send")}
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                    tab === "send"
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                  }`}
-                >
-                  <SendIcon aria-hidden className="size-3" />
-                  Send page
-                </button>
+                {(
+                  [
+                    ["page", pageContext ? pageContext.heading : "This page"],
+                    ["find", "Find threads"],
+                    ["send", "Send page"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setTab(value)}
+                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                      tab === value
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    }`}
+                  >
+                    {value === "send" ? <SendIcon aria-hidden className="size-3" /> : null}
+                    {label}
+                  </button>
+                ))}
               </div>
 
               {state.endpoints.length > 1 ? (
@@ -402,10 +367,7 @@ function PopupApp() {
                     <ExtensionThreadCard
                       key={`${card.environmentId}:${card.id}`}
                       card={card}
-                      appearance={state.appearance}
-                      openTarget={state.settings.openTarget}
-                      endpointUrl={endpointUrlForEnvironment(state, card.environmentId)}
-                      canWatch={canWatchForEnvironment(state, card.environmentId)}
+                      state={state}
                       highlighted={tab === "page" && index === 0}
                       onOpenUrl={openUrlFromPopup}
                       onToggleWatch={handleToggleWatch}
@@ -454,13 +416,10 @@ function SendPageTab({
         </p>
       </div>
       <AskT3Picker
+        state={state}
         templateKind="page"
-        templates={state.settings.templates}
         context={sendTemplateContext(page)}
         relatedThreads={relatedThreads}
-        openTarget={state.settings.openTarget}
-        endpointUrl={state.primaryEndpointUrl}
-        resolveEndpointUrl={(envId) => endpointUrlForEnvironment(state, envId)}
         newThreadRepo={newThreadRepo}
         newThreadPr={newThreadPr}
         onSearchRecent={onSearchRecent}

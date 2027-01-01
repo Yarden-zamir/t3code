@@ -1,6 +1,4 @@
 import type {
-  BrowserExtensionAppearance,
-  BrowserExtensionOpenTarget,
   BrowserExtensionThreadCard,
   BrowserExtensionWatchRequest,
 } from "@t3tools/contracts/forkExtension";
@@ -9,6 +7,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "@t3web/components/ui/popo
 import { EyeIcon, ZapIcon } from "lucide-react";
 import { useState } from "react";
 
+import { endpointUrlForEnvironment, type ExtensionPublicState } from "../shared/messages";
 import { summarizeListBadge } from "../shared/status";
 import { buildOpenThreadUrl } from "../shared/templates";
 import { ExtensionThreadCard } from "./ExtensionThreadCard";
@@ -26,20 +25,14 @@ const TONE_CLASSES = {
 
 export function StatusBadge({
   threads,
-  appearance,
-  openTarget,
-  resolveEndpointUrl,
-  canWatchForEnvironment,
+  state,
   onOpenUrl,
   onToggleWatch,
 }: {
   readonly threads: ReadonlyArray<BrowserExtensionThreadCard>;
-  readonly appearance: BrowserExtensionAppearance | null;
-  readonly openTarget: BrowserExtensionOpenTarget;
-  readonly resolveEndpointUrl: (environmentId: string) => string | null;
-  readonly canWatchForEnvironment: (environmentId: string) => boolean;
+  readonly state: ExtensionPublicState;
   readonly onOpenUrl: (url: string) => void;
-  readonly onToggleWatch?: (
+  readonly onToggleWatch: (
     environmentId: string,
     request: BrowserExtensionWatchRequest,
   ) => Promise<void>;
@@ -56,8 +49,8 @@ export function StatusBadge({
       buildOpenThreadUrl({
         environmentId: first.environmentId,
         threadId: first.id,
-        openTarget,
-        endpointUrl: resolveEndpointUrl(first.environmentId),
+        openTarget: state.settings.openTarget,
+        endpointUrl: endpointUrlForEnvironment(state, first.environmentId),
       }),
     );
   };
@@ -111,10 +104,7 @@ export function StatusBadge({
             <ExtensionThreadCard
               key={`${card.environmentId}:${card.id}`}
               card={card}
-              appearance={appearance}
-              openTarget={openTarget}
-              endpointUrl={resolveEndpointUrl(card.environmentId)}
-              canWatch={canWatchForEnvironment(card.environmentId)}
+              state={state}
               onOpenUrl={onOpenUrl}
               onToggleWatch={onToggleWatch}
             />

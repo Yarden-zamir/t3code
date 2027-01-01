@@ -1,5 +1,7 @@
 import {
+  applyBrowserExtensionSettingsPatch,
   type BrowserExtensionSettings,
+  type BrowserExtensionSettingsPatch,
   DEFAULT_BROWSER_EXTENSION_SETTINGS,
 } from "@t3tools/contracts/forkExtension";
 
@@ -69,43 +71,10 @@ export async function loadCachedSettings(): Promise<BrowserExtensionSettings> {
   if (!value || typeof value !== "object") {
     return DEFAULT_BROWSER_EXTENSION_SETTINGS;
   }
-  const candidate = value as Partial<BrowserExtensionSettings>;
-  return {
-    enabledSites: {
-      github:
-        candidate.enabledSites?.github ?? DEFAULT_BROWSER_EXTENSION_SETTINGS.enabledSites.github,
-      jira: candidate.enabledSites?.jira ?? DEFAULT_BROWSER_EXTENSION_SETTINGS.enabledSites.jira,
-      customJiraHosts: Array.isArray(candidate.enabledSites?.customJiraHosts)
-        ? candidate.enabledSites.customJiraHosts.filter(
-            (host): host is string => typeof host === "string" && host.trim().length > 0,
-          )
-        : [],
-    },
-    showListBadges: candidate.showListBadges ?? DEFAULT_BROWSER_EXTENSION_SETTINGS.showListBadges,
-    includeArchived:
-      candidate.includeArchived ?? DEFAULT_BROWSER_EXTENSION_SETTINGS.includeArchived,
-    includeSubagents:
-      candidate.includeSubagents ?? DEFAULT_BROWSER_EXTENSION_SETTINGS.includeSubagents,
-    maxCardsPerPage:
-      typeof candidate.maxCardsPerPage === "number" && Number.isFinite(candidate.maxCardsPerPage)
-        ? candidate.maxCardsPerPage
-        : DEFAULT_BROWSER_EXTENSION_SETTINGS.maxCardsPerPage,
-    openTarget:
-      candidate.openTarget === "web" || candidate.openTarget === "desktop"
-        ? candidate.openTarget
-        : DEFAULT_BROWSER_EXTENSION_SETTINGS.openTarget,
-    templates: {
-      pr: candidate.templates?.pr ?? DEFAULT_BROWSER_EXTENSION_SETTINGS.templates.pr,
-      prComment:
-        candidate.templates?.prComment ?? DEFAULT_BROWSER_EXTENSION_SETTINGS.templates.prComment,
-      ciCheck: candidate.templates?.ciCheck ?? DEFAULT_BROWSER_EXTENSION_SETTINGS.templates.ciCheck,
-      issue: candidate.templates?.issue ?? DEFAULT_BROWSER_EXTENSION_SETTINGS.templates.issue,
-      issueComment:
-        candidate.templates?.issueComment ??
-        DEFAULT_BROWSER_EXTENSION_SETTINGS.templates.issueComment,
-      page: candidate.templates?.page ?? DEFAULT_BROWSER_EXTENSION_SETTINGS.templates.page,
-    },
-  };
+  return applyBrowserExtensionSettingsPatch(
+    DEFAULT_BROWSER_EXTENSION_SETTINGS,
+    value as BrowserExtensionSettingsPatch,
+  );
 }
 
 export async function saveCachedSettings(settings: BrowserExtensionSettings): Promise<void> {

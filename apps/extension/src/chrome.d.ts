@@ -1,28 +1,18 @@
 declare namespace chrome {
   namespace runtime {
     interface MessageSender {
-      readonly tab?: tabs.Tab;
-      readonly id?: string;
       readonly url?: string;
     }
     interface Manifest {
       readonly version: string;
       readonly name: string;
     }
-    const lastError: { readonly message?: string } | undefined;
     function getURL(path: string): string;
     function getManifest(): Manifest;
     function sendMessage<TResponse = unknown>(message: unknown): Promise<TResponse>;
     function openOptionsPage(): Promise<void>;
     const onMessage: {
       addListener(
-        callback: (
-          message: unknown,
-          sender: MessageSender,
-          sendResponse: (response?: unknown) => void,
-        ) => boolean | undefined | void,
-      ): void;
-      removeListener(
         callback: (
           message: unknown,
           sender: MessageSender,
