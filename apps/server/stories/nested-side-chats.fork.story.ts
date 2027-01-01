@@ -1,6 +1,6 @@
 import { assert, describe, it, vi } from "@effect/vitest";
 
-import type { RunId } from "@t3tools/contracts/baseSchemas";
+import type { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -68,7 +68,7 @@ describe("Fork spec: side chats in side chats", () => {
         }),
         Story.when({
           ...fork,
-          build: (ctx, target, source) =>
+          build: (ctx: CommandContext, target: ThreadId, source: ThreadId) =>
             Effect.map(fork.build(ctx, target, source), (command) => ({
               ...command,
               sourcePoint: { type: "run", runId: cutRunId },
