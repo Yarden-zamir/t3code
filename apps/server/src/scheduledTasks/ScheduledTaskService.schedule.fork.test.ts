@@ -31,69 +31,74 @@ const decodeOlderClientList = Schema.decodeUnknownEffect(
   Schema.Struct({ tasks: Schema.Array(Schema.Struct(olderClientTaskFields)) }),
 );
 
+const layerScheduledTasks = (
+  launches: Partial<ThreadLaunchService.ThreadLaunchService["Service"]> = {},
+  settings: Parameters<typeof ServerSettings.layerTest>[0] = {},
+) =>
+  ScheduledTaskService.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        ManagedPolicy.layerTest(),
+        NodeCrypto.layer,
+        Scheduler.layer,
+        Layer.mock(ThreadLaunchService.ThreadLaunchService)(launches),
+        Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
+          namedProjectsRoot: "/projects",
+          isScratchProject: () => Effect.succeed(false),
+        }),
+        Layer.mock(ThreadManagementService.ThreadManagementService)({}),
+        ServerSettings.layerTest(settings),
+        Layer.mock(SecretRequests.SecretRequests)({}),
+      ),
+    ),
+    Layer.provideMerge(SqlitePersistence.layerMemory),
+  );
+
 it.effect("keeps a custom provider instance and the project default through a save", () =>
   Effect.gen(function* () {
-    const layerDependencies = Layer.mergeAll(
-      ManagedPolicy.layerTest(),
-      NodeCrypto.layer,
-      Scheduler.layer,
-      Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
-      Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
-        namedProjectsRoot: "/projects",
-        isScratchProject: () => Effect.succeed(false),
-      }),
-      Layer.mock(ThreadManagementService.ThreadManagementService)({}),
-      ServerSettings.layerTest(),
-      Layer.mock(SecretRequests.SecretRequests)({}),
+    const service = yield* ScheduledTaskService.ScheduledTaskService;
+    const sql = yield* SqlClient.SqlClient;
+    const base = {
+      title: "Digest",
+      prompt: "Write the digest.",
+      enabled: false,
+      schedule: { type: "webhook" },
+      projectId: "project-model-round-trip",
+      workspaceStrategy: { type: "root" },
+      runtimeMode: "full-access",
+      interactionMode: "default",
+    };
+    const explicit = {
+      instanceId: "claudeWork",
+      model: "claude-opus-5-5",
+      options: [{ id: "effort", value: "high" }],
+    };
+    yield* service.upsert(
+      yield* decodeUpsertInput({ ...base, id: "task-explicit", modelSelection: explicit }),
     );
-    yield* Effect.gen(function* () {
-      const service = yield* ScheduledTaskService.ScheduledTaskService;
-      const sql = yield* SqlClient.SqlClient;
-      const base = {
-        title: "Digest",
-        prompt: "Write the digest.",
-        enabled: false,
-        schedule: { type: "webhook" },
-        projectId: "project-model-round-trip",
-        workspaceStrategy: { type: "root" },
-        runtimeMode: "full-access",
-        interactionMode: "default",
-      };
-      const explicit = {
-        instanceId: "claudeWork",
-        model: "claude-opus-5-5",
-        options: [{ id: "effort", value: "high" }],
-      };
-      yield* service.upsert(
-        yield* decodeUpsertInput({ ...base, id: "task-explicit", modelSelection: explicit }),
-      );
-      yield* service.upsert(
-        yield* decodeUpsertInput({
-          ...base,
-          id: "task-project-default",
-          modelSelection: explicit,
-          useProjectDefaultModel: true,
-        }),
-      );
+    yield* service.upsert(
+      yield* decodeUpsertInput({
+        ...base,
+        id: "task-project-default",
+        modelSelection: explicit,
+        useProjectDefaultModel: true,
+      }),
+    );
 
-      const { tasks } = yield* service.list();
-      const byId = new Map(tasks.map((task) => [task.id, task]));
-      expect(byId.get(ScheduledTaskId.make("task-explicit"))?.modelSelection).toEqual(explicit);
-      const projectDefault = byId.get(ScheduledTaskId.make("task-project-default"));
-      expect(projectDefault?.useProjectDefaultModel).toBe(true);
-      // A client built before the flag decodes every task and sees a plain model.
-      const olderClientList = yield* decodeOlderClientList(yield* encodeTaskList({ tasks }));
-      expect(olderClientList.tasks).toHaveLength(2);
-      // Rows keep their stored shape, so tasks saved before this change still decode.
-      const rows = yield* sql<{ readonly id: string; readonly json: string }>`
+    const { tasks } = yield* service.list();
+    const byId = new Map(tasks.map((task) => [task.id, task]));
+    expect(byId.get(ScheduledTaskId.make("task-explicit"))?.modelSelection).toEqual(explicit);
+    const projectDefault = byId.get(ScheduledTaskId.make("task-project-default"));
+    expect(projectDefault?.useProjectDefaultModel).toBe(true);
+    // A client built before the flag decodes every task and sees a plain model.
+    const olderClientList = yield* decodeOlderClientList(yield* encodeTaskList({ tasks }));
+    expect(olderClientList.tasks).toHaveLength(2);
+    // Rows keep their stored shape, so tasks saved before this change still decode.
+    const rows = yield* sql<{ readonly id: string; readonly json: string }>`
         SELECT task_id AS id, model_selection_json AS json FROM scheduled_tasks ORDER BY task_id
       `;
-      expect(rows.map((row) => JSON.parse(row.json))).toEqual([
-        explicit,
-        { _tag: "projectDefault" },
-      ]);
-    }).pipe(Effect.provide(ScheduledTaskService.layer.pipe(Layer.provide(layerDependencies))));
-  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+    expect(rows.map((row) => JSON.parse(row.json))).toEqual([explicit, { _tag: "projectDefault" }]);
+  }).pipe(Effect.provide(layerScheduledTasks())),
 );
 
 it.effect("resolves a project default task at run time: the project, then the app default", () =>
@@ -107,22 +112,14 @@ it.effect("resolves a project default task at run time: the project, then the ap
       model: "claude-opus-5-5",
     };
     const launched: Array<ModelSelection> = [];
-    const layerDependencies = Layer.mergeAll(
-      ManagedPolicy.layerTest(),
-      NodeCrypto.layer,
-      Scheduler.layer,
-      Layer.mock(ThreadLaunchService.ThreadLaunchService)({
+    const layerTasks = layerScheduledTasks(
+      {
         launch: (input) => {
           launched.push(input.modelSelection);
           return Effect.die(new Error("launch recorded"));
         },
-      }),
-      Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
-        namedProjectsRoot: "/projects",
-        isScratchProject: () => Effect.succeed(false),
-      }),
-      Layer.mock(ThreadManagementService.ThreadManagementService)({}),
-      ServerSettings.layerTest({
+      },
+      {
         defaultModelSelection: appDefault,
         providerInstances: {
           [ProviderInstanceId.make("claudeWork")]: {
@@ -133,8 +130,7 @@ it.effect("resolves a project default task at run time: the project, then the ap
         projectSettingsOverrides: {
           [ProjectId.make("project-with-default")]: { defaultModelSelection: projectDefault },
         },
-      }),
-      Layer.mock(SecretRequests.SecretRequests)({}),
+      },
     );
     yield* Effect.gen(function* () {
       const service = yield* ScheduledTaskService.ScheduledTaskService;
@@ -156,43 +152,28 @@ it.effect("resolves a project default task at run time: the project, then the ap
         yield* service.runNow({ id: task.id });
       }
       expect(launched).toEqual([projectDefault, appDefault]);
-    }).pipe(Effect.provide(ScheduledTaskService.layer.pipe(Layer.provide(layerDependencies))));
-  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+    }).pipe(Effect.provide(layerTasks));
+  }),
 );
 
 it.effect("refuses a webhook task that runs in a terminal thread", () =>
   Effect.gen(function* () {
-    const layerDependencies = Layer.mergeAll(
-      ManagedPolicy.layerTest(),
-      NodeCrypto.layer,
-      Scheduler.layer,
-      Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
-      Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
-        namedProjectsRoot: "/projects",
-        isScratchProject: () => Effect.succeed(false),
-      }),
-      Layer.mock(ThreadManagementService.ThreadManagementService)({}),
-      ServerSettings.layerTest(),
-      Layer.mock(SecretRequests.SecretRequests)({}),
-    );
-    yield* Effect.gen(function* () {
-      const service = yield* ScheduledTaskService.ScheduledTaskService;
-      const error = yield* service
-        .upsert(
-          yield* decodeUpsertInput({
-            title: "Hook",
-            prompt: "{{body.command}}",
-            enabled: true,
-            schedule: { type: "webhook" },
-            projectId: "project-webhook-terminal",
-            workspaceStrategy: { type: "root" },
-            modelSelection: { instanceId: "terminal", model: "terminal" },
-            runtimeMode: "full-access",
-            interactionMode: "default",
-          }),
-        )
-        .pipe(Effect.flip);
-      expect(error.message).toContain("terminal thread");
-    }).pipe(Effect.provide(ScheduledTaskService.layer.pipe(Layer.provide(layerDependencies))));
-  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+    const service = yield* ScheduledTaskService.ScheduledTaskService;
+    const error = yield* service
+      .upsert(
+        yield* decodeUpsertInput({
+          title: "Hook",
+          prompt: "{{body.command}}",
+          enabled: true,
+          schedule: { type: "webhook" },
+          projectId: "project-webhook-terminal",
+          workspaceStrategy: { type: "root" },
+          modelSelection: { instanceId: "terminal", model: "terminal" },
+          runtimeMode: "full-access",
+          interactionMode: "default",
+        }),
+      )
+      .pipe(Effect.flip);
+    expect(error.message).toContain("terminal thread");
+  }).pipe(Effect.provide(layerScheduledTasks())),
 );

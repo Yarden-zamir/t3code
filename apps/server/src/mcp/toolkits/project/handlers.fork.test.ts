@@ -200,35 +200,19 @@ it.effect("project settings written by t3_project_update are the ones the app re
 
 const clientLaunchHarness = (input: {
   readonly runtimeModeCeiling: RuntimeMode;
-  readonly defaultRuntimeMode?: RuntimeMode;
-  /** Where Settings saves a project's model; the legacy project field stays null. */
-  readonly overrideModel?: ModelSelection;
   readonly launched: Array<ThreadLaunch.ThreadLaunchInput>;
-  readonly workspaceRoot?: string;
   readonly checkWorktreeBase?: ThreadLaunch.ThreadLaunchService["Service"]["checkWorktreeBase"];
 }) => {
   const projectId = ProjectId.make("project:client-target");
   const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" };
   // The project's own default model, which a test can clear between launches.
   const projectDefaults: { model: ModelSelection | null } = {
-    model: input.overrideModel === undefined ? modelSelection : null,
+    model: modelSelection,
   };
   const layerDependencies = Layer.mergeAll(
     Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
     Layer.mock(LaunchNotices.LaunchNotices)({}),
-    ServerSettings.layerTest({
-      ...(input.defaultRuntimeMode === undefined
-        ? {}
-        : { defaultRuntimeMode: input.defaultRuntimeMode }),
-      ...(input.overrideModel === undefined
-        ? {}
-        : {
-            projectSettingsFolded: true,
-            projectSettingsOverrides: {
-              [projectId]: { defaultModelSelection: input.overrideModel },
-            },
-          }),
-    }),
+    ServerSettings.layerTest(),
     NodeCrypto.layer,
     Layer.succeed(McpInvocationContext.McpInvocationContext, {
       environmentId: EnvironmentId.make("environment"),
@@ -283,7 +267,7 @@ const clientLaunchHarness = (input: {
           id === projectId
             ? Option.some({
                 id,
-                workspaceRoot: input.workspaceRoot ?? "/projects/client-target",
+                workspaceRoot: "/projects/client-target",
                 defaultModelSelection: projectDefaults.model,
               } as unknown as ProjectRecord)
             : Option.none(),
