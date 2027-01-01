@@ -2,6 +2,7 @@ import type { ForkKeybindingCommand } from "@t3tools/contracts/forkKeybindings";
 import {
   ArchiveIcon,
   ArrowUpToLineIcon,
+  BellIcon,
   ClockIcon,
   KeyboardIcon,
   LinkIcon,
@@ -16,6 +17,7 @@ import {
   SquareTerminalIcon,
   TextCursorInputIcon,
 } from "lucide-react";
+import { useNotificationCommands } from "../../forkNotificationKeys";
 import { getClientSettings } from "../../hooks/useSettings";
 import type { CommandPaletteActionItem } from "../CommandPalette.logic";
 import { type FocusLevel, focusLevel } from "./focusLevels";
@@ -46,6 +48,11 @@ const SCROLL_ITEMS: ReadonlyArray<[ForkKeybindingCommand, string]> = [
   ["timeline.scrollToUnread", "Scroll to first unread message"],
 ];
 
+const NOTIFICATION_TITLES = {
+  "notification.open": "Open thread of the notification",
+  "notification.makeNext": "Make thread of the notification next",
+};
+
 /** The palette restores focus as it closes, so a focus move waits until that is done. */
 function afterPaletteCloses(run: () => void): Promise<void> {
   return new Promise((resolve) =>
@@ -63,13 +70,15 @@ function afterPaletteCloses(run: () => void): Promise<void> {
  * and its shell is the composer (`focusLevels.ts`), so the composer item names the terminal. It
  * has no Mark unread either (`readForkThreadMenuState`).
  */
-export function focusLevelPaletteItems(
+export function useFocusLevelPaletteItems(
   iconClassName: string,
   {
     messageLinks = false,
     terminalThread = false,
   }: { readonly messageLinks?: boolean; readonly terminalThread?: boolean } = {},
 ): CommandPaletteActionItem[] {
+  // An open palette follows a notification that comes or goes.
+  const offeredByNotification = useNotificationCommands();
   return [
     // A Settings page with `settingsFind` on registers the command.
     ...(hasRegisteredFocusLevelCommand("settings.find")
@@ -135,6 +144,16 @@ export function focusLevelPaletteItems(
         run: () => afterPaletteCloses(() => void runRegisteredFocusLevelCommand(command)),
       }),
     ),
+    // Only what the newest notification offers now.
+    ...offeredByNotification.map((command) => ({
+      kind: "action" as const,
+      value: `action:${command}`,
+      searchTerms: ["notification", "thread", "up next", NOTIFICATION_TITLES[command]],
+      title: NOTIFICATION_TITLES[command],
+      icon: <BellIcon className={iconClassName} />,
+      shortcutCommand: command,
+      run: () => afterPaletteCloses(() => void runRegisteredFocusLevelCommand(command)),
+    })),
     ...FOCUS_ITEMS.filter(([, level]) => !(terminalThread && level === "timeline")).map(
       ([command, level, chatTitle, ChatIcon]) => {
         const terminal = terminalThread && level === "composer";

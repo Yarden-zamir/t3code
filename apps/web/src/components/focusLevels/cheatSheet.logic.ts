@@ -249,6 +249,8 @@ const LABELS: Partial<Record<KeybindingCommand, string>> = {
   "usage.tokens": "Usage page: show tokens",
   "usage.limits": "Usage page: show limits",
   "keyboard.cheatSheet": "Keyboard shortcuts",
+  "notification.open": "Open notified thread",
+  "notification.makeNext": "Make notified thread next",
 };
 
 /** "Timeline: Cite With Note" reads as "Cite With Note" under the Timeline heading. */

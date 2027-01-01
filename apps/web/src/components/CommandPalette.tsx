@@ -323,7 +323,7 @@ import { threadRecentUse } from "@t3tools/shared/paletteSearch";
 import { isTerminalThread } from "@t3tools/contracts/forkTerminalThreads";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { runKeybindingCommand } from "../shortcuts/commandRunner";
-import { focusLevelPaletteItems } from "./focusLevels/focusLevelPaletteItems";
+import { useFocusLevelPaletteItems } from "./focusLevels/focusLevelPaletteItems";
 import { parseCommandPaletteQuery, threadQueryOf } from "./forkCommandPaletteFilter";
 import { commandPaletteFilterItems } from "./ForkCommandPaletteFilterItems";
 import {
@@ -2009,7 +2009,7 @@ function OpenCommandPaletteDialog(props: {
   actionItems.push(changeAppearanceItem);
 
   actionItems.push(
-    ...focusLevelPaletteItems(ITEM_ICON_CLASS, {
+    ...useFocusLevelPaletteItems(ITEM_ICON_CLASS, {
       messageLinks: !!activeThread && activeThreadServerConfig?.settings.threadAddressing === true,
       terminalThread: !!activeThread && isTerminalThread(activeThread),
     }),

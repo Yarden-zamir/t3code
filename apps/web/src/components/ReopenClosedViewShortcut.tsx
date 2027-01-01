@@ -19,6 +19,7 @@ import { useClosedViewStore } from "../closedViewStore";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { environmentCatalog } from "../connection/catalog";
 import { completeCatalog } from "../connection/forkSavedConnections";
+import { useNotificationCommands } from "../forkNotificationKeys";
 import { effectiveShortcutsForCommand, resolveShortcutCommand } from "../keybindings";
 import { isEditableFocused } from "../lib/editableFocus";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
@@ -411,6 +412,7 @@ export function ReopenClosedViewShortcut() {
     };
   }, [keybindings, previewOpen, rightPanelOpen, terminalOpen]);
 
+  const notificationCommands = useNotificationCommands();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers forwarded shortcut chords with the desktop preview bridge and clears them on cleanup
   useEffect(() => {
     const preview = window.desktopBridge?.preview;
@@ -432,6 +434,7 @@ export function ReopenClosedViewShortcut() {
     const commands = [
       ...(hasHistory ? (["view.reopenClosed"] as const) : []),
       ...PREVIEW_FORWARDED_COMMANDS,
+      ...notificationCommands,
     ];
     void preview
       .setForwardedShortcuts(
@@ -446,7 +449,7 @@ export function ReopenClosedViewShortcut() {
     return () => {
       void preview.setForwardedShortcuts([]).catch(() => undefined);
     };
-  }, [hasHistory, keybindings, terminalOpen]);
+  }, [hasHistory, keybindings, notificationCommands, terminalOpen]);
 
   return null;
 }

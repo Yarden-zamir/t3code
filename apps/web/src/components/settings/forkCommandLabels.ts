@@ -50,6 +50,8 @@ export const FORK_COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "settings.open": msg("Settings: Open"),
   "settings.find": msg("Settings: Find"),
   "keyboard.cheatSheet": msg("Keyboard: Cheat Sheet"),
+  "notification.open": msg("Notification: Open Thread"),
+  "notification.makeNext": msg("Notification: Make This Next"),
   "chat.newTerminal": msg("Chat: New Terminal"),
   "chat.newTerminalLocal": msg("Chat: New Terminal Local"),
   "chat.compactContext": msg("Chat: Compact Context"),

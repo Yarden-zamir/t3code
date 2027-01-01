@@ -91,6 +91,7 @@ function worksInPopout(command: ForkKeybindingCommand): boolean {
   return (
     command.startsWith("focus.") ||
     command.startsWith("timeline.") ||
+    command.startsWith("notification.") ||
     command === "thread.archive" ||
     command === "thread.markUnread"
   );
@@ -157,7 +158,7 @@ function runBuiltIn(command: ForkKeybindingCommand, event: KeyboardEvent): boole
 }
 
 function resolve(event: KeyboardEvent): ForkKeybindingCommand | null {
-  if (event.isComposing || isCommandPaletteOpen()) return null;
+  if (event.isComposing) return null;
   // A shortcut recorder in Settings > Keybindings gets every key, also a bound one.
   if (isElementOfAnyWindow(event.target) && event.target.closest("[data-keybinding-capture]"))
     return null;
@@ -173,6 +174,8 @@ function resolve(event: KeyboardEvent): ForkKeybindingCommand | null {
     },
   });
   if (command === null || !isForkCommand(command)) return null;
+  // A notification shows above the palette, with its keys.
+  if (isCommandPaletteOpen() && !command.startsWith("notification.")) return null;
   if (isLevelCommand(command) && !focusLevelsEnabled()) return null;
   if (eventDocument(event) !== document && !worksInPopout(command)) return null;
   return command;
