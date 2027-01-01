@@ -1,17 +1,13 @@
-import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { useGT } from "gt-react";
 
 import { useMachineMapState } from "../../state/machineMap";
 import { Button } from "../ui/button";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { ScopedSwitch } from "./ScopedSwitch";
-import { SettingResetButton, SettingsRow } from "./settingsLayout";
+import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
-import {
-  useScopedSettings,
-  useScopedSettingsMixed,
-  useUpdateScopedSettings,
-} from "./useScopedSettings";
+import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
+import { ScopedSettingReset } from "./ForkSwitchRow";
 
 const SETTING_KEYS = ["kitshnMcpOAuthAddress"] as const;
 
@@ -28,7 +24,6 @@ export function KitshnMcpOAuthAddressSettingsRow() {
       ? url.origin + "/mcp"
       : null;
   const updateSettings = useUpdateScopedSettings();
-  const mixed = useScopedSettingsMixed([...SETTING_KEYS]);
   return (
     <SettingsRow
       {...searchableSetting("kitshn-mcp-oauth-address")}
@@ -55,17 +50,10 @@ export function KitshnMcpOAuthAddressSettingsRow() {
         ) : null
       }
       resetAction={
-        mixed ||
-        settings.kitshnMcpOAuthAddress !== DEFAULT_SERVER_SETTINGS.kitshnMcpOAuthAddress ? (
-          <SettingResetButton
-            ariaLabel={gt`Reset MCP OAuth address to default`}
-            onClick={() =>
-              updateSettings({
-                kitshnMcpOAuthAddress: DEFAULT_SERVER_SETTINGS.kitshnMcpOAuthAddress,
-              })
-            }
-          />
-        ) : null
+        <ScopedSettingReset
+          setting="kitshnMcpOAuthAddress"
+          label={gt`Reset MCP OAuth address to default`}
+        />
       }
       control={
         <ScopedSwitch

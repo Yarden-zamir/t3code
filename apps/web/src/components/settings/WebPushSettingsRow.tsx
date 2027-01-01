@@ -1,5 +1,5 @@
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { type ClientSettings, DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { type ClientSettings } from "@t3tools/contracts/settings";
 import { useState, useSyncExternalStore } from "react";
 
 import { useClientSettings, updateClientSettings } from "../../hooks/useSettings";
@@ -14,8 +14,9 @@ import { environmentEndpoint, webPushSupported, webPushWanted } from "../../webP
 import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
-import { SettingResetButton, SettingsRow } from "./settingsLayout";
+import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
+import { ClientSettingReset } from "./ForkSwitchRow";
 
 const selectWebPushEnabled = (settings: ClientSettings) => settings.webPushEnabled;
 
@@ -84,14 +85,7 @@ export function WebPushSettingsRow() {
         </>
       }
       resetAction={
-        enabled !== DEFAULT_CLIENT_SETTINGS.webPushEnabled ? (
-          <SettingResetButton
-            ariaLabel="Reset Web Push to default"
-            onClick={() =>
-              void updateClientSettings({ webPushEnabled: DEFAULT_CLIENT_SETTINGS.webPushEnabled })
-            }
-          />
-        ) : null
+        <ClientSettingReset setting="webPushEnabled" label="Reset Web Push to default" />
       }
       control={
         <div className="flex items-center gap-2">

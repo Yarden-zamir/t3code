@@ -1,18 +1,17 @@
-import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import {
   MobileNewThreadProject,
   type MobileNewThreadProject as MobileNewThreadProjectValue,
 } from "@t3tools/contracts/forkSettings";
 
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
-import { ScopedSwitch } from "./ScopedSwitch";
-import { SettingResetButton, SettingsRow } from "./settingsLayout";
+import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 import {
   useScopedSettings,
   useScopedSettingsMixed,
   useUpdateScopedSettings,
 } from "./useScopedSettings";
+import { ScopedSettingReset, ScopedSwitchRow } from "./ForkSwitchRow";
 
 const NEW_THREAD_LABELS = {
   picker: "Choose a project",
@@ -21,65 +20,23 @@ const NEW_THREAD_LABELS = {
 } satisfies Record<MobileNewThreadProjectValue, string>;
 
 export function MobilePublishedThemesSettingsRow() {
-  const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const mixed = useScopedSettingsMixed(["mobilePublishedThemes"]);
-  const fallback = DEFAULT_SERVER_SETTINGS.mobilePublishedThemes;
   return (
-    <SettingsRow
-      {...searchableSetting("mobile-published-themes")}
-      serverScoped
-      settingKeys={["mobilePublishedThemes"]}
+    <ScopedSwitchRow
+      setting="mobilePublishedThemes"
+      id="mobile-published-themes"
       description="The mobile app follows the themes of this server: it offers the published themes, with their colors and text font, and takes the default theme."
-      resetAction={
-        mixed || settings.mobilePublishedThemes !== fallback ? (
-          <SettingResetButton
-            ariaLabel="Reset themes on mobile to default"
-            onClick={() => updateSettings({ mobilePublishedThemes: fallback })}
-          />
-        ) : null
-      }
-      control={
-        <ScopedSwitch
-          settingKeys={["mobilePublishedThemes"]}
-          checked={settings.mobilePublishedThemes}
-          onCheckedChange={(checked) => updateSettings({ mobilePublishedThemes: Boolean(checked) })}
-          aria-label="Themes on mobile"
-        />
-      }
+      resetLabel="Reset themes on mobile to default"
     />
   );
 }
 
 export function MobileMessagePinsSettingsRow() {
-  const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const mixed = useScopedSettingsMixed(["mobileMessagePins"]);
-  const fallback = DEFAULT_SERVER_SETTINGS.mobileMessagePins;
   return (
-    <SettingsRow
-      {...searchableSetting("mobile-message-pins")}
-      serverScoped
-      settingKeys={["mobileMessagePins"]}
+    <ScopedSwitchRow
+      setting="mobileMessagePins"
+      id="mobile-message-pins"
       description="Messages in the mobile app get a pin button beside the copy button, and Chats lists the pinned messages. The desktop and web app show the same pins."
-      resetAction={
-        mixed || settings.mobileMessagePins !== fallback ? (
-          <SettingResetButton
-            ariaLabel="Reset message pins on mobile to default"
-            onClick={() => updateSettings({ mobileMessagePins: fallback })}
-          />
-        ) : null
-      }
-      control={
-        <ScopedSwitch
-          settingKeys={["mobileMessagePins"]}
-          checked={settings.mobileMessagePins}
-          onCheckedChange={(checked) => updateSettings({ mobileMessagePins: Boolean(checked) })}
-          aria-label="Message pins on mobile"
-        />
-      }
+      resetLabel="Reset message pins on mobile to default"
     />
   );
 }
@@ -89,7 +46,6 @@ export function MobileNewThreadProjectSettingsRow() {
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const mixed = useScopedSettingsMixed(["mobileNewThreadProject"]);
-  const fallback = DEFAULT_SERVER_SETTINGS.mobileNewThreadProject;
   return (
     <SettingsRow
       {...searchableSetting("mobile-new-thread-project")}
@@ -97,12 +53,10 @@ export function MobileNewThreadProjectSettingsRow() {
       settingKeys={["mobileNewThreadProject"]}
       description="What New thread opens in the mobile app: the project list, a draft in the project of the last new thread on the phone, or a draft without a project."
       resetAction={
-        mixed || settings.mobileNewThreadProject !== fallback ? (
-          <SettingResetButton
-            ariaLabel="Reset new thread on mobile to default"
-            onClick={() => updateSettings({ mobileNewThreadProject: fallback })}
-          />
-        ) : null
+        <ScopedSettingReset
+          setting="mobileNewThreadProject"
+          label="Reset new thread on mobile to default"
+        />
       }
       control={
         <Select
@@ -134,65 +88,23 @@ export function MobileNewThreadProjectSettingsRow() {
 }
 
 export function MobileWarmRecentChatsSettingsRow() {
-  const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const mixed = useScopedSettingsMixed(["mobileWarmRecentChats"]);
-  const fallback = DEFAULT_SERVER_SETTINGS.mobileWarmRecentChats;
   return (
-    <SettingsRow
-      {...searchableSetting("mobile-warm-recent-chats")}
-      serverScoped
-      settingKeys={["mobileWarmRecentChats"]}
+    <ScopedSwitchRow
+      setting="mobileWarmRecentChats"
+      id="mobile-warm-recent-chats"
       description="After the thread list syncs, the mobile app loads the newest threads into its message cache, so they open without a wait."
-      resetAction={
-        mixed || settings.mobileWarmRecentChats !== fallback ? (
-          <SettingResetButton
-            ariaLabel="Reset warm recent chats on mobile to default"
-            onClick={() => updateSettings({ mobileWarmRecentChats: fallback })}
-          />
-        ) : null
-      }
-      control={
-        <ScopedSwitch
-          settingKeys={["mobileWarmRecentChats"]}
-          checked={settings.mobileWarmRecentChats}
-          onCheckedChange={(checked) => updateSettings({ mobileWarmRecentChats: Boolean(checked) })}
-          aria-label="Warm recent chats on mobile"
-        />
-      }
+      resetLabel="Reset warm recent chats on mobile to default"
     />
   );
 }
 
 export function MobileSidebarTabsSettingsRow() {
-  const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const mixed = useScopedSettingsMixed(["mobileSidebarTabs"]);
-  const fallback = DEFAULT_SERVER_SETTINGS.mobileSidebarTabs;
   return (
-    <SettingsRow
-      {...searchableSetting("mobile-sidebar-tabs")}
-      serverScoped
-      settingKeys={["mobileSidebarTabs"]}
+    <ScopedSwitchRow
+      setting="mobileSidebarTabs"
+      id="mobile-sidebar-tabs"
       description="The thread list of the mobile app shows the sidebar tabs. Tap a tab to show its threads, and hold it to change it."
-      resetAction={
-        mixed || settings.mobileSidebarTabs !== fallback ? (
-          <SettingResetButton
-            ariaLabel="Reset sidebar tabs on mobile to default"
-            onClick={() => updateSettings({ mobileSidebarTabs: fallback })}
-          />
-        ) : null
-      }
-      control={
-        <ScopedSwitch
-          settingKeys={["mobileSidebarTabs"]}
-          checked={settings.mobileSidebarTabs}
-          onCheckedChange={(checked) => updateSettings({ mobileSidebarTabs: Boolean(checked) })}
-          aria-label="Sidebar tabs on mobile"
-        />
-      }
+      resetLabel="Reset sidebar tabs on mobile to default"
     />
   );
 }

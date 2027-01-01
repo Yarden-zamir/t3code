@@ -565,7 +565,6 @@ function TerminalThreadNotices(props: {
   const statusLine = useForkThreadStatusLine({
     threadRef,
     thread,
-    latestRunCompletedAt: thread.latestRun?.completedAt ?? null,
     supportsSnooze: capabilities?.threadSnooze === true,
     supportsSettlement: capabilities?.threadSettlement === true,
     canOperate: useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
@@ -591,12 +590,12 @@ function TerminalThreadNotices(props: {
     automaticEnvironment: false,
     autoUpdateEnvironments: NO_ENVIRONMENTS,
   });
-  if (statusLine.line === null && bannerItems.length === 0) return null;
+  if (statusLine === null && bannerItems.length === 0) return null;
   return (
     // The banners take their width from the composer inset, which this screen has no composer to
     // set. Without it they shrink to their icon.
     <div className="flex flex-col gap-1 px-3 pb-2 [--chat-composer-drawer-inset:0px] [--chat-content-max-width:100%]">
-      {statusLine.line}
+      {statusLine}
       <ComposerBannerStack items={bannerItems} />
     </div>
   );

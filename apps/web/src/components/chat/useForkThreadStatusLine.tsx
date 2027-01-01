@@ -1,4 +1,3 @@
-import { mSource } from "gt-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   forkEffectiveSnoozed,
@@ -11,96 +10,53 @@ import {
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { AlarmClockIcon, CheckCircle2Icon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { AlarmClockIcon } from "lucide-react";
+import { useState } from "react";
 
+import { useNowAfter } from "../../hooks/useDeadline";
 import { useNowMinute } from "../../hooks/useNowMinute";
-import { useStableCallback } from "../../hooks/useStableCallback";
 import { useMarkThreadVisited } from "../../hooks/useThreadActions";
 import { readEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { formatRelativeTimeUntilLabel } from "../../timestampFormat";
-import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { useUiStateStore } from "../../uiStateStore";
 import { isThreadWokeUnseen } from "../ChatView.logic";
 import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { ThreadStatusLine } from "./ThreadStatusLine";
+import { SettledThreadStatusLine, ThreadStatusLine } from "./ThreadStatusLine";
 
 /**
- * Fork: the snoozed, settled and woke state of a terminal thread, with the line that shows it and
- * lets the user wake, un-settle or dismiss. A bell or an ended program of its main terminal wakes
- * it. Limit: a copy of the status line part of `useThreadLifecycle`, which needs a composer.
+ * Fork: the line that shows the snoozed, settled or woke state of a terminal thread, and lets the
+ * user wake, un-settle or dismiss. A bell or an ended program of its main terminal wakes it.
+ * Limit: a copy of the status line part of `useThreadLifecycle`, which needs a composer.
  * Revisit when upstream splits that part out of `useThreadLifecycle`.
  */
 export function useForkThreadStatusLine(input: {
-  readonly threadRef: ScopedThreadRef | null;
-  /** A bell or an ended program of its main terminal (`terminal`) wakes it. */
-  readonly thread: EnvironmentThreadShell | null;
-  readonly latestRunCompletedAt: string | null;
+  readonly threadRef: ScopedThreadRef;
+  readonly thread: EnvironmentThreadShell;
   readonly supportsSnooze: boolean;
   readonly supportsSettlement: boolean;
   readonly canOperate: boolean;
 }) {
   const { threadRef, thread } = input;
-  const threadKey = threadRef ? scopedThreadKey(threadRef) : null;
-  // The compiler caches render results on their inputs, so a clock read in render
-  // stays frozen until the shell changes. The clock is state: reset with the shell,
-  // and moved by the wake timer.
-  const [snoozeClockState, setSnoozeClockState] = useState(() => ({
-    shell: thread,
-    now: new Date().toISOString(),
-  }));
-  if (snoozeClockState.shell !== thread) {
-    // oxlint-disable-next-line react/purity -- Reseeds the snooze clock only in the render-phase adjustment that runs when the shell changes.
-    setSnoozeClockState({ shell: thread, now: new Date().toISOString() });
-  }
-  const snoozeClock = snoozeClockState.now;
-  const snoozed =
-    thread !== null && input.supportsSnooze && forkEffectiveSnoozed(thread, { now: snoozeClock });
-  useEffect(() => {
-    if (!snoozed) return;
-    const wakeAtMs = Date.parse(thread?.snoozedUntil ?? "");
-    if (!Number.isFinite(wakeAtMs)) return;
-    const id = window.setTimeout(
-      () => setSnoozeClockState((clock) => ({ ...clock, now: new Date().toISOString() })),
-      Math.min(Math.max(0, wakeAtMs - Date.now()) + 50, 2_147_483_647),
-    );
-    return () => window.clearTimeout(id);
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A clock that lands before the wake time (timer clamping, clock skew) re-arms the timer.
-  }, [thread?.snoozedUntil, snoozed, snoozeClock]);
-  const wokeAt =
-    thread !== null && input.supportsSnooze ? forkThreadWokeAt(thread, { now: snoozeClock }) : null;
-  const acknowledgeThreadWoke = useMarkThreadVisited();
-  const acknowledgeWoke = () => {
-    if (threadRef === null || wokeAt === null) return;
-    acknowledgeThreadWoke(threadRef, wokeAt);
+  const threadKey = scopedThreadKey(threadRef);
+  const now = new Date(useNowAfter(Date.parse(thread.snoozedUntil ?? "") || null)).toISOString();
+  const nowMinute = useNowMinute();
+  const wokeAt = input.supportsSnooze ? forkThreadWokeAt(thread, { now }) : null;
+  const markThreadVisited = useMarkThreadVisited();
+  const localVisitedAt = useUiStateStore((store) => store.threadLastVisitedAtById[threadKey]);
+  const commands = {
+    unsettle: useOrchestrationCommand(threadEnvironment.unsettle, { reportFailure: false }),
+    unsnooze: useOrchestrationCommand(threadEnvironment.unsnooze, { reportFailure: false }),
   };
-  const acknowledgeWokeStable = useStableCallback(acknowledgeWoke);
-  const localVisitedAt = useUiStateStore((store) =>
-    threadKey === null ? undefined : store.threadLastVisitedAtById[threadKey],
-  );
-  const lastVisitedAt = resolveThreadLastVisitedAt(thread?.lastVisitedAt, localVisitedAt);
-  const wokeVisible = isThreadWokeUnseen({
-    wokeAt,
-    settled: thread?.settledOverride === "settled",
-    lastVisitedAt,
-    latestRunCompletedAt: input.latestRunCompletedAt,
-  });
-  const settled = input.supportsSettlement && thread?.settledOverride === "settled";
-  const unsettleThreadMutation = useOrchestrationCommand(threadEnvironment.unsettle, {
-    reportFailure: false,
-  });
-  const [unsettlingThreadKey, setUnsettlingThreadKey] = useState<string | null>(null);
-  const isUnsettling = unsettlingThreadKey !== null && unsettlingThreadKey === threadKey;
-  const unsettle = async () => {
-    if (!threadRef || !readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope))
-      return;
-    const key = scopedThreadKey(threadRef);
-    setUnsettlingThreadKey(key);
+  const [busyThreadKey, setBusyThreadKey] = useState<string | null>(null);
+  const isBusy = busyThreadKey === threadKey;
+  const run = async (command: keyof typeof commands, failureTitle: string) => {
+    if (!readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope)) return;
+    setBusyThreadKey(threadKey);
     // Commands settle into a result, so this always runs.
-    const result = await unsettleThreadMutation({
+    const result = await commands[command]({
       environmentId: threadRef.environmentId,
       input: { threadId: threadRef.threadId, reason: "user" },
     });
@@ -109,89 +65,55 @@ export function useForkThreadStatusLine(input: {
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: "Failed to un-settle thread",
+          title: failureTitle,
           description: error instanceof Error ? error.message : "An error occurred.",
         }),
       );
     }
-    setUnsettlingThreadKey((current) => (current === key ? null : current));
+    setBusyThreadKey((current) => (current === threadKey ? null : current));
   };
-  const unsettleStable = useStableCallback(unsettle);
-  const unsnoozeThreadMutation = useOrchestrationCommand(threadEnvironment.unsnooze, {
-    reportFailure: false,
+
+  const settled = thread.settledOverride === "settled";
+  if (input.supportsSnooze && forkEffectiveSnoozed(thread, { now })) {
+    return (
+      <ThreadStatusLine
+        icon={<AlarmClockIcon />}
+        label={
+          thread.snoozedUntil
+            ? `Snoozed, ${formatRelativeTimeUntilLabel(thread.snoozedUntil)}`
+            : "Snoozed"
+        }
+        // The relative time reads the clock; this re-renders it on the minute.
+        clockMinute={nowMinute}
+        actionLabel={isBusy ? "Waking..." : "Wake now"}
+        actionDisabled={!input.canOperate || isBusy}
+        onAction={() => void run("unsnooze", "Failed to wake thread")}
+      />
+    );
+  }
+  if (input.supportsSettlement && settled) {
+    return (
+      <SettledThreadStatusLine
+        settledAt={thread.settledAt ?? null}
+        isUnsettling={isBusy}
+        actionDisabled={!input.canOperate || isBusy}
+        onAction={() => void run("unsettle", "Failed to un-settle thread")}
+      />
+    );
+  }
+  const wokeUnseen = isThreadWokeUnseen({
+    wokeAt,
+    settled,
+    lastVisitedAt: resolveThreadLastVisitedAt(thread.lastVisitedAt, localVisitedAt),
+    latestRunCompletedAt: thread.latestRun?.completedAt ?? null,
   });
-  const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
-    reportFailure: false,
-  });
-  const [unsnoozingThreadKey, setUnsnoozingThreadKey] = useState<string | null>(null);
-  const isUnsnoozing = unsnoozingThreadKey !== null && unsnoozingThreadKey === threadKey;
-  const unsnooze = async () => {
-    if (!threadRef || !readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope))
-      return;
-    const key = scopedThreadKey(threadRef);
-    setUnsnoozingThreadKey(key);
-    // Commands settle into a result, so this always runs.
-    const recovery = thread?.limitRecovery;
-    const recoveryOwnsSnooze =
-      recovery?.snooze === true &&
-      recovery.runId === thread?.latestRun?.runId &&
-      thread?.snoozedUntil != null &&
-      Date.parse(thread.snoozedUntil) === Date.parse(recovery.resetAt);
-    const result = recoveryOwnsSnooze
-      ? await updateThreadMetadata({
-          environmentId: threadRef.environmentId,
-          input: {
-            threadId: threadRef.threadId,
-            limitRecovery: { runId: recovery.runId, resetAt: recovery.resetAt, snooze: false },
-          },
-        })
-      : await unsnoozeThreadMutation({
-          environmentId: threadRef.environmentId,
-          input: { threadId: threadRef.threadId, reason: "user" },
-        });
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const error = squashAtomCommandFailure(result);
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: "Failed to wake thread",
-          description: error instanceof Error ? error.message : "An error occurred.",
-        }),
-      );
-    }
-    setUnsnoozingThreadKey((current) => (current === key ? null : current));
-  };
-  const unsnoozeStable = useStableCallback(unsnooze);
-  const nowMinute = useNowMinute();
-  // The relative times read the clock; nowMinute re-renders them on the minute.
-  const snoozedUntil = thread?.snoozedUntil ?? null;
-  const settledAt = thread?.settledAt ?? null;
-  const line = snoozed ? (
-    <ThreadStatusLine
-      icon={<AlarmClockIcon />}
-      label={snoozedUntil ? `Snoozed, ${formatRelativeTimeUntilLabel(snoozedUntil)}` : "Snoozed"}
-      clockMinute={nowMinute}
-      actionLabel={isUnsnoozing ? "Waking..." : "Wake now"}
-      actionDisabled={!input.canOperate || isUnsnoozing}
-      onAction={() => void unsnoozeStable()}
-    />
-  ) : settled ? (
-    <ThreadStatusLine
-      icon={<CheckCircle2Icon />}
-      label={settledAt ? `Settled ${formatRelativeTimeLabel(settledAt, mSource)}` : "Settled"}
-      clockMinute={nowMinute}
-      actionLabel={isUnsettling ? "Un-settling..." : "Un-settle"}
-      actionDisabled={!input.canOperate || isUnsettling}
-      onAction={() => void unsettleStable()}
-    />
-  ) : wokeVisible ? (
+  if (!wokeUnseen || wokeAt === null) return null;
+  return (
     <ThreadStatusLine
       icon={<AlarmClockIcon />}
       label="Woke from snooze"
       actionLabel="Dismiss"
-      onAction={acknowledgeWokeStable}
+      onAction={() => markThreadVisited(threadRef, wokeAt)}
     />
-  ) : null;
-
-  return { settled, unsettle: unsettleStable, acknowledgeWoke, line };
+  );
 }
