@@ -585,6 +585,7 @@ describe("issue toolkit handlers", () => {
               wrote("create").pipe(Effect.as({ key: "8", url: detail.url, displayKey: "#8" })),
             comment: () => wrote("comment"),
             setState: () => wrote("setState"),
+            update: () => wrote("update"),
           },
         });
         const target = { projectId: PROJECT_ID, key: "7" };
@@ -603,13 +604,16 @@ describe("issue toolkit handlers", () => {
             harness
               .call("set_issue_state", { ...target, state: "closed" }, ["issues"], client)
               .pipe(Effect.result),
+            harness
+              .call("update_issue", { ...target, title: "Edited" }, ["issues"], client)
+              .pipe(Effect.result),
           ]);
           for (const result of results) {
             if (access === "full-access") expect(result._tag, access).toBe("Success");
             else expect(result, access).toMatchObject({ failure: { code: "capability_denied" } });
           }
         }
-        expect(yield* Ref.get(writes)).toEqual(["create", "comment", "setState"]);
+        expect(yield* Ref.get(writes)).toEqual(["create", "comment", "setState", "update"]);
       }),
     ),
   );

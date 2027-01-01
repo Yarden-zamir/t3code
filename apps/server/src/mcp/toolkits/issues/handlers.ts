@@ -396,6 +396,7 @@ const make = Effect.gen(function* () {
     ),
     update_issue: McpToolAccess.writesWithCapability((input) =>
       Effect.gen(function* () {
+        yield* requireTrackerWrite;
         const target = yield* resolveTarget(input);
         yield* issues.update({
           ...refOf(target),
