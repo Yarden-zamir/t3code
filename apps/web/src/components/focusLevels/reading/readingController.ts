@@ -56,6 +56,8 @@ export interface ReadingRow {
 
 export interface ReadingHost {
   readonly viewport: HTMLElement;
+  /** The chat, also when it is opened again. */
+  readonly threadKey: string;
   /** Covers the viewport and does not scroll. The ring and the numbers go in it. */
   readonly layer: HTMLElement;
   readonly scroller: () => HTMLElement | null;
@@ -88,6 +90,7 @@ const CONTROL_SELECTOR =
 const ARROW_USERS =
   "input, select, textarea, audio, video, iframe, [contenteditable], [role='slider'], [role='radio'], [role='tab'], [role='menuitem'], [role='option'], [role='textbox'], [role='toolbar'] [aria-haspopup]";
 const PROMPT_SELECTOR = "[data-assistant-selection-menu]";
+const CITE_SELECTOR = "[data-assistant-cite-action]";
 /** For everything that one key has to mount. */
 const MOUNT_FRAMES = 90;
 const QUEUED_KEYS = 8;
@@ -113,6 +116,9 @@ interface Chat extends ReadingChat {
 
 type Reveal = "piece-start" | "piece-end" | "head" | "none";
 
+/** Where the last quote of each chat came from. It outlives the controller: the draft does too. */
+const quotedPlaces = new Map<string, Place>();
+
 export type ReadingController = ReturnType<typeof makeReadingController>;
 
 export function makeReadingController(host: ReadingHost) {
@@ -126,8 +132,6 @@ export function makeReadingController(host: ReadingHost) {
   let place: Place | null = null;
   /** The whole chat: nothing is selected, and the arrows scroll. */
   let wholeChat = true;
-  /** Where a cite came from, and the last message at that time. */
-  let citedFrom: { readonly place: Place; readonly lastId: string | undefined } | null = null;
   /**
    * The digits act while the numbers show. A number stays with its element: when that is gone the
    * number does nothing, and an element that comes later gets the next one.
@@ -425,20 +429,26 @@ export function makeReadingController(host: ReadingHost) {
     say(text.replaceAll(OBJECT, label).trim());
   };
 
+  /** Null while a message at one of its ends is not mounted. */
+  const placeOf = (chat: Chat, selection: ReadingSelection): Place | null => {
+    const anchorMessage = chat.read(selection.anchor.id);
+    const headMessage = chat.read(selection.head.id);
+    return (
+      anchorMessage &&
+      headMessage && {
+        selection,
+        anchor: markPoint(anchorMessage, selection.anchor),
+        head: markPoint(headMessage, selection.head),
+        ids: chat.ids,
+        whole: isWholeSelection(chat, selection),
+      }
+    );
+  };
   /** `moved`: by the user. Otherwise the chat changed around the same selection. */
   const show = (chat: Chat, selection: ReadingSelection, how: Reveal, moved = true) => {
-    const [anchorMessage, headMessage] = [
-      chat.read(selection.anchor.id),
-      chat.read(selection.head.id),
-    ];
-    if (!anchorMessage || !headMessage) return;
-    place = {
-      selection,
-      anchor: markPoint(anchorMessage, selection.anchor),
-      head: markPoint(headMessage, selection.head),
-      ids: chat.ids,
-      whole: isWholeSelection(chat, selection),
-    };
+    const next = placeOf(chat, selection);
+    if (!next) return;
+    place = next;
     wholeChat = false;
     selectInBrowser(chat, selection);
     drawMarks(chat, selection);
@@ -948,12 +958,12 @@ export function makeReadingController(host: ReadingHost) {
         hide();
       }
     },
-    /** From the composer: the quote that was just cited, else the end of the chat. */
-    enter: (): boolean => {
+    /** From the composer: the last quote while the draft has one, else the end of the chat. */
+    enter: (hasQuote: boolean): boolean => {
       const { lastMessage } = readIds();
       if (lastMessage === undefined) return false;
-      const back = citedFrom?.lastId === lastMessage ? citedFrom.place : null;
-      citedFrom = null;
+      if (!hasQuote) quotedPlaces.delete(host.threadKey);
+      const back = quotedPlaces.get(host.threadKey);
       cancel();
       focusText();
       run(() => {
@@ -1027,7 +1037,7 @@ export function makeReadingController(host: ReadingHost) {
       return range;
     },
     cited: (keepsFocus: boolean) => {
-      if (place) citedFrom = { place, lastId: readIds().lastMessage };
+      if (place) quotedPlaces.set(host.threadKey, place);
       if (!keepsFocus) {
         hide();
         document.getSelection()?.removeAllRanges();
@@ -1052,6 +1062,7 @@ export function makeReadingController(host: ReadingHost) {
       );
     },
     leaveChat: () => {
+      quotedPlaces.delete(host.threadKey);
       if (inText() || focusedControl()) showWholeChat();
       else wholeChat = true;
     },
@@ -1115,6 +1126,14 @@ export function makeReadingController(host: ReadingHost) {
     if (isElementOfAnyWindow(event.relatedTarget) && viewport.contains(event.relatedTarget)) return;
     hide();
   };
+  /** Before the button cites and clears what the mouse selected. Its key clicks it too. */
+  const onClick = ({ target }: MouseEvent) => {
+    if (!isElementOfAnyWindow(target) || !target.closest(CITE_SELECTOR)) return;
+    const chat = readChat();
+    const selection = foreignSelection(chat);
+    const quoted = selection && placeOf(chat, selection);
+    if (quoted) quotedPlaces.set(host.threadKey, quoted);
+  };
   const onLeavePage = () => {
     focusText();
     numbered = null;
@@ -1125,6 +1144,7 @@ export function makeReadingController(host: ReadingHost) {
   viewport.addEventListener("scroll", onScroll, { passive: true, capture: true });
   viewport.addEventListener("focusin", onFocusIn);
   viewport.addEventListener("focusout", onFocusOut);
+  document.addEventListener("click", onClick, true);
   view.addEventListener("resize", onScroll);
   const stopListening = () => {
     viewport.removeEventListener("pointerdown", onPointerDown, true);
@@ -1132,6 +1152,7 @@ export function makeReadingController(host: ReadingHost) {
     viewport.removeEventListener("scroll", onScroll, true);
     viewport.removeEventListener("focusin", onFocusIn);
     viewport.removeEventListener("focusout", onFocusOut);
+    document.removeEventListener("click", onClick, true);
     view.removeEventListener("resize", onScroll);
   };
   return controller;

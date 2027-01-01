@@ -14,7 +14,7 @@ import { useForkCopyMessageLink } from "../chat/ForkCopyMessageLink";
 import { useForkToggleMessagePin } from "../chat/ForkMessagePins";
 import { threadFindStoreOf } from "../chat/threadFindStore";
 import { toastManager } from "../ui/toast";
-import { focusLevelOf, isTimelineOfComposer } from "./focusLevels";
+import { focusLevelOf, hasQuote, isTimelineOfComposer } from "./focusLevels";
 import { scrollChatToEnd, setCursorOfChat } from "./reading/cursorOfChat";
 import {
   makeReadingController,
@@ -81,6 +81,7 @@ export function TimelineCursor(props: {
     }
     const cursor = makeReadingController({
       viewport,
+      threadKey: `${environmentId}:${threadId}`,
       layer,
       scroller,
       rows: () => latest.current.rows,
@@ -137,7 +138,7 @@ export function TimelineCursor(props: {
         return (
           focusLevelOf(event.target) === "composer" &&
           isTimelineOfComposer(viewport, event.target) &&
-          cursor.enter()
+          cursor.enter(hasQuote(event.target))
         );
       },
       "timeline.copyMessageLink": (event) =>

@@ -22,8 +22,8 @@ a space follows; in code it is a line, in a table a cell.
 | `u`                         | The first message from the agent that came since you last read the chat          |
 
 - Escape in the composer selects the last block of the last message. The next Escape selects that
-  message, and the next one the whole chat, where Up and Down scroll. After a cite, Escape goes back
-  to the quote.
+  message, and the next one the whole chat, where Up and Down scroll. While your draft has a quote,
+  Escape goes back to the text that you cited last, unless you went to the latest message since.
 - At word size, Up and Down go to the next sentence.
 - It is a real selection, so `mod+c` copies it. A selection that you make with the mouse, or a click,
   is where the next key goes on.
