@@ -1,9 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import { worktreeRecreateRunId } from "@t3tools/client-runtime/fork/worktreeRecreate";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
 import { FORK_LOST_WORKTREE_FAILURE_CODE } from "@t3tools/contracts/forkWorktreeRecreate";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -13,7 +9,7 @@ import { useState } from "react";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
-import { stackedThreadToast, toastManager } from "../ui/toast";
+import { toastResultFailure } from "../../lib/forkFailureToast";
 
 type ErrorItem = Pick<
   Extract<OrchestrationV2TurnItem, { readonly type: "error" }>,
@@ -57,16 +53,7 @@ function RecreateWorktreeButton(props: {
             input: { threadId: props.threadRef.threadId, runId, creationSource: "web" },
           });
           setBusy(false);
-          if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-            const error = squashAtomCommandFailure(result);
-            toastManager.add(
-              stackedThreadToast({
-                type: "error",
-                title: "Couldn't recreate the worktree",
-                description: error instanceof Error ? error.message : "An error occurred.",
-              }),
-            );
-          }
+          toastResultFailure("Couldn't recreate the worktree")(result);
         }}
       >
         <GitBranchPlusIcon aria-hidden />

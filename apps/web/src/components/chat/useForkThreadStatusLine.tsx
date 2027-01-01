@@ -3,10 +3,6 @@ import {
   forkEffectiveSnoozed,
   forkThreadWokeAt,
 } from "@t3tools/client-runtime/state/fork-terminal-threads";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -23,8 +19,8 @@ import { formatRelativeTimeUntilLabel } from "../../timestampFormat";
 import { useUiStateStore } from "../../uiStateStore";
 import { isThreadWokeUnseen } from "../ChatView.logic";
 import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
-import { stackedThreadToast, toastManager } from "../ui/toast";
 import { SettledThreadStatusLine, ThreadStatusLine } from "./ThreadStatusLine";
+import { toastResultFailure } from "../../lib/forkFailureToast";
 
 /**
  * Fork: the line that shows the snoozed, settled or woke state of a terminal thread, and lets the
@@ -60,16 +56,7 @@ export function useForkThreadStatusLine(input: {
       environmentId: threadRef.environmentId,
       input: { threadId: threadRef.threadId, reason: "user" },
     });
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const error = squashAtomCommandFailure(result);
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: failureTitle,
-          description: error instanceof Error ? error.message : "An error occurred.",
-        }),
-      );
-    }
+    toastResultFailure(failureTitle)(result);
     setBusyThreadKey((current) => (current === threadKey ? null : current));
   };
 

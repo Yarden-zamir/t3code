@@ -71,12 +71,12 @@ import { focusLevel } from "../focusLevels/focusLevels";
 import { Button } from "../ui/button";
 import { Select, SelectGroup, SelectGroupLabel, SelectItem, SelectPopup } from "../ui/select";
 import { Spinner } from "../ui/spinner";
-import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ComposerControl, ComposerSelectControl } from "./ComposerControl";
 import { useComposerMenuProps } from "./composerEventScope";
 import { composerMainSurfaceClassName } from "./ComposerSurface";
 import { WorktreeSetupCard } from "./WorktreeSetupCard";
+import { toastResultFailure } from "../../lib/forkFailureToast";
 
 /** A command that runs this long is a program (an editor, a dev server), not a typo. */
 const LONG_RUNNING_COMMAND_MS = 1_000;
@@ -550,15 +550,7 @@ export function ForkDraftTerminalComposer(props: {
     if (created._tag === "Failure") {
       // The next command tries again.
       promotion.current = "idle";
-      if (isAtomCommandInterrupted(created)) return;
-      const error = squashAtomCommandFailure(created);
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: "Could not open the terminal thread",
-          description: error instanceof Error ? error.message : "An error occurred.",
-        }),
-      );
+      toastResultFailure("Could not open the terminal thread")(created);
       return;
     }
     promotion.current = "promoted";

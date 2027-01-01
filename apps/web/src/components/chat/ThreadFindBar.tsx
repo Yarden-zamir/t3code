@@ -5,6 +5,7 @@ import {
   useState,
   type KeyboardEvent,
   type Ref,
+  type ComponentProps,
 } from "react";
 import { T, useGT } from "gt-react";
 import { ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-react";
@@ -41,6 +42,29 @@ interface ThreadFindBarProps {
 }
 
 export const THREAD_FIND_BAR_RESERVED_HEIGHT = 36 + THREAD_DETAILS_CARD_GAP;
+
+/** Fork: a button of the bar with its key in a tooltip, named `tip` or like the button. */
+function FindBarButton({
+  keys,
+  tip,
+  children,
+  ...button
+}: ComponentProps<typeof Button> & {
+  readonly keys: ReadonlyArray<string>;
+  readonly tip?: string;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<Button {...button} />}>{children}</TooltipTrigger>
+      <TooltipPopup>
+        {tip ?? button["aria-label"]}{" "}
+        {keys.map((key) => (
+          <Kbd key={key}>{key}</Kbd>
+        ))}
+      </TooltipPopup>
+    </Tooltip>
+  );
+}
 
 export function ThreadFindBar(props: ThreadFindBarProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -134,60 +158,36 @@ export function ThreadFindBar(props: ThreadFindBarProps) {
               <T>Retry</T>
             </Button>
           ) : null}
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={gt`Previous match`}
-                  disabled={navigationDisabled}
-                  onClick={() => props.onStep(-1)}
-                />
-              }
-            >
-              <ChevronUpIcon />
-            </TooltipTrigger>
-            <TooltipPopup>
-              {gt`Previous match`} <Kbd>⇧</Kbd>
-              <Kbd>↵</Kbd>
-            </TooltipPopup>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={gt`Next match`}
-                  disabled={navigationDisabled}
-                  onClick={() => props.onStep(1)}
-                />
-              }
-            >
-              <ChevronDownIcon />
-            </TooltipTrigger>
-            <TooltipPopup>
-              {gt`Next match`} <Kbd>↵</Kbd>
-            </TooltipPopup>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={gt`Close find`}
-                  onClick={props.onClose}
-                />
-              }
-            >
-              <XIcon />
-            </TooltipTrigger>
-            <TooltipPopup>
-              {gt({ context: "verb, closes the find bar" })`Close`} <Kbd>Esc</Kbd>
-            </TooltipPopup>
-          </Tooltip>
+          <FindBarButton
+            size="icon-xs"
+            variant="ghost"
+            aria-label={gt`Previous match`}
+            disabled={navigationDisabled}
+            onClick={() => props.onStep(-1)}
+            keys={["⇧", "↵"]}
+          >
+            <ChevronUpIcon />
+          </FindBarButton>
+          <FindBarButton
+            size="icon-xs"
+            variant="ghost"
+            aria-label={gt`Next match`}
+            disabled={navigationDisabled}
+            onClick={() => props.onStep(1)}
+            keys={["↵"]}
+          >
+            <ChevronDownIcon />
+          </FindBarButton>
+          <FindBarButton
+            size="icon-xs"
+            variant="ghost"
+            aria-label={gt`Close find`}
+            onClick={props.onClose}
+            keys={["Esc"]}
+            tip={gt({ context: "verb, closes the find bar" })`Close`}
+          >
+            <XIcon />
+          </FindBarButton>
         </InputGroupAddon>
       </InputGroup>
     </div>
