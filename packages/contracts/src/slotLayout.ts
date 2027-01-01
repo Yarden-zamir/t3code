@@ -106,33 +106,12 @@ export const THREAD_CARD_ELEMENTS = [
 ] as const;
 export type ThreadCardElement = (typeof THREAD_CARD_ELEMENTS)[number];
 
+export type MobileThreadCardElement = Exclude<ThreadCardElement, "draft" | "terminal">;
+
 /** The mobile row has no terminal or composer draft data, so it offers fewer elements. */
-export const MOBILE_THREAD_CARD_ELEMENTS = [
-  "favicon",
-  "project",
-  "branch",
-  "title",
-  "pin",
-  "status",
-  "hostPressure",
-  "pullRequest",
-  "issues",
-  "machine",
-  "providers",
-  "model",
-  "access",
-  "plan",
-  "backgroundTasks",
-  "subagents",
-  "goal",
-  "lineage",
-  "limitReset",
-  "error",
-  "unread",
-  "age",
-  "messageCount",
-] as const satisfies ReadonlyArray<ThreadCardElement>;
-export type MobileThreadCardElement = (typeof MOBILE_THREAD_CARD_ELEMENTS)[number];
+export const MOBILE_THREAD_CARD_ELEMENTS = THREAD_CARD_ELEMENTS.filter(
+  (element): element is MobileThreadCardElement => element !== "draft" && element !== "terminal",
+);
 
 /** The title names the thread, and the status slot hosts the settle and snooze controls. */
 export const REQUIRED_THREAD_CARD_ELEMENTS = [

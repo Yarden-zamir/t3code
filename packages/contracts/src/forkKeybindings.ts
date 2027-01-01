@@ -36,7 +36,6 @@ export const SIDEBAR_TAB_JUMP_KEYBINDING_COMMANDS = [
   "sidebar.tab.8",
   "sidebar.tab.9",
 ] as const;
-export type SidebarTabJumpKeybindingCommand = (typeof SIDEBAR_TAB_JUMP_KEYBINDING_COMMANDS)[number];
 
 export const FORK_KEYBINDING_COMMANDS = [
   "focus.up",

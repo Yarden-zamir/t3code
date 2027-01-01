@@ -39,7 +39,7 @@ options.
 | `uv run .agents/skills/fork-repair/scripts/fork_tests.py`                   | Run the fork tests in chunks of 20 (`--chunk <n>`). A chunk that runs out of memory (exit 137) runs again once in smaller chunks. Prints one re-run command.                                                                                                                                                                                                                                                               |
 | `uv run .agents/skills/fork-repair/scripts/fork_tests.py --files <file>`    | Run the test files listed in a file, for example the `failed.txt` of an earlier run.                                                                                                                                                                                                                                                                                                                                       |
 | `uv run .agents/skills/fork-repair/scripts/fork_tests.py --exclude <path>`  | Skip the test files under a path prefix. `--only <path>` keeps only those files. Both repeat, and both also apply to `--files`.                                                                                                                                                                                                                                                                                            |
-| `uv run .agents/skills/fork-repair/scripts/checks.py`                       | Run the install, `vp run check` (format, lint and type errors of the whole workspace), the migration check, the adopted pull request check and `vp run i18n:check`. On a `fork-fix/` branch, then run `vp run fork:check`. On a `fork-sync/` branch, then run `vp run knip:check` and list the active upstream workflows with their `gh workflow disable` commands.                                                        |
+| `uv run .agents/skills/fork-repair/scripts/checks.py`                       | Run the install, `vp run check` (format, lint and type errors of the whole workspace), the migration check and `vp run i18n:check`. On a `fork-fix/` branch, then run `vp run fork:check`. On a `fork-sync/` branch, then run `vp run knip:check` and list the active upstream workflows with their `gh workflow disable` commands.                                                                                        |
 
 - `worktree.py` reads the container (the folder that holds `.bare/`) from git, so it works on every machine.
 - `fork_tests.py` selects the fork tests that [Fork merge](../../../docs/fork/operations.md#fork-merge) describes. It isolates
@@ -63,19 +63,6 @@ options.
   `git fetch --no-tags upstream main` first.
 - The scripts call the existing `scripts/fork-*.ts` tools. They only run steps in order and
   report results.
-- When an adopted pull request gets a new head, compare it with the listed one:
-  `git range-diff <old base>..<old head> <new base>..<new head>`. A rebase head often carries
-  only lint and API fixes. For an adopted file that the fork does not change, take the new
-  head's version: keeping the fork side drops those fixes. Never take its migrations.
-- A rebased head conflicts only because its base moved. Keep the fork side of each conflict
-  (`git checkout --ours --pathspec-from-file=<list>`), then read `git diff --cached --stat HEAD`.
-  It shows what the merge still adds:
-  - a migration the fork left out: remove its file and its line in the migration test;
-  - a hunk that repeats code fork main already has, such as a field or a test that the fork
-    keeps in a `.fork.test.ts` file: restore that file with `git checkout HEAD -- <file>`;
-  - the commits that changed in the range diff: apply them, for example with
-    `git diff <old head> <new head> -- <files> > <patch>` and `git apply --3way --index <patch>`.
-
 - `apps/server/src/provider/agentContextBudget.json` is upstream's budget, and the fork never
   edits it, so a merge takes upstream's version without a conflict.
   `agentContextBudget.fork.json` beside it holds what the fork tools and instructions add to each

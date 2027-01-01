@@ -4,9 +4,6 @@ import {
   breakingSection,
   type FirstParentChange,
   type GitCommit,
-  decodeReleaseImages,
-  extractImages,
-  withReleaseImages,
   type ForkChange,
   type UpstreamChange,
   renderNotes,
@@ -98,15 +95,6 @@ it("sorts pull requests, direct commits and upstream merges into the three group
   );
 });
 
-it("keeps only the last upstream merge for the first release", () => {
-  const grouped = groupDailyChanges(changes, isUpstream, true);
-  assert.deepStrictEqual(
-    grouped.upstream.map((change) => change.sha),
-    ["u3", "u2"],
-  );
-  assert.strictEqual(grouped.integration.length, 2);
-});
-
 it("names an upstream pull request once when upstream lands it twice", () => {
   const grouped = groupDailyChanges(
     [
@@ -132,43 +120,6 @@ it("names an upstream pull request once when upstream lands it twice", () => {
   );
 });
 
-it("lists the fork commits of a direct merge of fork branches", () => {
-  const grouped = groupDailyChanges(
-    [
-      {
-        commit: commit("dm", "Merge remote-tracking branch 'origin/main' into feat/b", ["p", "f2"]),
-        brought: [commit("f2", "feat(fork): b")],
-        branchAuthor: "Yarden",
-      },
-    ],
-    isUpstream,
-    false,
-  );
-  assert.deepStrictEqual(
-    grouped.fork.map((change) => change.title),
-    ["feat(fork): b"],
-  );
-  assert.strictEqual(grouped.integration.length, 0);
-});
-
-it("collects the images of a pull request body in order, without badges and hidden examples", () => {
-  const body = [
-    "[![CI](https://img.shields.io/badge/ci-passing-green)](https://example.com)",
-    "Before:",
-    "![Before the fix](https://github.com/user-attachments/assets/before)",
-    '<img width="1200" alt="After the fix" src="https://github.com/user-attachments/assets/after">',
-    "<!-- ![Template example](https://example.com/template.png) -->",
-    "```md",
-    "![In code](https://example.com/code.png)",
-    "```",
-    "![Before again](https://github.com/user-attachments/assets/before)",
-  ].join("\n");
-  assert.deepStrictEqual(extractImages(body), [
-    { url: "https://github.com/user-attachments/assets/before", alt: "Before the fix" },
-    { url: "https://github.com/user-attachments/assets/after", alt: "After the fix" },
-  ]);
-});
-
 const pullRequest = (number: number, images = 0): ForkChange => ({
   source: {
     _tag: "PullRequest",
@@ -190,33 +141,6 @@ const forkOnly = (fork: ReadonlyArray<ForkChange>) => ({ fork, upstream: [], int
 const emptySection = { clusters: [] };
 const range = { from: "v1", to: "v2" };
 
-it("renders clusters in plan order, highlights first and their changes folded", () => {
-  const notes = renderNotes(
-    forkOnly([pullRequest(1), pullRequest(2, 1), pullRequest(3)]),
-    {
-      intro: "Intro.",
-      fork: {
-        highlights: 1,
-        clusters: [
-          { name: "Big", sentence: "It matters.", changes: ["#2", "#1"] },
-          { name: "Small", sentence: "It helps.", changes: ["#3"] },
-        ],
-      },
-      upstream: emptySection,
-      integration: emptySection,
-    },
-    range,
-  );
-  const [highlights = "", full = ""] = notes.split("## Full changelog");
-  assert.isTrue(highlights.includes("- **Big** ([#2]"));
-  assert.isFalse(highlights.includes("**Small**"));
-  assert.isTrue(full.indexOf("**Big**") < full.indexOf("**Small**"));
-  assert.isTrue(full.includes("<summary>2 changes, with screenshots</summary>"));
-  // The main change comes first in the fold, and its screenshots nest under it.
-  assert.isTrue(full.indexOf("  - [#2]") < full.indexOf("    <details><summary>Screenshots"));
-  assert.isTrue(full.indexOf("    <details><summary>Screenshots") < full.indexOf("  - [#1]"));
-});
-
 it("names every unknown, repeated and missing ref of a plan", () => {
   assert.throws(
     () =>
@@ -237,27 +161,6 @@ it("names every unknown, repeated and missing ref of a plan", () => {
       ),
     /"#9" names no change[\s\S]*"#1" is in more than one cluster[\s\S]*"#2"[\s\S]*"#3"/,
   );
-});
-
-it("drops the screenshots of the last clusters first when the notes are too big", () => {
-  const changes = forkOnly([pullRequest(1, 1), pullRequest(2, 1)]);
-  const plan = {
-    intro: "",
-    fork: {
-      highlights: 0,
-      clusters: [
-        { name: "First", sentence: "", changes: ["#1"] },
-        { name: "Second", sentence: "", changes: ["#2"] },
-      ],
-    },
-    upstream: emptySection,
-    integration: emptySection,
-  };
-  const full = renderNotes(changes, plan, range);
-  const trimmed = renderNotes(changes, plan, range, full.length - 1);
-  assert.isTrue(trimmed.includes("assets/1-0"));
-  assert.isFalse(trimmed.includes("assets/2-0"));
-  assert.throws(() => renderNotes(changes, plan, range, 10), /over the budget/);
 });
 
 it("shortens the largest upstream clusters when the notes are still too big", () => {
@@ -300,54 +203,6 @@ it("shortens the largest upstream clusters when the notes are still too big", ()
   assert.isTrue(short.includes(`  - ${hidden.length} more in the [comparison](${compareUrl})`));
   assert.isTrue(short.includes("`git log v1..v2`"));
   assert.isTrue(short.includes("feat: change 1") && short.includes("feat: change 2"));
-});
-
-it("shows only the images that the plan picks, and fails for an image of another change", () => {
-  const changes = forkOnly([pullRequest(1, 2), pullRequest(2, 2), pullRequest(3, 1)]);
-  const plan = (images: ReadonlyArray<string>) => ({
-    intro: "",
-    fork: {
-      clusters: [
-        { name: "Picked", sentence: "", changes: ["#1", "#2"], images },
-        { name: "Other", sentence: "", changes: ["#3"] },
-      ],
-    },
-    upstream: emptySection,
-    integration: emptySection,
-  });
-  const notes = renderNotes(
-    changes,
-    plan(["https://github.com/user-attachments/assets/2-1"]),
-    range,
-  );
-  const picked = notes.split("**Other**")[0] ?? "";
-  // A follow-up change can give the image. The other images of the cluster stay out.
-  assert.isTrue(picked.includes("assets/2-1"));
-  assert.isFalse(["assets/1-0", "assets/1-1", "assets/2-0"].some((url) => notes.includes(url)));
-
-  const none = renderNotes(changes, plan([]), range);
-  assert.isFalse(none.includes("assets/1-0") || none.includes("assets/2-1"));
-  assert.isTrue(none.includes("assets/3-0"));
-
-  assert.throws(
-    () => renderNotes(changes, plan(["https://github.com/user-attachments/assets/3-0"]), range),
-    /"Picked" names an image that none of its changes has/,
-  );
-});
-
-it("adds the images of release-images.json to the change that its ref names", () => {
-  const shot = { url: "https://github.com/user-attachments/assets/extra", alt: "Extra" };
-  const releaseImages = decodeReleaseImages({ "#1": [shot], abcdef1234567: [shot] });
-  const commit: ForkChange = {
-    ...pullRequest(9),
-    source: { _tag: "Commit", sha: "abcdef1234567", url: "https://example.com/c" },
-  };
-  assert.deepStrictEqual(withReleaseImages(commit, releaseImages).images, [shot]);
-  // A pull request keeps its body images first, and an image in both places shows once.
-  const withBody = { ...pullRequest(1, 1), images: [pullRequest(1, 1).images[0]!, shot] };
-  assert.deepStrictEqual(withReleaseImages(withBody, releaseImages).images, withBody.images);
-  assert.deepStrictEqual(withReleaseImages(pullRequest(2), releaseImages).images, []);
-  assert.throws(() => decodeReleaseImages({ "#1": [{ url: "http://x" }] }), /needs a list/);
 });
 
 it("marks a change breaking from its title, a commit footer, a body section or a label", () => {

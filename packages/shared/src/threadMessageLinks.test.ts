@@ -80,26 +80,17 @@ describe("messageLinkStep", () => {
     historyExhausted: false,
   };
 
-  it("waits for the sync and any history load before it decides", () => {
-    expect(messageLinkStep({ ...missingFromLoadedPage, synced: false })).toBe("wait");
-    expect(messageLinkStep({ ...missingFromLoadedPage, historyLoading: true })).toBe("wait");
-    expect(messageLinkStep({ ...missingFromLoadedPage, shown: true, synced: false })).toBe("wait");
-  });
-
-  it("scrolls to a shown message", () => {
-    expect(messageLinkStep({ ...missingFromLoadedPage, shown: true })).toBe("scroll");
-  });
-
-  it("opens the fold that hides a loaded message once, then reports it missing", () => {
-    expect(messageLinkStep({ ...missingFromLoadedPage, loaded: true, canExpand: true })).toBe(
-      "expand",
-    );
-    expect(messageLinkStep({ ...missingFromLoadedPage, loaded: true })).toBe("missing");
-  });
-
-  it("loads earlier history until it runs out, then reports the message missing", () => {
-    expect(messageLinkStep(missingFromLoadedPage)).toBe("load");
-    expect(messageLinkStep({ ...missingFromLoadedPage, hasMoreHistory: false })).toBe("missing");
-    expect(messageLinkStep({ ...missingFromLoadedPage, historyExhausted: true })).toBe("missing");
+  it.each([
+    [{ synced: false }, "wait"],
+    [{ historyLoading: true }, "wait"],
+    [{ shown: true, synced: false }, "wait"],
+    [{ shown: true }, "scroll"],
+    [{ loaded: true, canExpand: true }, "expand"],
+    [{ loaded: true }, "missing"],
+    [{}, "load"],
+    [{ hasMoreHistory: false }, "missing"],
+    [{ historyExhausted: true }, "missing"],
+  ] as const)("for %j is %s", (state, step) => {
+    expect(messageLinkStep({ ...missingFromLoadedPage, ...state })).toBe(step);
   });
 });

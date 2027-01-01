@@ -107,7 +107,7 @@ Start of a run:
 
 0. Call `list_thread_pull_requests`. Every open pull request linked to the thread came from an earlier run of the same thread, also when the fresh session does not remember it. A `fork-sync/` branch is a sync in progress. A `fork-fix/` branch is a release or CI fix. Continue each one, keep it watched, and merge it under the rules below. Never unwatch or drop a linked open pull request. Escalate when you cannot finish it.
 1. Fetch `origin main` and `upstream main`.
-2. If fork main contains upstream main and `scripts/fork-adopted-upstream-prs.json` is empty, answer one line and stop. If the list has entries, `node scripts/fork-adopted-prs.ts sync` finds their new heads, so run steps 3 or 4. When the merge and the sync change nothing, remove the worktree, answer one line and stop. `node scripts/fork-adopted-prs.ts check` reads only local commits, so it does not find new heads.
+2. If fork main contains upstream main, answer one line and stop.
 3. If the pull request "chore(sync): merge pingdotgg/t3code main" is open, continue it. Do not open a second one. Merge `origin/main` into its branch, then `upstream/main`.
 4. Otherwise, run `uv run .agents/skills/fork-repair/scripts/worktree.py create sync`. In that worktree, merge `upstream/main` with the commit subject `chore(sync): merge pingdotgg/t3code main`. `scripts/fork-release-notes.ts` reads this subject.
 
@@ -115,7 +115,7 @@ The merge:
 
 - Resolve every conflict yourself. Keep the fork features and the upstream changes both working.
 - Take upstream's `apps/mobile` unchanged. It cannot conflict. If fork code does not compile with it, change the fork code, not that folder. See [The old phone app](fork/operations.md#the-old-phone-app).
-- Use the [fork-repair skill](../.agents/skills/fork-repair/SKILL.md) in this order: `shared_files.py`, `lockfile.py`, `route_tree.py`, `i18n.py`, then `node scripts/fork-adopted-prs.ts sync`, `checks.py` and `fork_tests.py`.
+- Use the [fork-repair skill](../.agents/skills/fork-repair/SKILL.md) in this order: `shared_files.py`, `lockfile.py`, `route_tree.py`, `i18n.py`, then `checks.py` and `fork_tests.py`.
 - Run `fork_tests.py` in chunks that each take less than 10 minutes.
 - Fix the fork tests that upstream API changes broke.
 - Keep upstream's `apps/server/src/provider/agentContextBudget.json` as the merge brings it. Update `agentContextBudget.fork.json` beside it as the skill says.
@@ -136,7 +136,7 @@ The pull request:
 
 Escalation:
 
-- Escalate when you are stuck, when the worktree is in a messy state, or at an owner decision. Owner decisions include an adopted pull request that upstream closed, a fork feature that upstream replaced, a label, and a push that these rules forbid.
+- Escalate when you are stuck, when the worktree is in a messy state, or at an owner decision. Owner decisions include a fork feature that upstream replaced, a label, and a push that these rules forbid.
 - To escalate, send one message to the orchestrator thread with `t3_thread_send`, mode `auto`. Start it with 🤖. Give the pull request link, the branch and the worktree, what you did, the exact error, and the question. Then end your turn. Leave the worktree as it is.
 - A run ends in one of four states: nothing to do, merged, pull request open and watched, or escalated. A run never ends in silence.
 

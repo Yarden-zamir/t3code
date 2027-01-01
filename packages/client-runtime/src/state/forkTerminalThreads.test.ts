@@ -23,122 +23,52 @@ const visited = "2026-10-23T10:00:00.000Z";
 const before = "2026-10-23T09:00:00.000Z";
 const after = "2026-10-23T11:00:00.000Z";
 
+const bell: TerminalAttention = { kind: "bell", at: after };
+const ended = (exitCode?: number | null, at = after): TerminalAttention => ({
+  kind: "finished",
+  at,
+  ...(exitCode === undefined ? {} : { exitCode }),
+});
+// The program that rang the bell ended later, and its end replaced the bell.
+const failedAfterBell: TerminalAttention = { ...ended(1), bellAt: after };
+const seenBell: TerminalAttention = { ...failedAfterBell, bellAt: before };
+
 describe("terminalThreadStatusLabel", () => {
-  it("maps session failure and start before attention", () => {
+  it.each<[string, Partial<TerminalThreadState>, string | null, (string | null)?]>([
+    [
+      "a failed session before a bell",
+      { status: "error", attention: bell, failedAt: after },
+      "Error",
+    ],
+    ["a failed session that was seen", { status: "error", failedAt: before }, null],
+    ["a start before a bell", { status: "starting", attention: bell }, "Connecting"],
+    ["a bell", { attention: bell }, "Awaiting Input"],
+    ["a bell of a running program", { attention: bell, running: true }, "Awaiting Input"],
+    ["a bell that was seen", { attention: { ...bell, at: before } }, null],
+    ["a bell before a failed end", { attention: failedAfterBell }, "Awaiting Input"],
+    ["the same while it runs", { attention: failedAfterBell, running: true }, "Awaiting Input"],
+    ["a failed end after a bell that was seen", { attention: seenBell }, "Error"],
+    ["the same while another runs", { attention: seenBell, running: true }, "Working"],
+    ["a running program", { attention: ended(1), running: true }, "Working"],
+    ["a failed end", { attention: ended(1) }, "Error"],
+    ["a good end", { attention: ended(0) }, "Completed"],
+    ["an end by a signal", { attention: ended(null) }, "Completed"],
+    ["an end of an older server", { attention: ended() }, "Completed"],
+    ["an end that was seen", { attention: ended(1, before) }, null],
+    ["an end in a thread that nobody opened", { attention: ended(5, before) }, "Error", null],
+  ])("shows %s", (_, state, label, visitedAt = visited) => {
     expect(
       terminalThreadStatusLabel(
-        {
-          status: "error",
-          attention: { kind: "bell", at: after },
-          running: false,
-          failedAt: after,
-        },
-        visited,
+        { status: "running", attention: null, running: false, failedAt: null, ...state },
+        visitedAt,
       ),
-    ).toBe("Error");
-    expect(
-      terminalThreadStatusLabel(
-        { status: "starting", attention: null, running: false, failedAt: null },
-        visited,
-      ),
-    ).toBe("Connecting");
+    ).toBe(label);
   });
 
-  it("maps unseen attention to a pill and seen attention to none", () => {
-    const running = (kind: "bell" | "finished", at: string) =>
-      terminalThreadStatusLabel(
-        { status: "running", attention: { kind, at }, running: false, failedAt: null },
-        visited,
-      );
-    expect(running("bell", after)).toBe("Awaiting Input");
-    expect(running("finished", after)).toBe("Completed");
-    expect(running("bell", before)).toBeNull();
-  });
-
-  it("maps an unseen program end to Error for a non-zero exit code and to Completed otherwise", () => {
-    const finished = (exitCode: number | null | undefined, at = after) =>
-      terminalThreadStatusLabel(
-        {
-          status: "running",
-          attention: { kind: "finished", at, ...(exitCode === undefined ? {} : { exitCode }) },
-          running: false,
-          failedAt: null,
-        },
-        visited,
-      );
-    expect(finished(1)).toBe("Error");
-    expect(finished(0)).toBe("Completed");
-    expect(finished(null)).toBe("Completed");
-    expect(finished(undefined)).toBe("Completed");
-    expect(finished(1, before)).toBeNull();
-  });
-
-  it("treats everything as unseen for a thread that nobody opened", () => {
-    expect(
-      terminalThreadStatusLabel(
-        {
-          status: "running",
-          attention: { kind: "finished", at: before, exitCode: 5 },
-          running: false,
-          failedAt: null,
-        },
-        null,
-      ),
-    ).toBe("Error");
-  });
-
-  it("shows a running program as Working, below a bell that asks for input", () => {
-    const state = (running: boolean, kind: "bell" | "finished") =>
-      terminalThreadStatusLabel(
-        { status: "running", attention: { kind, at: after, exitCode: 1 }, running, failedAt: null },
-        visited,
-      );
-    expect(state(true, "finished")).toBe("Working");
-    expect(state(true, "bell")).toBe("Awaiting Input");
-    expect(state(false, "finished")).toBe("Error");
-  });
-
-  it("shows a failed start until the user visits the thread after it", () => {
-    const failed = (failedAt: string) =>
-      terminalThreadStatusLabel(
-        { status: "error", attention: null, running: false, failedAt },
-        visited,
-      );
-    expect(failed(after)).toBe("Error");
-    expect(failed(before)).toBeNull();
+  it("dates a failed start by the last change of the terminal", () => {
     expect(
       terminalThreadState(summary("shell", { status: "error", updatedAt: after })),
     ).toMatchObject({ failedAt: after });
-  });
-
-  it("shows nothing for a thread without terminal state", () => {
-    expect(terminalThreadStatusLabel(undefined, visited)).toBeNull();
-  });
-
-  it("orders the states: session error, start, unseen bell, running program, unseen end", () => {
-    const label = (state: Partial<TerminalThreadState>) =>
-      terminalThreadStatusLabel(
-        { status: "running", attention: null, running: false, failedAt: null, ...state },
-        visited,
-      );
-    const bell: TerminalAttention = { kind: "bell", at: after };
-    // The program that rang the bell ended later, and its end replaced the bell.
-    const failedAfterBell: TerminalAttention = {
-      kind: "finished",
-      at: after,
-      exitCode: 1,
-      bellAt: after,
-    };
-    expect(label({ status: "error", attention: bell, failedAt: after })).toBe("Error");
-    expect(label({ status: "starting", attention: bell })).toBe("Connecting");
-    expect(label({ attention: bell, running: true })).toBe("Awaiting Input");
-    expect(label({ attention: failedAfterBell })).toBe("Awaiting Input");
-    expect(label({ attention: failedAfterBell, running: true })).toBe("Awaiting Input");
-    // A visit after the bell clears Input, and the end after the visit shows.
-    expect(label({ attention: { ...failedAfterBell, bellAt: before } })).toBe("Error");
-    expect(label({ attention: { ...failedAfterBell, bellAt: before }, running: true })).toBe(
-      "Working",
-    );
   });
 });
 
@@ -263,26 +193,10 @@ describe("forkEffectiveSnoozed", () => {
     };
   };
 
-  it("wakes a snoozed terminal thread on a bell or a failed program after the snooze", () => {
-    expect(snooze({ kind: "bell", at: after })).toEqual({ snoozed: false, wokeAt: after });
-    expect(snooze({ kind: "finished", at: after, exitCode: 2 })).toEqual({
-      snoozed: false,
-      wokeAt: after,
-    });
-  });
-
-  it("wakes it for a program that ended after the snooze, like a finished agent run", () => {
-    expect(snooze({ kind: "finished", at: after, exitCode: 0 })).toEqual({
-      snoozed: false,
-      wokeAt: after,
-    });
-  });
-
-  it("keeps it asleep for attention from before the snooze", () => {
-    expect(snooze({ kind: "bell", at: before })).toEqual({ snoozed: true, wokeAt: null });
-    expect(snooze({ kind: "finished", at: before, exitCode: 1 })).toEqual({
-      snoozed: true,
-      wokeAt: null,
-    });
+  it("wakes a terminal thread on a bell or an ended program after the snooze only", () => {
+    for (const attention of [bell, ended(2), ended(0)]) {
+      expect(snooze(attention)).toEqual({ snoozed: false, wokeAt: after });
+      expect(snooze({ ...attention, at: before })).toEqual({ snoozed: true, wokeAt: null });
+    }
   });
 });
