@@ -474,16 +474,16 @@ The rules for what the panel may capture are Kotlin. `./gradlew :app:testRelease
 ## Android emulator on a Mac
 
 1. Use the T3 Device panel first: `device_list`, then `device_open`. Follow its returned AgentDevice command and target arguments.
-2. If it reports "Android unavailable", raise the [tool blocker](#tool-blockers) before any fallback. The app can lack `ANDROID_HOME`. Set it, then restart the T3 desktop app with the owner's approval:
+2. If it reports "Android unavailable", raise the [tool blocker](#tool-blockers) before any fallback. On bigMac, the SDK with its tools is at `~/Library/Android/sdk`, where T3 Code looks by itself. If the app still misses it, set `ANDROID_HOME`, then restart the T3 desktop app with the owner's approval:
 
    ```sh
-   launchctl setenv ANDROID_HOME /opt/homebrew/share/android-commandlinetools
+   launchctl setenv ANDROID_HOME "$HOME/Library/Android/sdk"
    ```
 
 3. For Gradle and native-client builds, set both SDK variables. Put the worktree's `vp` folder on PATH:
 
    ```sh
-   export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
+   export ANDROID_HOME="$HOME/Library/Android/sdk"
    export ANDROID_SDK_ROOT="$ANDROID_HOME"
    export PATH="$PWD/node_modules/.bin:$PATH"
    ```
