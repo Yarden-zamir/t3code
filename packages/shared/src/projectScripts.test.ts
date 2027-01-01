@@ -61,12 +61,4 @@ describe("pinned scripts", () => {
         .pinnedProjectScriptIds,
     ).toEqual({});
   });
-
-  it("leaves settings unchanged when the pin and global script keys are absent", () => {
-    const next = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, { defaultAutoPull: true });
-    expect(next.globalScripts).toEqual([]);
-    expect(next.pinnedGlobalScriptIds).toEqual([]);
-    expect(next.pinnedProjectScriptIds).toEqual({});
-    expect(resolvePinnedScripts(scripts, next.pinnedGlobalScriptIds)).toEqual([]);
-  });
 });

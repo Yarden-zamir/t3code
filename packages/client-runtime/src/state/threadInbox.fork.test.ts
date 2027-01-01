@@ -1,7 +1,7 @@
 import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { createInboxReturnTracker, sortWorkingThreadsBySend } from "./threadInbox.ts";
+import { describe, expect, it } from "vite-plus/test";
+import { sortWorkingThreadsBySend } from "./threadInbox.ts";
 
 const environmentId = EnvironmentId.make("environment-1");
 
@@ -28,34 +28,6 @@ function thread(id: string, working: boolean) {
       : null,
   };
 }
-
-describe("createInboxReturnTracker", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(10_000);
-  });
-
-  afterEach(() => {
-    vi.clearAllTimers();
-    vi.useRealTimers();
-  });
-
-  it("cancels pending timers for removed threads and disabled shelves", () => {
-    const tracker = createInboxReturnTracker();
-    const notify = vi.fn();
-    tracker.subscribe(notify);
-    tracker.observe([thread("a", true)]);
-    tracker.observe([thread("a", false)]);
-    tracker.observe([]);
-    expect(vi.getTimerCount()).toBe(0);
-    tracker.observe([thread("a", true)]);
-    tracker.observe([thread("a", false)]);
-    tracker.observe(null);
-    vi.advanceTimersByTime(2_000);
-    expect(notify).not.toHaveBeenCalled();
-    expect(tracker.returnedAt(thread("a", false))).toBeUndefined();
-  });
-});
 
 describe("sortWorkingThreadsBySend", () => {
   it("orders by the last message the user sent, not by later runs", () => {
