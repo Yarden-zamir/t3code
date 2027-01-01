@@ -8,7 +8,7 @@ import { updateClientSettings, useClientSettings } from "../../hooks/useSettings
 import { BoundedIntegerInput } from "./BoundedIntegerInput";
 import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
-import { ClientSettingReset, ClientSwitchRow } from "./ForkSwitchRow";
+import { useClientSettingReset, ClientSwitchRow } from "./ForkSwitchRow";
 
 const selectSeconds = (settings: ClientSettings) => settings.inAppNotificationSeconds;
 
@@ -21,12 +21,10 @@ export function InAppNotificationSettingsRows() {
       <SettingsRow
         {...searchableSetting("in-app-notification-seconds")}
         description="Seconds that an in-app notification shows. The time stops while the pointer is on it."
-        resetAction={
-          <ClientSettingReset
-            setting="inAppNotificationSeconds"
-            label="Reset in-app notification time to default"
-          />
-        }
+        resetAction={useClientSettingReset(
+          "inAppNotificationSeconds",
+          "Reset in-app notification time to default",
+        )}
         control={
           <BoundedIntegerInput
             value={seconds}

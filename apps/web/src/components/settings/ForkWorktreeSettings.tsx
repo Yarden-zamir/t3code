@@ -7,7 +7,7 @@ import {
   useScopedSettingsMixed,
   useUpdateScopedSettings,
 } from "./useScopedSettings";
-import { ScopedSettingReset, ScopedSwitchRow } from "./ForkSwitchRow";
+import { useScopedSettingReset, ScopedSwitchRow } from "./ForkSwitchRow";
 
 export function RestoreWorktreesSettingsRow() {
   return (
@@ -33,12 +33,10 @@ export function WorktreeArtifactSettingsRows() {
       {...searchableSetting("worktree-artifact-eviction")}
       serverScoped
       settingKeys={["worktreeArtifactsAfterDays"]}
-      resetAction={
-        <ScopedSettingReset
-          setting="worktreeArtifactsAfterDays"
-          label="Reset evict worktree artifacts to default"
-        />
-      }
+      resetAction={useScopedSettingReset(
+        "worktreeArtifactsAfterDays",
+        "Reset evict worktree artifacts to default",
+      )}
       description="Delete ignored build outputs and dependencies of worktrees inactive this many days, or settled a minute. Skips shared or busy worktrees and projects without setup. Setup restores them later."
       control={
         <span className="flex items-center gap-2">

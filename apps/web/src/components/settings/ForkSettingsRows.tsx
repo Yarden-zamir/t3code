@@ -11,7 +11,7 @@ import { isElectron } from "../../env";
 import { useClientSettings } from "../../hooks/useSettings";
 import { BackgroundNetworkBlockedNotice } from "./BackgroundNetworkSettings";
 import { BoundedIntegerInput } from "./BoundedIntegerInput";
-import { ClientSwitchRow, ScopedSettingReset, ScopedSwitchRow } from "./ForkSwitchRow";
+import { ClientSwitchRow, useScopedSettingReset, ScopedSwitchRow } from "./ForkSwitchRow";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { SettingResetButton, SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
@@ -196,9 +196,7 @@ export function ForkUpdateModeSettingsRow() {
       settingKeys={["forkUpdateMode"]}
       description="Install the newest fork release when no agent or terminal program runs. The desktop app and the background service follow it. Off: only the update button, t3 update or kitshn install-update."
       status={<BackgroundNetworkBlockedNotice contact="appUpdates" />}
-      resetAction={
-        <ScopedSettingReset setting="forkUpdateMode" label="Reset automatic updates to default" />
-      }
+      resetAction={useScopedSettingReset("forkUpdateMode", "Reset automatic updates to default")}
       control={
         <ScopedSwitch
           settingKeys={["forkUpdateMode"]}

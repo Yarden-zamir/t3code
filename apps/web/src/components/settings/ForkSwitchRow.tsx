@@ -36,38 +36,26 @@ interface SwitchRowProps<Key> {
 const serverKeys = (setting: keyof UnifiedSettings) =>
   setting in DEFAULT_SERVER_SETTINGS ? [setting as keyof ServerSettings] : [];
 
-/** Fork: the reset button of a simple setting, while it is not at its default. */
-export function ClientSettingReset(props: {
-  readonly setting: keyof ClientSettings;
-  readonly label: string;
-}) {
-  const { setting } = props;
+/** Fork: the reset button of a simple setting, or null at its default: a row keeps room for one. */
+export function useClientSettingReset(setting: keyof ClientSettings, label: string): ReactNode {
   const fallback = DEFAULT_CLIENT_SETTINGS[setting];
-  if (useClientSettings((settings) => settings[setting]) === fallback) return null;
-  return (
+  const isDefault = useClientSettings((settings) => settings[setting]) === fallback;
+  return isDefault ? null : (
     <SettingResetButton
-      ariaLabel={props.label}
+      ariaLabel={label}
       onClick={() => void updateClientSettings({ [setting]: fallback })}
     />
   );
 }
 
-/** Fork: `ClientSettingReset` for the selected settings scope. */
-export function ScopedSettingReset(props: {
-  readonly setting: keyof UnifiedSettings;
-  readonly label: string;
-}) {
-  const { setting } = props;
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const mixed = useScopedSettingsMixed(serverKeys(setting));
+/** Fork: `useClientSettingReset` for the selected settings scope. */
+export function useScopedSettingReset(setting: keyof UnifiedSettings, label: string): ReactNode {
   const fallback = DEFAULT_UNIFIED_SETTINGS[setting];
-  if (!mixed && settings[setting] === fallback) return null;
-  return (
-    <SettingResetButton
-      ariaLabel={props.label}
-      onClick={() => updateSettings({ [setting]: fallback })}
-    />
+  const isDefault = useScopedSettings((settings) => settings[setting]) === fallback;
+  const mixed = useScopedSettingsMixed(serverKeys(setting));
+  const updateSettings = useUpdateScopedSettings();
+  return !mixed && isDefault ? null : (
+    <SettingResetButton ariaLabel={label} onClick={() => updateSettings({ [setting]: fallback })} />
   );
 }
 
@@ -81,7 +69,7 @@ export function ClientSwitchRow(props: SwitchRowProps<SwitchKey<ClientSettings>>
       {...row}
       description={props.description}
       status={props.status}
-      resetAction={<ClientSettingReset setting={setting} label={props.resetLabel} />}
+      resetAction={useClientSettingReset(setting, props.resetLabel)}
       control={
         <Switch
           checked={checked}
@@ -110,7 +98,7 @@ export function ScopedSwitchRow(props: SwitchRowProps<SwitchKey<UnifiedSettings>
       settingKeys={settingKeys}
       description={props.description}
       status={props.status}
-      resetAction={<ScopedSettingReset setting={setting} label={props.resetLabel} />}
+      resetAction={useScopedSettingReset(setting, props.resetLabel)}
       control={
         <ScopedSwitch
           settingKeys={settingKeys}

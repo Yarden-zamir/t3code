@@ -7,7 +7,7 @@ import { ScopedSwitch } from "./ScopedSwitch";
 import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
-import { ScopedSettingReset } from "./ForkSwitchRow";
+import { useScopedSettingReset } from "./ForkSwitchRow";
 
 const SETTING_KEYS = ["kitshnMcpOAuthAddress"] as const;
 
@@ -49,12 +49,10 @@ export function KitshnMcpOAuthAddressSettingsRow() {
           >{gt`Set up or manage apps`}</Button>
         ) : null
       }
-      resetAction={
-        <ScopedSettingReset
-          setting="kitshnMcpOAuthAddress"
-          label={gt`Reset MCP OAuth address to default`}
-        />
-      }
+      resetAction={useScopedSettingReset(
+        "kitshnMcpOAuthAddress",
+        gt`Reset MCP OAuth address to default`,
+      )}
       control={
         <ScopedSwitch
           settingKeys={[...SETTING_KEYS]}

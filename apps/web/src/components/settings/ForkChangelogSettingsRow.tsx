@@ -7,7 +7,7 @@ import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
 import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
-import { ClientSettingReset } from "./ForkSwitchRow";
+import { useClientSettingReset } from "./ForkSwitchRow";
 
 const selectForkChangelogEnabled = (settings: ClientSettings) => settings.forkChangelogEnabled;
 
@@ -21,12 +21,7 @@ export function ForkChangelogSettingsRow() {
     <SettingsRow
       {...searchableSetting("fork-changelog")}
       description="Browse fork releases and their fork and upstream changes, see what upstream has that the fork does not, and the open pull request of the merge agent. Opens from here and from the update button."
-      resetAction={
-        <ClientSettingReset
-          setting="forkChangelogEnabled"
-          label="Reset fork changelog to default"
-        />
-      }
+      resetAction={useClientSettingReset("forkChangelogEnabled", "Reset fork changelog to default")}
       control={
         <div className="flex items-center gap-2">
           {enabled ? (

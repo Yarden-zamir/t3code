@@ -8,7 +8,7 @@ import { useClientSettings, updateClientSettings } from "../../hooks/useSettings
 import { BoundedIntegerInput } from "./BoundedIntegerInput";
 import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
-import { ClientSettingReset, ClientSwitchRow } from "./ForkSwitchRow";
+import { useClientSettingReset, ClientSwitchRow } from "./ForkSwitchRow";
 
 /** Fork: `keyboardFocusLevels`, Escape and arrow keys move focus between areas of the screen. */
 export function KeyboardFocusLevelsSettingsRow() {
@@ -56,12 +56,10 @@ export function TooltipShortcutLimitSettingsRow() {
     <SettingsRow
       {...searchableSetting("tooltip-shortcut-limit")}
       description="The most keys one tooltip shows. More show as +N; Settings → Keybindings lists them all."
-      resetAction={
-        <ClientSettingReset
-          setting="tooltipShortcutLimit"
-          label="Reset keys per tooltip to default"
-        />
-      }
+      resetAction={useClientSettingReset(
+        "tooltipShortcutLimit",
+        "Reset keys per tooltip to default",
+      )}
       control={
         <BoundedIntegerInput
           value={limit}

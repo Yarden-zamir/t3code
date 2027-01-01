@@ -16,7 +16,7 @@ import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
-import { ClientSettingReset } from "./ForkSwitchRow";
+import { useClientSettingReset } from "./ForkSwitchRow";
 
 const selectWebPushEnabled = (settings: ClientSettings) => settings.webPushEnabled;
 
@@ -32,6 +32,7 @@ export function WebPushSettingsRow() {
     subscribePushRegistrationFailure,
     readPushRegistrationFailure,
   );
+  const resetAction = useClientSettingReset("webPushEnabled", "Reset Web Push to default");
   if (!webPushSupported()) return null;
 
   const sendTest = async () => {
@@ -84,9 +85,7 @@ export function WebPushSettingsRow() {
           ) : null}
         </>
       }
-      resetAction={
-        <ClientSettingReset setting="webPushEnabled" label="Reset Web Push to default" />
-      }
+      resetAction={resetAction}
       control={
         <div className="flex items-center gap-2">
           {wanted ? (
