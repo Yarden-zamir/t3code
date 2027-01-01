@@ -3,7 +3,7 @@
 This is a personal, unofficial fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code). It follows upstream main, usually within a day. It is not affiliated with T3 Tools, Inc.
 
 - **Settings:** a fork feature that changes behavior, installs or restarts anything, changes access or needs setup starts off. A feature that only adds something starts on. Settings > Fork lists the fork settings, and a fork badge marks each fork row in the other Settings pages.
-- **More:** each line below links to its section in the [feature reference](docs/fork/features.md). [All fork documents](docs/fork.md) include the maintainer guides.
+- **More:** each line below links to its section in the [feature reference](docs/fork/features.md), which starts with a table of all features, where each works and its setting. [All fork documents](docs/fork.md) include the maintainer guides.
 - **Upstream:** the upstream README starts below the line. Its install commands and store links install upstream T3 Code, not this fork.
 
 ## Install the fork
@@ -38,6 +38,7 @@ The fork uses the same data folder as upstream, `~/.t3`, and gets its updates fr
 - **[Trusted sibling environments](docs/fork/features.md#trusted-sibling-environments):** one browser page pairs with and reaches the other hosts.
 - **[Block background network contact](docs/fork/features.md#block-background-network-contact):** one on/off switch per kind of contact that no user action starts. By default updates and kitshn are on, telemetry and T3 Connect off. The Welcome page shows the switches.
 - **[Quiet reconnect after restart](docs/fork/features.md#quiet-reconnect-after-restart):** right after the app starts, the composer waits before it warns that a server is reconnecting (off by default).
+- **[Connections while the Mac keychain waits](docs/fork/features.md#connections-while-the-mac-keychain-waits):** the desktop app works while macOS asks for the keychain password.
 - **[Credential prefixes and masking](docs/fork/features.md#credential-prefixes-and-masking):** pairing codes and access tokens carry a prefix that secret scanners find, and T3 masks them in threads and logs.
 
 **[kitshn](https://github.com/Yarden-zamir/kitshn)** connects the machines of one owner. Each line needs kitshn 3 on the machine.
@@ -62,7 +63,7 @@ The fork uses the same data folder as upstream, `~/.t3`, and gets its updates fr
 
 - **[Fork releases](docs/fork/features.md#fork-releases):** nightly desktop apps for macOS, Windows and Linux, and Linux server archives, from fork main.
 - **[Daily release](docs/fork/operations.md#daily-release):** at most once a day, the newest complete nightly becomes a release with highlighted notes. One with a Mac app goes first. A day without a new nightly has no release.
-- **[Nitro APK](docs/fork/features.md#nitro-apk):** T3 Nitro, the fork's phone app: a signed Android APK of fork main that installs next to the store app. It replaces the [old Android APK](docs/fork/features.md#old-android-apk), which gets no more updates.
+- **[Nitro APK](docs/fork/features.md#nitro-apk):** T3 Nitro, the fork's phone app: a signed Android APK of fork main that installs next to the store app. The Android app before it gets no more updates.
 - **[Updates](docs/fork/features.md#updates):** one install command per OS, and one update policy for the desktop app and the server: the newest release, when idle, automatic or manual.
 - **[Changelog](docs/fork/features.md#changelog):** a timeline of fork releases, the upstream commits that the fork does not have yet, and the open upstream merge.
 - **[Machine checks in t3 doctor](docs/fork/features.md#machine-checks-in-t3-doctor):** `t3 doctor` names conflicting `service.env` keys, missing provider executables, broken scheduled task dependencies and wrong file owners, with a fix for each.
@@ -92,6 +93,7 @@ The fork uses the same data folder as upstream, `~/.t3`, and gets its updates fr
 - **[Sidebar tabs](docs/fork/features.md#sidebar-tabs):** tabs above the sidebar list that hold threads, filled by drag or by rules.
 - **[Up next](docs/fork/features.md#up-next):** one key takes you through threads from every machine. Pick the next thread from a notification.
 - **[Waiting shelf](docs/fork/features.md#waiting-shelf):** threads that wait on other threads or background work get their own shelf under Working.
+- **[Scroll to message](docs/fork/features.md#scroll-to-message):** a pill at the top of a chat goes to the start of the last reply.
 - **[Message pins](docs/fork/features.md#message-pins):** pin messages, and list the pins in thread details and in the sidebar.
 - **[Pinned skills](docs/fork/features.md#pinned-skills):** a skill as a composer button with its own key, and skills in thread menus that send without opening the thread.
 - **[Thread addressing](docs/fork/features.md#thread-addressing):** thread links in chat show as attached-thread chips, each message has a link of its own, and a thread address from Slack or GitHub opens the desktop app (off by default).
@@ -100,7 +102,7 @@ The fork uses the same data folder as upstream, `~/.t3`, and gets its updates fr
 - **[Send and go to next unread thread](docs/fork/features.md#send-and-go-to-next-unread-thread):** send, then open the next unread thread in the sidebar.
 - **[Go past a thread with an empty composer](docs/fork/features.md#go-past-a-thread-with-an-empty-composer):** the send-and-go-to-next key sends nothing and opens the next thread, also while the agent works.
 - **[Clear the project from the new thread heading](docs/fork/features.md#clear-the-project-from-the-new-thread-heading):** an x next to the project name starts a draft without a project.
-- **[Android assistant panel](docs/fork/features.md#android-assistant-panel):** the Android assistant button starts a thread with the screen. Planned for Nitro.
+- **[Android assistant panel](docs/fork/features.md#android-assistant-panel):** the Android assistant button opens a panel over any app and sends its screen to a thread.
 - **[Issue links from pull request titles](docs/fork/features.md#issue-links-from-pull-request-titles):** a Jira or Linear key in the title of a linked pull request links that issue to the thread.
 - **[Idle compaction per project](docs/fork/features.md#idle-compaction-per-project):** a project sets its own idle compaction mode for a Claude instance, and thread details show the prompt cache expiry.
 
@@ -114,6 +116,7 @@ The fork uses the same data folder as upstream, `~/.t3`, and gets its updates fr
 - **[Global scripts](docs/fork/features.md#global-scripts):** scripts for every project, pinned buttons, desktop global shortcuts, floating previews and app overlays.
 - **[App toggle shortcuts](docs/fork/features.md#app-toggle-shortcuts):** global keys that show and hide the desktop app.
 - **[Keyboard focus levels](docs/fork/features.md#keyboard-focus-levels):** Escape moves focus between composer, timeline and sidebar; arrow keys move a cursor.
+- **[Keys for threads and approvals](docs/fork/features.md#keys-for-threads-and-approvals):** keys that stop, snooze or rename a thread and answer an approval.
 - **[Shortcuts in tooltips](docs/fork/features.md#shortcuts-in-tooltips):** control tooltips show the keys of the control as chips.
 - **[Keyboard cheat sheet](docs/fork/features.md#keyboard-cheat-sheet):** `mod+/` lists every key that works, with the area you are in first.
 - **[Find in settings](docs/fork/features.md#find-in-settings):** `mod+f` on a Settings page hides the rows that do not match (off by default).
@@ -130,6 +133,7 @@ The fork uses the same data folder as upstream, `~/.t3`, and gets its updates fr
 - **[Web Push](docs/fork/features.md#web-push):** a phone gets thread notifications from the installed web app while the app is closed.
 - **[Native push](docs/fork/features.md#native-push):** encrypted thread notifications on the phone from each server through FCM, without T3 Connect.
 - **[Thread card layouts](docs/fork/features.md#thread-card-layouts):** build the thread card from its elements, for desktop, mobile and the browser extension.
+- **[Mobile app settings](docs/fork/features.md#mobile-app-settings):** the server settings that change the phone app.
 - **[Local server groups](docs/fork/features.md#local-server-groups):** the browser Local servers list also shows servers that no T3 terminal started.
 - **[Themes](docs/fork/features.md#themes):** the theme that you select carries its shape, fonts, canvas pattern, user CSS and icons. The fork app uses the Tick3d lightning icon.
 - **[Provider instance icons](docs/fork/features.md#provider-instance-icons):** each provider account can have its own icon, emoji, monogram or small image, and all accounts of one kind can share one.
