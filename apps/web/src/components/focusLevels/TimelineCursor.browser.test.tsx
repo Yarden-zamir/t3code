@@ -349,17 +349,34 @@ it("comes back to a quote as long as it is in the composer", async () => {
   expect(selected()).toBe("Newest reply");
 });
 
-it("comes back to a quote that was made with the mouse", async () => {
-  await using chat = await openChat({
-    entries: [message("one", "assistant", "First block\n\nQuoted block\n\nThird block")],
-    quoted: true,
-    threadId: "mouse-quoted-thread",
-  });
-  await userEvent.tripleClick(chat.screen.getByText("Quoted block"));
+it("comes back to what the mouse cited, and not to another message when that is folded away", async () => {
+  const threadId = "mouse-quoted-thread";
+  const last = message("two", "assistant", "Last reply");
+  const entries = [
+    message("one", "assistant", "First block\n\nQuoted block\n\nThird block"),
+    message("q", "user", "Question"),
+    last,
+  ];
+  const onCite = vi.fn(() => true);
+  await using chat = await openChat({ entries, onCite, quoted: true, threadId });
+  const from = chat.screen.getByText("Quoted block").element().firstChild!;
+  const to = chat.screen.getByText("Last reply").element().firstChild!;
+  // A drag that ends in the next reply cites only the one that it takes most of.
+  await userEvent.click(chat.screen.getByText("Quoted block"));
+  getSelection()!.setBaseAndExtent(from, 0, to, 1);
   await page.getByRole("button", { name: "Cite selection in composer" }).click();
+  expect(onCite).toHaveBeenCalledWith(
+    expect.objectContaining({ messageId: "one" }),
+    expect.anything(),
+  );
   await chat.toComposer();
   await chat.enter();
-  expect(selected()).toBe("Quoted block");
+  expect(selected()).toBe("Quoted block Third block");
+
+  await chat.toComposer();
+  await chat.update({ entries: [last], onCite, quoted: true, threadId });
+  await chat.enter();
+  await vi.waitFor(() => expect(selected()).toBe("Last reply"));
 });
 
 it("shows the Cite prompt for a mouse selection until a key takes it over", async () => {

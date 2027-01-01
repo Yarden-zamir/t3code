@@ -1,5 +1,6 @@
 import { isElementOfAnyWindow, isHTMLElementOfAnyWindow } from "../../../lib/ownerWindow";
 import { isEditableFocused } from "../../../lib/editableFocus";
+import { captureReplySelection } from "../../../lib/forkReplySelection";
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "../../chat/composerFocusRedirect";
 import { postMessageFrom } from "../../files/BrowserDocumentFrame";
 import { focusLevelOf, isTimelineOfComposer } from "../focusLevels";
@@ -22,6 +23,7 @@ import {
   type ReadingChat,
   type ReadingDirection,
   type ReadingMark,
+  type ReadingPoint,
   type ReadingSelection,
   type ReadingSize,
   type ReadingStep,
@@ -502,6 +504,9 @@ export function makeReadingController(host: ReadingHost) {
     if (!range.intersectsNode(viewport)) return null;
     const forward =
       live.anchorNode === range.startContainer && live.anchorOffset === range.startOffset;
+    return selectionOf(chat, range, forward);
+  };
+  const selectionOf = (chat: Chat, range: Range, forward: boolean): ReadingSelection | null => {
     const read = (node: Node, offset: number, edge: "start" | "end") => {
       const element = isElementOfAnyWindow(node) ? node : node.parentElement;
       const row =
@@ -520,9 +525,9 @@ export function makeReadingController(host: ReadingHost) {
       return { id: last, offset: edge === "start" ? 0 : text.length };
     };
     const start = read(range.startContainer, range.startOffset, "start");
-    const end = live.isCollapsed ? start : read(range.endContainer, range.endOffset, "end");
+    const end = range.collapsed ? start : read(range.endContainer, range.endOffset, "end");
     if (!start || !end) return null;
-    if (live.isCollapsed) return { size: "block", anchor: start, head: start };
+    if (range.collapsed) return { size: "block", anchor: start, head: start };
     return selectionFrom(chat, forward ? start : end, forward ? end : start);
   };
 
@@ -963,7 +968,13 @@ export function makeReadingController(host: ReadingHost) {
       const { lastMessage } = readIds();
       if (lastMessage === undefined) return false;
       if (!hasQuote) quotedPlaces.delete(host.threadKey);
-      const back = quotedPlaces.get(host.threadKey);
+      const quoted = quotedPlaces.get(host.threadKey);
+      // In a folded turn the message is gone from the list, and its neighbor was not cited.
+      const isThere = ({ id }: ReadingPoint) => readIds().ids.includes(id);
+      const back =
+        quoted && isThere(quoted.selection.anchor) && isThere(quoted.selection.head)
+          ? quoted
+          : null;
       cancel();
       focusText();
       run(() => {
@@ -1129,8 +1140,10 @@ export function makeReadingController(host: ReadingHost) {
   /** Before the button cites and clears what the mouse selected. Its key clicks it too. */
   const onClick = ({ target }: MouseEvent) => {
     if (!isElementOfAnyWindow(target) || !target.closest(CITE_SELECTOR)) return;
+    // The part of a longer drag that the button cites. Null when none of it is in this chat.
+    const range = captureReplySelection(viewport, document.getSelection())?.range;
     const chat = readChat();
-    const selection = foreignSelection(chat);
+    const selection = range && selectionOf(chat, range, true);
     const quoted = selection && placeOf(chat, selection);
     if (quoted) quotedPlaces.set(host.threadKey, quoted);
   };
