@@ -8,6 +8,7 @@ import {
   type CSSProperties,
   type ComponentPropsWithoutRef,
   type KeyboardEvent,
+  type ReactElement,
   type ReactNode,
 } from "react";
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
@@ -67,6 +68,8 @@ export type ThreadToastData = {
   expandableContent?: ReactNode;
   expandableLabels?: { expand?: string; collapse?: string };
   expandableDescriptionTrigger?: boolean;
+  /** Fork: draws the action button. */
+  actionRender?: ReactElement;
   actionLayout?: "inline" | "stacked-end";
   actionVariant?:
     | "default"
@@ -494,6 +497,7 @@ function ToastBodyContent({
             <Toast.Action
               className={cn(buttonVariants({ size: "xs", variant: actionVariant }), "shrink-0")}
               data-slot="toast-action"
+              render={toastData?.actionRender}
             >
               {actionProps?.children}
             </Toast.Action>

@@ -97,4 +97,7 @@ export const FORK_DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   { key: "mod+arrowup", command: "timeline.scrollToReply", when: TIMELINE_KEYS },
   { key: "mod+shift+arrowup", command: "timeline.scrollToOwnMessage", when: TIMELINE_KEYS },
   { key: "u", command: "timeline.scrollToUnread", when: TIMELINE_KEYS },
+  // They work everywhere, also in a terminal. Without a notification the key goes on untouched.
+  { key: "mod+alt+arrowup", command: "notification.open" },
+  { key: "mod+alt+arrowdown", command: "notification.makeNext" },
 ];

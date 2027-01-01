@@ -84,6 +84,8 @@ export const FORK_KEYBINDING_COMMANDS = [
   "settings.open",
   "settings.find",
   "keyboard.cheatSheet",
+  "notification.open",
+  "notification.makeNext",
   "chat.newTerminal",
   "chat.newTerminalLocal",
   "chat.compactContext",

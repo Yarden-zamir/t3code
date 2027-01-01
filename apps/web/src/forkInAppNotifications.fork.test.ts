@@ -1,10 +1,12 @@
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   createThreadNotificationList,
   inAppNotificationTimeout,
 } from "./forkInAppNotifications.logic";
+import { formatShortcutLabel } from "./keybindings";
 
 describe("inAppNotificationTimeout", () => {
   it("keeps the toast default of 5 seconds for both kinds", () => {
@@ -35,6 +37,7 @@ describe("createThreadNotificationList", () => {
     let id = 0;
     const toasts = new Map<string, { readonly title: string; readonly gone: () => void }>();
     const ended: string[] = [];
+    const newest: { title: string | null } = { title: null };
     const view = { isMuted: false, mutedPrefix: "", seen: new Set<string>() };
     const list = createThreadNotificationList<string, typeof view>({
       newId: () => `${(id += 1)}`,
@@ -52,6 +55,7 @@ describe("createThreadNotificationList", () => {
       hide: (toastId) => close(toastId),
       replace: () => {},
       onEnd: (title) => ended.push(title),
+      onNewest: (notification) => void (newest.title = notification?.content ?? null),
     });
     const close = (toastId: string) => {
       const toast = toasts.get(toastId);
@@ -67,6 +71,7 @@ describe("createThreadNotificationList", () => {
       list,
       view,
       ended,
+      newest: () => newest.title,
       setMuted,
       shown: () => [...toasts.values()].map(({ title }) => title),
       /** Closes a toast like its time or the user does. */
@@ -142,6 +147,18 @@ describe("createThreadNotificationList", () => {
     expect(shown()).toEqual(["b", "c", "a"]);
   });
 
+  it("names the newest toast, also one that came back, and none while all wait", async () => {
+    const { add, newest, setMuted, closeToast } = setup();
+    for (const thread of ["a", "b", "c", "d"]) add(thread, thread);
+    closeToast("b");
+    await Promise.resolve();
+    expect(newest()).toBe("a");
+    closeToast("a");
+    expect(newest()).toBe("d");
+    setMuted(true);
+    expect(newest()).toBeNull();
+  });
+
   it("shows a thread that lost its places only once again", async () => {
     const { add, ended, shown, closeToast } = setup();
     add("a", "bell");
@@ -163,5 +180,18 @@ describe("createThreadNotificationList", () => {
     view.mutedPrefix = "a";
     list.sync();
     expect(shown()).toEqual(["b1", "b2", "b3"]);
+  });
+});
+
+describe("the keys of a notification", () => {
+  it.each(["MacIntel", "Linux x86_64", "Win32"])("are no other default key on %s", (platform) => {
+    const label = ({ shortcut }: (typeof DEFAULT_RESOLVED_KEYBINDINGS)[number]) =>
+      formatShortcutLabel(shortcut, platform);
+    for (const command of ["notification.open", "notification.makeNext"]) {
+      const rule = DEFAULT_RESOLVED_KEYBINDINGS.find((candidate) => candidate.command === command)!;
+      const same = DEFAULT_RESOLVED_KEYBINDINGS.filter((other) => label(other) === label(rule));
+      expect(same).toEqual([rule]);
+      expect(rule.whenAst).toBeUndefined();
+    }
   });
 });

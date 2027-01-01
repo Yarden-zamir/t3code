@@ -2,6 +2,7 @@ import type { ForkKeybindingCommand } from "@t3tools/contracts/forkKeybindings";
 import {
   ArchiveIcon,
   ArrowUpToLineIcon,
+  BellIcon,
   ClockIcon,
   KeyboardIcon,
   LinkIcon,
@@ -16,6 +17,7 @@ import {
   SquareTerminalIcon,
   TextCursorInputIcon,
 } from "lucide-react";
+import { notificationCommands } from "../../forkNotificationKeys";
 import { getClientSettings } from "../../hooks/useSettings";
 import type { CommandPaletteActionItem } from "../CommandPalette.logic";
 import { type FocusLevel, focusLevel } from "./focusLevels";
@@ -45,6 +47,11 @@ const SCROLL_ITEMS: ReadonlyArray<[ForkKeybindingCommand, string]> = [
   ["timeline.scrollToOwnMessage", "Scroll to last message from you"],
   ["timeline.scrollToUnread", "Scroll to first unread message"],
 ];
+
+const NOTIFICATION_TITLES = {
+  "notification.open": "Open thread of the notification",
+  "notification.makeNext": "Make thread of the notification next",
+};
 
 /** The palette restores focus as it closes, so a focus move waits until that is done. */
 function afterPaletteCloses(run: () => void): Promise<void> {
@@ -135,6 +142,16 @@ export function focusLevelPaletteItems(
         run: () => afterPaletteCloses(() => void runRegisteredFocusLevelCommand(command)),
       }),
     ),
+    // Only what the newest notification offers now.
+    ...notificationCommands().map((command) => ({
+      kind: "action" as const,
+      value: `action:${command}`,
+      searchTerms: ["notification", "thread", "up next", NOTIFICATION_TITLES[command]],
+      title: NOTIFICATION_TITLES[command],
+      icon: <BellIcon className={iconClassName} />,
+      shortcutCommand: command,
+      run: () => afterPaletteCloses(() => void runRegisteredFocusLevelCommand(command)),
+    })),
     ...FOCUS_ITEMS.filter(([, level]) => !(terminalThread && level === "timeline")).map(
       ([command, level, chatTitle, ChatIcon]) => {
         const terminal = terminalThread && level === "composer";

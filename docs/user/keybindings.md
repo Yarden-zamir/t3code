@@ -61,9 +61,8 @@ These keys work with the setting off too:
 - While an approval waits and no text field or terminal has focus, `mod+y` approves,
   `mod+shift+y` always allows for the session, and `mod+alt+y` declines.
 - In the desktop app, `ctrl+tab` and `ctrl+shift+tab` switch right panel tabs.
-- In a browser, `mod+,` opens settings.
-- `mod+/` lists every shortcut, with the keys for the area you are in first. It also works with
-  the setting off.
+- In a browser, `mod+,` opens settings. `mod+/` lists every shortcut, with the keys for the area
+  you are in first. It also works with the setting off.
 
 ## Hardware keyboards on iPad and Android
 
@@ -115,6 +114,7 @@ The last matching rule in `keybindings.json` wins, even across different command
 - `chat.compactContext` (`mod+alt+shift+c`): Runs **Compact context** on the open thread. `composer.toggleCompactBeforeSend` (`mod+alt+shift+k`) flips the composer's **Compact** or **Keep** toggle while it shows.
 - `settings.find` (`mod+f` on a Settings page): Hides the Settings rows that do not match. It works only while **Settings → Keybindings → Find in settings** is on; otherwise `mod+f` searches all settings.
 - `commandPalette.actions` / `commandPalette.threads` (unbound by default, web and desktop): Opens the command palette with `>` (actions only) or `@` (threads only) already typed. Press the same shortcut again to close it.
+- `notification.open` (`mod+alt+up`) / `notification.makeNext` (`mod+alt+down`): Click **Open thread** or **Make this next** on the newest in-app notification, which shows the keys on its buttons. They work everywhere in the window, also in a terminal. Without a notification the keys do nothing. On a Linux desktop that uses `ctrl+alt+up` and `ctrl+alt+down` to switch workspaces, choose other keys.
 - `chat.newTerminal` (`mod+alt+t`) / `chat.newTerminalLocal` (`mod+alt+shift+n`): The same two commands for a [terminal thread](../fork/terminal-threads.md). The first may ask for a project; the second starts in the focused project. They do nothing until a server turns on Terminal threads.
 
 ## Reserved and platform shortcuts
