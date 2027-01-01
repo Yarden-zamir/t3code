@@ -79,7 +79,7 @@ import { newMessageId, newThreadId } from "~/lib/utils";
 import { planAdvanceToNextThread } from "../../advanceToNextThread";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
 import { go, openNextUnreadThread } from "./emptyComposerAdvance";
-import { isEmptyDraft, waitForDraftDefault as readPendingWorkspaceDefault } from "./draftSendWait";
+import { useDraftSend, waitForDraftDefault as readPendingWorkspaceDefault } from "./draftSendWait";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import {
   beginBackgroundDraftSubmissionByRef,
@@ -1198,8 +1198,7 @@ export function useComposerSend(input: ComposerSendInput) {
         environmentId,
         projectId: activeProject.id,
         projectTitle: activeProject.title,
-        draftId,
-        draftThread,
+        sentFrom: [draftId, draftThread],
       }).finally(() => {
         sendInFlightRef.current = false;
         if (showsWait && isCurrentRouteThread()) resetLocalDispatch();
@@ -2109,7 +2108,6 @@ export function useComposerSend(input: ComposerSendInput) {
   const onSendWithRouting = async (...args: Parameters<typeof onSend>) => {
     args[0]?.preventDefault();
     toastManager.close(notSentToastId);
-    if (!args[3] && isEmptyDraft(draftId, promptRef.current)) return onSend(...args);
     const workspaceDefault =
       draftId && !sendInFlightRef.current ? readPendingWorkspaceDefault(draftId) : null;
     if (workspaceDefault === null) return sendWithEnvironmentRefresh(...args);
@@ -2122,5 +2120,5 @@ export function useComposerSend(input: ComposerSendInput) {
   // No load-balancing refresh: it bails once the draft is no longer displayed, which is the
   // only time a detached send runs, so the draft keeps the environment it was dictated for.
   const captureDetachedSend = useStableCallback(() => onSend);
-  return { onSend: onSendWithRouting, captureDetachedSend };
+  return { onSend: useDraftSend(onSend, onSendWithRouting, input), captureDetachedSend };
 }

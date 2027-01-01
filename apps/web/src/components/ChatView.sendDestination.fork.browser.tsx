@@ -263,6 +263,62 @@ it("a message that waits for its image stays here once the user picks another ma
   expect(launches.sent[0]).toMatch(`${other.environmentId} ${projectId} `);
 });
 
+it("a held message follows its draft when auto balance leaves a machine that is gone", async () => {
+  await using _start = await startTest();
+  const repositoryIdentity = {
+    canonicalKey: "github.com/render/balanced",
+    locator: {
+      source: "git-remote" as const,
+      remoteName: "origin",
+      remoteUrl: "https://github.com/render/balanced",
+    },
+  };
+  const projectId = ProjectId.make("project-balanced");
+  using _environment = installFakeEnvironment([], {
+    extraProjects: [{ id: projectId, title: "balanced", repositoryIdentity }],
+  });
+  using _files = answerRpc(WS_METHODS.projectsReadFile, () => Effect.succeed(noFile));
+  using _refs = answerRefs();
+  using _resources = answerRpc(WS_METHODS.serverGetHostResources, (_input, environmentId) =>
+    Effect.succeed({
+      sampledAt: 0,
+      cpuUtilization: environmentId === ENVIRONMENT_ID ? 0.9 : 0.1,
+      cpuCount: 8,
+      availableMemoryBytes: 8_000,
+      totalMemoryBytes: 16_000,
+    }),
+  );
+  using launches = recordLaunches();
+  await using app = await openApp("/");
+  __setClientSettingsForTests({ ...getClientSettings(), loadBalancingEnabled: true });
+  for (const [round, leaves] of [true, false].entries()) {
+    await using other = await pairMachine(`environment-balanced-${round}`);
+    const { draftId } = (await act(() =>
+      createNewThreadHandler(app.router)({ environmentId: ENVIRONMENT_ID, projectId }),
+    ))!;
+    await vi.waitFor(() => expect(draftOf(draftId).environmentId).toBe(other.environmentId));
+    await expect.element(editor).toHaveTextContent("");
+    await text(`where there is room ${round}`);
+    await holdImage(draftId);
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByRole("button", { name: "Sending when ready" })).toBeVisible();
+    await runAtomCommand(appAtomRegistry, environmentCatalog.setEnabled, {
+      environmentId: other.environmentId,
+      enabled: false,
+    });
+    await vi.waitFor(() => expect(draftOf(draftId).environmentId).toBe(ENVIRONMENT_ID));
+    // A choice by hand still ends the wait, also after the automatic move.
+    if (!leaves) {
+      await userEvent.click(page.getByRole("combobox", { name: "Workspace" }).first());
+      await userEvent.click(page.getByRole("option", { name: /^New worktree/ }));
+    }
+    await finishImage(draftId);
+    await sentOrKept(launches.sent.slice(round));
+    expect(launches.sent).toEqual([`${ENVIRONMENT_ID} ${projectId} root: where there is room 0`]);
+    if (!leaves) await expect.element(editor).toHaveTextContent("where there is room 1");
+  }
+});
+
 it("a message that waits for the workspace approval stays here once its draft moves", async () => {
   await using _start = await startTest();
   const from = ProjectId.make("project-approval-from");

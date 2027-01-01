@@ -12,7 +12,7 @@ import {
   type ComposerThreadTarget,
   useComposerDraftStore,
 } from "../../composerDraftStore";
-import { takeDestination, watchDeparture, watchDestination } from "../../lib/forkSendDestination";
+import { watchHeldSend } from "../../lib/forkSendDestination";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { composerDraftContentChanged } from "./composerSend.logic";
 import { joinUnsavedContent } from "~/unsavedContent";
@@ -265,20 +265,18 @@ export function holdComposerSend(
   if (heldSends.has(targetKey)) return Promise.resolve({ status: "cancelled" });
   return new Promise((resolve) => {
     let draft = useComposerDraftStore.getState().getComposerDraft(draftTarget);
-    const draftId = typeof draftTarget === "string" ? draftTarget : null;
-    const sentFrom = takeDestination(draftId);
     const settle = (result: HeldComposerSendResult) => {
       if (heldSends.get(targetKey) !== settle) return;
       heldSends.delete(targetKey);
       stopWatchingImages();
       stopWatchingDraft();
-      stopWatchingDestination();
+      const isMoved = stopWatchingDestination(result.status === "ready");
       useHeldSendStore.setState((state) => {
         const targetKeys = { ...state.targetKeys };
         delete targetKeys[targetKey];
         return { targetKeys };
       });
-      resolve(result);
+      resolve(isMoved ? { status: "cancelled" } : result);
     };
     heldSends.set(targetKey, settle);
     const stopWatchingImages = usePreparingComposerImageStore.subscribe((state) => {
@@ -296,15 +294,7 @@ export function holdComposerSend(
       }
       draft = next;
     });
-    const leave = () => {
-      settle({ status: "cancelled" });
-      // Not a static import: this module loads before the toasts can.
-      void import("./forkMessageStayed").then((notice) => notice.reportMessageStayed());
-    };
-    const stopWatchingDestination =
-      draftId && sentFrom
-        ? watchDestination(draftId, sentFrom, leave)
-        : watchDeparture(targetKey, leave);
+    const stopWatchingDestination = watchHeldSend(draftTarget, targetKey, settle);
     useHeldSendStore.setState((state) => ({
       targetKeys: { ...state.targetKeys, [targetKey]: true },
     }));
