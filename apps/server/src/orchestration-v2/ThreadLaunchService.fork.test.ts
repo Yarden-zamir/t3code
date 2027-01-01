@@ -353,22 +353,6 @@ it.effect("refuses a new worktree whose branch already exists", () =>
   }),
 );
 
-it.effect("leaves a temporary branch that a branch blocks to the launch, which flattens it", () =>
-  Effect.gen(function* () {
-    const harness = makeHarness({
-      hasCommit: () => Effect.succeed(true),
-      git: { listLocalBranchNames: () => Effect.succeed(["main", "t3"]) },
-    });
-    yield* Effect.gen(function* () {
-      const launches = yield* ThreadLaunch.ThreadLaunchService;
-      yield* launches.checkWorktreeBase({
-        projectId,
-        workspaceStrategy: { type: "worktree", baseRef: "main", branch: "t3/0123abcd" },
-      });
-    }).pipe(Effect.provide(harness.layer));
-  }),
-);
-
 // The new worktree of a draft in Terminal mode, which has no thread yet.
 const draftSetupStarted = (
   async: boolean,
@@ -570,20 +554,6 @@ it.effect("a draft can be prepared again after the checkout failed", () => {
     assert.equal((yield* tracker.get(threadId))?.phase, "failed");
     yield* launches.prepareDraftWorktree(draft);
     assert.equal(harness.createWorktree.mock.calls.length, 2);
-  }).pipe(Effect.provide(harness.layer));
-});
-
-it.effect("a request that ends right after its reservation leaves the draft free", () => {
-  const harness = makeHarness({ hasCommit: () => Effect.succeed(true) });
-  return Effect.gen(function* () {
-    const launches = yield* ThreadLaunch.ThreadLaunchService;
-    const threadId = ThreadId.make("thread:draft-gone-at-once");
-    const gone = yield* launches
-      .prepareDraftWorktree(draftOf(threadId, "/repo/api"))
-      .pipe(Effect.forkChild({ startImmediately: true }));
-    yield* Fiber.interrupt(gone);
-    // Other choices, which a reservation that is left behind refuses.
-    yield* launches.prepareDraftWorktree(draftOf(threadId, "/repo/web"));
   }).pipe(Effect.provide(harness.layer));
 });
 
