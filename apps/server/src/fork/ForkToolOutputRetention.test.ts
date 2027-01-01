@@ -635,11 +635,13 @@ it.effect("previews exactly what clear all clears, and nothing once it is cleare
       output: MEDIUM_OUTPUT,
     });
     yield* insertItem("q-short", "run-q", commandItem("s".repeat(200)));
+    // SQLite length() stops at the NUL, three characters in.
+    yield* insertItem("q-nul", "run-q", commandItem(`abc\u0000${MEDIUM_OUTPUT}`));
     const retention = yield* makeRetention;
     const before = yield* retention.preview("clear-all", settings(null, null), NOW);
-    assert.strictEqual(before.outputs, 1);
+    assert.strictEqual(before.outputs, 2);
     assert.isAtLeast(before.estimatedBytes, MEDIUM_OUTPUT.length - 100);
-    assert.strictEqual((yield* retention.clearAll(NOW)).cleared, 1);
+    assert.strictEqual((yield* retention.clearAll(NOW)).cleared, 2);
     assert.strictEqual(
       (yield* retention.preview("clear-all", settings(null, null), NOW)).outputs,
       0,
@@ -661,12 +663,20 @@ it.effect("previews Delete now with its rescan and the other cleanup it runs", (
     // An imported run behind the mark: a configured run (Delete now) rescans and reaches it.
     yield* insertRun("run-s", 3, "completed", daysAgo(60));
     yield* insertItem("s-command", "run-s", commandItem(LONG_OUTPUT));
+    // Shorter than the limit for text, but shortening strips every inline image.
+    const data = Buffer.alloc(1_536, 7).toString("base64");
+    yield* insertItem("s-image", "run-s", {
+      type: "dynamic_tool",
+      toolName: "screenshot",
+      input: {},
+      output: { content: [{ type: "image", mimeType: "image/png", data }] },
+    });
     const preview = yield* retention.preview("configured", configured, NOW + DAY_MS);
-    assert.strictEqual(preview.outputs, 1);
+    assert.strictEqual(preview.outputs, 2);
     assert.deepStrictEqual(preview.alsoRuns, ["worktree-artifacts", "rotated-logs"]);
     assert.strictEqual(
       (yield* retention.sweep(configured, NOW + DAY_MS, { rescan: true }))?.truncated,
-      1,
+      2,
     );
     assert.strictEqual(
       (yield* retention.preview("configured", configured, NOW + DAY_MS)).outputs,

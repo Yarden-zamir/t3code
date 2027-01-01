@@ -163,6 +163,8 @@ export const layerExecutor: Layer.Layer<
                     runId,
                     attemptId: failure.attemptId,
                     rootNodeId: failure.rootNodeId,
+                    // Fork: the thread says why, not only that it gave up.
+                    message: ProviderTurnStartService.startFailureMessage(failure),
                   });
                 }),
               ),
