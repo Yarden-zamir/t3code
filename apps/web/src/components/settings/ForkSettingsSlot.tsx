@@ -49,10 +49,8 @@ import { MachineMapSettingsRows } from "./MachineMapSettingsRows";
 import { NestedSideChatsSettingsRow } from "./NestedSideChatsSettingsRow";
 import {
   MobileMessagePinsSettingsRow,
-  MobileNewThreadProjectSettingsRow,
   MobilePublishedThemesSettingsRow,
   MobileSidebarTabsSettingsRow,
-  MobileWarmRecentChatsSettingsRow,
 } from "./MobileAppSettings";
 import { PullRequestWatchSettingsRows } from "./PullRequestWatchSettings";
 import { RecoverInterruptedTurnsSettings } from "./RecoverInterruptedTurnsSettings";
@@ -135,10 +133,8 @@ export const FORK_SETTING_ROWS: Readonly<Record<ForkSettingRowId, ComponentType>
   "machine-map": MachineMapSettingsRows,
   "keybinding-sync": KeybindingSyncSettingsRow,
   "mobile-published-themes": MobilePublishedThemesSettingsRow,
-  "mobile-new-thread-project": MobileNewThreadProjectSettingsRow,
   "mobile-message-pins": MobileMessagePinsSettingsRow,
   "mobile-sidebar-tabs": MobileSidebarTabsSettingsRow,
-  "mobile-warm-recent-chats": MobileWarmRecentChatsSettingsRow,
   "back-forward-buttons": BackForwardButtonsSettingsRow,
   "branding-hidden": BrandingHiddenSettingsRow,
   "remember-back-forward-history": RememberBackForwardHistorySettingsRow,
