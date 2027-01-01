@@ -53,12 +53,20 @@
       "value": false,
       "locked": true
     },
+    "mobileNewThreadProject": {
+      "value": "picker",
+      "locked": true
+    },
     "mobilePublishedThemes": {
       "value": false,
       "locked": true
     },
     "mobileSidebarTabs": {
       "value": false,
+      "locked": true
+    },
+    "mobileWarmRecentChats": {
+      "value": true,
       "locked": true
     },
     "nestedSideChatsEnabled": {
