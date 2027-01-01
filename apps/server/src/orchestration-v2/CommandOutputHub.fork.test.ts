@@ -59,10 +59,7 @@ const seedThread = Effect.gen(function* () {
   return threadId;
 });
 
-const writeCommandItem = (
-  threadId: ThreadId,
-  status: "running" | "interrupted",
-) =>
+const writeCommandItem = (threadId: ThreadId, status: "running" | "interrupted") =>
   Effect.gen(function* () {
     const idAllocator = yield* IdAllocator.IdAllocatorV2;
     const eventSink = yield* EventSink.EventSinkV2;
@@ -74,7 +71,11 @@ const writeCommandItem = (
       nodeId: null,
       providerThreadId: null,
       providerTurnId: null,
-      nativeItemRef: { driver: ProviderDriverKind.make("codex"), nativeId: "tool-1", strength: "strong" },
+      nativeItemRef: {
+        driver: ProviderDriverKind.make("codex"),
+        nativeId: "tool-1",
+        strength: "strong",
+      },
       parentItemId: null,
       ordinal: 1,
       title: null,

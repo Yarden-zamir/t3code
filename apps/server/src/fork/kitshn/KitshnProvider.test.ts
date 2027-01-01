@@ -1056,7 +1056,6 @@ describe("KitshnProvider reconnect", () => {
       expect(new Set(statuses)).toEqual(new Set(["registered"]));
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
-
 });
 
 describe("siteHostname", () => {

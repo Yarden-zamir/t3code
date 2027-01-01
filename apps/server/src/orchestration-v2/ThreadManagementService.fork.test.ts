@@ -1,6 +1,10 @@
 import { expect, it } from "@effect/vitest";
 import { CommandId, MessageId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2Run, OrchestrationV2StoredEvent, OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
+import type {
+  OrchestrationV2Run,
+  OrchestrationV2StoredEvent,
+  OrchestrationV2ThreadProjection,
+} from "@t3tools/contracts/orchestrationV2";
 import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThreads";
 import * as Deferred from "effect/Deferred";
 import * as DateTime from "effect/DateTime";

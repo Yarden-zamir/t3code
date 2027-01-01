@@ -440,9 +440,7 @@ it.effect("counts code points, keeps pairs and escapes whole, and keeps failures
       assert.isTrue(isShortened(preview), id);
       if (typeof preview === "string") {
         assert.isTrue(preview.isWellFormed(), id);
-        const [head = "", tail = ""] = preview.split(
-          /\n\n… .* removed by storage retention …\n\n/,
-        );
+        const [head = "", tail = ""] = preview.split(/\n\n… .* removed by storage retention …\n\n/);
         if (id === "h-ansi") {
           // Only whole sequences: what remains around them is the plain "red" text.
           const sequences = new RegExp(String.raw`\u001b\[[0-9;]*m`, "g");
@@ -454,69 +452,67 @@ it.effect("counts code points, keeps pairs and escapes whole, and keeps failures
   }).pipe(Effect.provide(layerDatabase)),
 );
 
-it.effect(
-  "checks the ages and writes under one settings lock, so a save waits for the write",
-  () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* insertRun("run-i", 1, "completed", daysAgo(30));
-      yield* insertItem("i-1", "run-i", commandItem(LONG_OUTPUT));
-      yield* insertItem("i-2", "run-i", commandItem(LONG_OUTPUT));
-      yield* sql`CREATE TABLE write_log (id INTEGER PRIMARY KEY)`;
-      yield* sql`
+it.effect("checks the ages and writes under one settings lock, so a save waits for the write", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* insertRun("run-i", 1, "completed", daysAgo(30));
+    yield* insertItem("i-1", "run-i", commandItem(LONG_OUTPUT));
+    yield* insertItem("i-2", "run-i", commandItem(LONG_OUTPUT));
+    yield* sql`CREATE TABLE write_log (id INTEGER PRIMARY KEY)`;
+    yield* sql`
       CREATE TRIGGER write_logged AFTER UPDATE OF payload_json
       ON orchestration_v2_projection_turn_items
       BEGIN INSERT INTO write_log (id) VALUES (NULL); END
     `;
-      const writes = sql<{
-        readonly count: number;
-      }>`SELECT COUNT(*) AS count FROM write_log`.pipe(
-        Effect.map((rows) => rows[0]?.count ?? 0),
-        Effect.orDie,
-      );
-      // Stands in for ServerSettingsService: a save takes the same lock as a snapshot.
-      const lock = yield* Semaphore.make(1);
-      let current = settings(14, null);
-      let calls = 0;
-      let writesInsideLock = 0;
-      let writesSeenBySave: number | undefined;
-      const saves: Array<Fiber.Fiber<void>> = [];
-      const sweep = yield* makeSweep;
-      yield* sweep(settings(14, null), NOW, {
-        // The real pass rests between items, which lets a waiting save take the lock.
-        betweenPages: Effect.yieldNow,
-        withSettings: <A, E, R>(use: (settings: ServerSettings) => Effect.Effect<A, E, R>) =>
-          lock.withPermits(1)(
-            Effect.gen(function* () {
-              calls += 1;
-              // The owner saves retention off while the first item's write is pending.
-              if (calls === 2) {
-                saves.push(
-                  yield* lock
-                    .withPermits(1)(
-                      Effect.gen(function* () {
-                        writesSeenBySave = yield* writes;
-                        current = settings(null, null);
-                      }),
-                    )
-                    .pipe(Effect.forkChild),
-                );
-              }
-              const before = yield* writes;
-              const result = yield* use(current);
-              writesInsideLock += (yield* writes) - before;
-              return result;
-            }),
-          ),
-      });
-      yield* Fiber.join(saves[0]!);
-      assert.strictEqual(writesSeenBySave, 1);
-      assert.strictEqual(yield* writes, 1);
-      assert.strictEqual(writesInsideLock, 1);
-      const items = yield* readItems;
-      assert.isTrue(isShortened(outputOf(items, "i-1")));
-      assert.strictEqual(outputOf(items, "i-2"), LONG_OUTPUT);
-    }).pipe(Effect.provide(layerDatabase)),
+    const writes = sql<{
+      readonly count: number;
+    }>`SELECT COUNT(*) AS count FROM write_log`.pipe(
+      Effect.map((rows) => rows[0]?.count ?? 0),
+      Effect.orDie,
+    );
+    // Stands in for ServerSettingsService: a save takes the same lock as a snapshot.
+    const lock = yield* Semaphore.make(1);
+    let current = settings(14, null);
+    let calls = 0;
+    let writesInsideLock = 0;
+    let writesSeenBySave: number | undefined;
+    const saves: Array<Fiber.Fiber<void>> = [];
+    const sweep = yield* makeSweep;
+    yield* sweep(settings(14, null), NOW, {
+      // The real pass rests between items, which lets a waiting save take the lock.
+      betweenPages: Effect.yieldNow,
+      withSettings: <A, E, R>(use: (settings: ServerSettings) => Effect.Effect<A, E, R>) =>
+        lock.withPermits(1)(
+          Effect.gen(function* () {
+            calls += 1;
+            // The owner saves retention off while the first item's write is pending.
+            if (calls === 2) {
+              saves.push(
+                yield* lock
+                  .withPermits(1)(
+                    Effect.gen(function* () {
+                      writesSeenBySave = yield* writes;
+                      current = settings(null, null);
+                    }),
+                  )
+                  .pipe(Effect.forkChild),
+              );
+            }
+            const before = yield* writes;
+            const result = yield* use(current);
+            writesInsideLock += (yield* writes) - before;
+            return result;
+          }),
+        ),
+    });
+    yield* Fiber.join(saves[0]!);
+    assert.strictEqual(writesSeenBySave, 1);
+    assert.strictEqual(yield* writes, 1);
+    assert.strictEqual(writesInsideLock, 1);
+    const items = yield* readItems;
+    assert.isTrue(isShortened(outputOf(items, "i-1")));
+    assert.strictEqual(outputOf(items, "i-2"), LONG_OUTPUT);
+  }).pipe(Effect.provide(layerDatabase)),
 );
 
 const MEDIUM_OUTPUT = "z".repeat(800);
@@ -564,75 +560,69 @@ it.effect("removes inline data URL images too", () =>
   }).pipe(Effect.provide(layerDatabase)),
 );
 
+it.effect("clears every finished output whatever the ages, previews it, and keeps the marks", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    // A turn that finished an hour ago, far inside both ages, and one still running.
+    yield* insertRun("run-o", 1, "completed", daysAgo(1 / 24));
+    yield* insertItem("o-command", "run-o", commandItem(LONG_OUTPUT));
+    yield* insertItem("o-short", "run-o", commandItem("ok"));
+    yield* insertItem("o-monitor", "run-o", commandItem(LONG_OUTPUT), "running");
+    yield* insertItem("o-answer", "run-o", {
+      type: "assistant_message",
+      messageId: "message-o",
+      text: LONG_OUTPUT,
+      streaming: false,
+    });
+    yield* insertItem("o-rerun", "run-o", {
+      type: "dynamic_tool",
+      toolName: "mcp__t3-code__ci_rerun",
+      input: {},
+      output: { structuredContent: { checks: [{ rerun: false, reason: "r".repeat(400) }] } },
+    });
+    yield* insertRun("run-p", 2, "running", null);
+    yield* insertItem("p-command", "run-p", commandItem(LONG_OUTPUT));
+    const retention = yield* makeRetention;
+    const off = settings(null, null);
 
-it.effect(
-  "clears every finished output whatever the ages, previews it, and keeps the marks",
-  () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      // A turn that finished an hour ago, far inside both ages, and one still running.
-      yield* insertRun("run-o", 1, "completed", daysAgo(1 / 24));
-      yield* insertItem("o-command", "run-o", commandItem(LONG_OUTPUT));
-      yield* insertItem("o-short", "run-o", commandItem("ok"));
-      yield* insertItem("o-monitor", "run-o", commandItem(LONG_OUTPUT), "running");
-      yield* insertItem("o-answer", "run-o", {
-        type: "assistant_message",
-        messageId: "message-o",
-        text: LONG_OUTPUT,
-        streaming: false,
-      });
-      yield* insertItem("o-rerun", "run-o", {
-        type: "dynamic_tool",
-        toolName: "mcp__t3-code__ci_rerun",
-        input: {},
-        output: { structuredContent: { checks: [{ rerun: false, reason: "r".repeat(400) }] } },
-      });
-      yield* insertRun("run-p", 2, "running", null);
-      yield* insertItem("p-command", "run-p", commandItem(LONG_OUTPUT));
-      const retention = yield* makeRetention;
-      const off = settings(null, null);
+    const preview = yield* retention.preview("clear-all", off, NOW);
+    assert.deepStrictEqual(
+      { ...preview, estimatedBytes: undefined },
+      {
+        mode: "clear-all",
+        // Exactly what the run clears: the long command and the long ci_rerun result.
+        outputs: 2,
+        estimatedBytes: undefined,
+        finishedRuns: 1,
+        activeRuns: 1,
+        alsoRuns: [],
+      },
+    );
+    assert.isAbove(preview.estimatedBytes, LONG_OUTPUT.length);
+    // The configured ages reach nothing this young.
+    assert.strictEqual((yield* retention.preview("configured", settings(14, 90), NOW)).outputs, 0);
 
-      const preview = yield* retention.preview("clear-all", off, NOW);
-      assert.deepStrictEqual(
-        { ...preview, estimatedBytes: undefined },
-        {
-          mode: "clear-all",
-          // Exactly what the run clears: the long command and the long ci_rerun result.
-          outputs: 2,
-          estimatedBytes: undefined,
-          finishedRuns: 1,
-          activeRuns: 1,
-          alsoRuns: [],
-        },
-      );
-      assert.isAbove(preview.estimatedBytes, LONG_OUTPUT.length);
-      // The configured ages reach nothing this young.
-      assert.strictEqual(
-        (yield* retention.preview("configured", settings(14, 90), NOW)).outputs,
-        0,
-      );
-
-      const before = yield* readItems;
-      const result = yield* retention.clearAll(NOW);
-      assert.deepStrictEqual(
-        { ...result, bytesRemoved: undefined },
-        { mode: "clear-all", truncated: 0, cleared: 2, bytesRemoved: undefined },
-      );
-      const after = yield* readItems;
-      assert.strictEqual(outputOf(after, "o-command"), CLEARED_OUTPUT_NOTE);
-      assert.deepStrictEqual(compactDynamicToolOutput(outputOf(after, "o-rerun"), "x"), {
-        checks: [{ rerun: false }],
-      });
-      for (const id of ["o-short", "o-monitor", "o-answer", "p-command"]) {
-        assert.strictEqual(after.get(id), before.get(id), id);
-      }
-      const marks = yield* sql`
+    const before = yield* readItems;
+    const result = yield* retention.clearAll(NOW);
+    assert.deepStrictEqual(
+      { ...result, bytesRemoved: undefined },
+      { mode: "clear-all", truncated: 0, cleared: 2, bytesRemoved: undefined },
+    );
+    const after = yield* readItems;
+    assert.strictEqual(outputOf(after, "o-command"), CLEARED_OUTPUT_NOTE);
+    assert.deepStrictEqual(compactDynamicToolOutput(outputOf(after, "o-rerun"), "x"), {
+      checks: [{ rerun: false }],
+    });
+    for (const id of ["o-short", "o-monitor", "o-answer", "p-command"]) {
+      assert.strictEqual(after.get(id), before.get(id), id);
+    }
+    const marks = yield* sql`
     SELECT 1 FROM orchestration_v2_projection_metadata
     WHERE projection_name IN (${TRUNCATED_THROUGH}, ${CLEARED_THROUGH})
   `;
-      assert.lengthOf(marks, 0);
-      assert.strictEqual((yield* retention.clearAll(NOW)).cleared, 0);
-    }).pipe(Effect.provide(layerDatabase)),
+    assert.lengthOf(marks, 0);
+    assert.strictEqual((yield* retention.clearAll(NOW)).cleared, 0);
+  }).pipe(Effect.provide(layerDatabase)),
 );
 
 it.effect("previews exactly what clear all clears, and nothing once it is cleared", () =>
@@ -726,7 +716,6 @@ it.effect("keeps a failure that compaction cannot read", () =>
     assert.isTrue(compactDynamicToolOutput(after, "mcp__t3-code__ci_rerun")?.isError);
   }).pipe(Effect.provide(layerDatabase)),
 );
-
 
 const CI_RERUN = "mcp__t3-code__ci_rerun";
 const wireOutput = (payloads: ReadonlyMap<string, string>, id: string) => {

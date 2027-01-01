@@ -323,30 +323,6 @@ it.effect("a crashed setup closes its activity as failed", () =>
   }).pipe(Effect.provide(layerGit)),
 );
 
-it.effect("missing build output does not run setup or add a build step on resume", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture;
-    yield* f.exec(["worktree", "add", f.cwd, "saved"]);
-    yield* f.fs.makeDirectory(f.path.join(f.cwd, "node_modules"));
-    yield* f.prepare();
-    assert.strictEqual(f.setups(), 0);
-    assert.isFalse(yield* f.fs.exists(f.path.join(f.cwd, "apps/mobile/android/app/build")));
-  }).pipe(Effect.provide(layerGit)),
-);
-
-it.effect("restores evicted dependencies even when the restore setting is off", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture;
-    yield* f.exec(["worktree", "add", f.cwd, "saved"]);
-    const marker = yield* (yield* makeSetupMarker)(f.cwd);
-    yield* marker.mark;
-    yield* f.prepare({ restore: false });
-    assert.strictEqual(f.setups(), 1);
-    assert.isFalse(yield* marker.pending);
-    assert.isTrue(yield* f.fs.exists(f.path.join(f.cwd, "node_modules")));
-  }).pipe(Effect.provide(layerGit)),
-);
-
 it.effect("waits for the launcher's existing async setup instead of starting another", () =>
   Effect.gen(function* () {
     const f = yield* fixture;

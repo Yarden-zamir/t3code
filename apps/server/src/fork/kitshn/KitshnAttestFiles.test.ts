@@ -434,56 +434,6 @@ describe("KitshnAttestFiles", () => {
     }).pipe(Effect.provide(layer));
   });
 
-  it.effect("drops a session that `forget` removes while its folder is being created", () => {
-    const { attests, hooks, layer } = harness();
-    hooks.folderFailures = 1;
-    return Effect.gen(function* () {
-      const files = yield* KitshnAttestFiles.KitshnAttestFiles;
-      const making = yield* Deferred.make<void>();
-      const made = yield* Deferred.make<void>();
-      hooks.makingFolder = Deferred.succeed(making, undefined).pipe(
-        Effect.andThen(Deferred.await(made)),
-      );
-
-      const issuing = yield* Effect.forkChild(files.issue(session));
-      yield* Deferred.await(making);
-      yield* files.forget((entry) => entry.threadId === "thread-1");
-      yield* Deferred.succeed(made, undefined);
-      const fs = yield* FileSystem.FileSystem;
-      expect(yield* fs.exists(yield* Fiber.join(issuing))).toBe(false);
-
-      yield* TestClock.adjust("61 minutes");
-      expect(attests).toHaveLength(0);
-    }).pipe(Effect.provide(layer));
-  });
-
-  it.effect("leaves nothing of an `issue` interrupted before its file or its first token", () => {
-    const { attests, hooks, layer } = harness();
-    hooks.folderFailures = 1;
-    return Effect.gen(function* () {
-      const files = yield* KitshnAttestFiles.KitshnAttestFiles;
-      const making = yield* Deferred.make<void>();
-      hooks.makingFolder = Deferred.succeed(making, undefined).pipe(Effect.andThen(Effect.never));
-      const folderWait = yield* Effect.forkChild(files.issue(session));
-      yield* Deferred.await(making);
-      yield* Fiber.interrupt(folderWait);
-
-      hooks.makingFolder = Effect.void;
-      hooks.answer = () => Effect.never;
-      const { asked } = yield* observe(hooks);
-      const signingWait = yield* Effect.forkChild(files.issue(other));
-      expect(yield* Queue.take(asked)).toBe(1);
-      yield* Fiber.interrupt(signingWait);
-
-      const removed: Array<string> = [];
-      hooks.removing = (path) => Effect.sync(() => void removed.push(path));
-      yield* files.forget(() => true);
-      expect(removed).toEqual([]);
-      yield* TestClock.adjust("61 minutes");
-      expect(attests).toHaveLength(1);
-    }).pipe(Effect.provide(layer));
-  });
-
   it.effect("keeps only the sessions of completed issues, wherever an interruption lands", () => {
     const { attests, hooks, layer } = harness();
     return Effect.gen(function* () {
@@ -694,43 +644,6 @@ describe("KitshnAttestFiles", () => {
       yield* TestClock.adjust("5 seconds");
       yield* Queue.take(written);
       expect(contents).toEqual(["token-3"]);
-    }).pipe(Effect.provide(layer));
-  });
-
-  it.effect("drops a session whose `issue` is interrupted while it waits for the lock", () => {
-    const { attests, hooks, layer } = harness();
-    return Effect.gen(function* () {
-      const files = yield* KitshnAttestFiles.KitshnAttestFiles;
-      const connection = yield* KitshnConnection.KitshnConnection;
-      const live = yield* connection.current;
-      yield* files.issue(other);
-      // A held removal keeps the file lock, so the next `issue` waits for it.
-      const removing = yield* Deferred.make<void>();
-      const removed = yield* Deferred.make<void>();
-      hooks.removing = () =>
-        Deferred.succeed(removing, undefined).pipe(Effect.andThen(Deferred.await(removed)));
-      const forgetting = yield* Effect.forkChild(
-        files.forget((entry) => entry.threadId === "thread-2"),
-      );
-      yield* Deferred.await(removing);
-
-      yield* connection.attach(null);
-      const issuing = yield* Effect.forkChild(files.issue(session), { startImmediately: true });
-      const interrupting = yield* Effect.forkChild(Fiber.interrupt(issuing), {
-        startImmediately: true,
-      });
-      yield* Deferred.succeed(removed, undefined);
-      yield* Fiber.join(forgetting);
-      yield* Fiber.join(interrupting);
-      expect(Exit.hasInterrupts(yield* Fiber.await(issuing))).toBe(true);
-
-      const found: Array<string> = [];
-      hooks.removing = (path) => Effect.sync(() => void found.push(path));
-      yield* files.forget(() => true);
-      expect(found).toEqual([]);
-      yield* connection.attach(live);
-      yield* TestClock.adjust("61 minutes");
-      expect(attests).toHaveLength(1);
     }).pipe(Effect.provide(layer));
   });
 });

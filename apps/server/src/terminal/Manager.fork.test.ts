@@ -169,6 +169,7 @@ const summaryQueue = (manager: TerminalManager.TerminalManager["Service"]) =>
   });
 
 const PYTHON: TerminalCustomShell = { name: "python", executable: "uv", args: ["run", "python"] };
+const pythonShell = Ref.make<ReadonlyArray<TerminalCustomShell>>([PYTHON]);
 
 const threadScreen = (shell: string): TerminalOpenInput => ({
   threadId: "thread-1",
@@ -212,7 +213,7 @@ it.layer(
 
   it.effect("runs a custom shell with its arguments from the terminal PATH, without the hook", () =>
     Effect.gen(function* () {
-      const customShells = yield* Ref.make([PYTHON]);
+      const customShells = yield* pythonShell;
       const { manager, pty } = yield* createManager({ customShells });
 
       const snapshot = yield* manager.open(threadScreen("python"));
@@ -228,7 +229,7 @@ it.layer(
     "keeps the output of a thread whose custom shell was removed, and names the shell",
     () =>
       Effect.gen(function* () {
-        const customShells = yield* Ref.make([PYTHON]);
+        const customShells = yield* pythonShell;
         const { manager, pty, print } = yield* createManager({ customShells });
         yield* manager.open(threadScreen("python"));
         yield* print(">>> print(1)\r\n1\r\n");
@@ -288,7 +289,7 @@ it.layer(
 
   it.effect("says that a program can run in every terminal that an archive would end", () =>
     Effect.gen(function* () {
-      const customShells = yield* Ref.make([PYTHON]);
+      const customShells = yield* pythonShell;
       let state: "idle" | "busy" | "fails" = "idle";
       const { manager } = yield* createManager({
         customShells,
@@ -323,7 +324,7 @@ it.layer(
 
   it.effect("reports a program in a detected shell, not the child process of a custom shell", () =>
     Effect.gen(function* () {
-      const customShells = yield* Ref.make([PYTHON]);
+      const customShells = yield* pythonShell;
       const { manager, events } = yield* createManager({
         forkShells: [{ name: "fish", path: "/opt/fish/bin/fish" }],
         customShells,
@@ -488,9 +489,7 @@ it.layer(
       expect((yield* nextSummary(() => true)).shell).toBe("starting");
       const shell = pty.processes[0];
       shell?.emit("\u001b]133;A\u0007");
-      shell?.emit(
-        "\u001b]133;C;cmdline=\t TOKEN=ghp_abc123 gh pr list --limit 5 \u0007out\r\n",
-      );
+      shell?.emit("\u001b]133;C;cmdline=\t TOKEN=ghp_abc123 gh pr list --limit 5 \u0007out\r\n");
       const running = yield* nextSummary((terminal) => terminal.shell === "running");
       expect(running).toMatchObject({ hasRunningSubprocess: true, command: "gh pr list" });
       shell?.emit("\u001b]133;D;3\u0007\u001b]133;A\u0007");

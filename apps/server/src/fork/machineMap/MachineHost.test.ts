@@ -85,6 +85,13 @@ const READABLE_LINES = [
 ];
 const ERROR_TEXTS = [...SECRET_LINES, ...READABLE_LINES];
 
+const makeState = (enabled: ReadonlyArray<string> = []) =>
+  Effect.all({
+    interrupted: Ref.make<ReadonlyArray<string>>([]),
+    enabledTasks: Ref.make<ReadonlySet<string>>(new Set(enabled)),
+    revoked: Ref.make<ReadonlyArray<string>>([]),
+  });
+
 const makeLayer = (input: {
   readonly interrupted: Ref.Ref<ReadonlyArray<string>>;
   readonly enabledTasks: Ref.Ref<ReadonlySet<string>>;
@@ -211,41 +218,35 @@ const makeLayer = (input: {
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("MachineHost", (it) => {
   it.effect("stops every running turn and nothing else", () =>
     Effect.gen(function* () {
-      const interrupted = yield* Ref.make<ReadonlyArray<string>>([]);
-      const enabledTasks = yield* Ref.make<ReadonlySet<string>>(new Set());
-      const revoked = yield* Ref.make<ReadonlyArray<string>>([]);
+      const state = yield* makeState();
       const outcome = yield* Effect.gen(function* () {
         const host = yield* MachineHost.MachineHost;
         return yield* run(host, { _tag: "stopAllAgents" });
-      }).pipe(Effect.provide(makeLayer({ interrupted, enabledTasks, revoked })));
+      }).pipe(Effect.provide(makeLayer(state)));
       expect(outcome).toMatchObject({ ok: true, result: { interrupted: 1, failed: 0 } });
-      expect(yield* Ref.get(interrupted)).toEqual([running]);
+      expect(yield* Ref.get(state.interrupted)).toEqual([running]);
     }),
   );
 
   it.effect("pause turns off enabled tasks, and resume turns on only those", () =>
     Effect.gen(function* () {
-      const interrupted = yield* Ref.make<ReadonlyArray<string>>([]);
-      const enabledTasks = yield* Ref.make<ReadonlySet<string>>(new Set(["task:a"]));
-      const revoked = yield* Ref.make<ReadonlyArray<string>>([]);
+      const state = yield* makeState(["task:a"]);
       yield* Effect.gen(function* () {
         const host = yield* MachineHost.MachineHost;
         const paused = yield* run(host, { _tag: "pauseScheduledTasks" });
         expect(paused).toMatchObject({ ok: true, result: { paused: 1 } });
-        expect(yield* Ref.get(enabledTasks)).toEqual(new Set());
+        expect(yield* Ref.get(state.enabledTasks)).toEqual(new Set());
         const resumed = yield* run(host, { _tag: "resumeScheduledTasks" });
         expect(resumed).toMatchObject({ ok: true, result: { resumed: 1 } });
         // task:b was off before the pause, so it stays off.
-        expect(yield* Ref.get(enabledTasks)).toEqual(new Set(["task:a"]));
-      }).pipe(Effect.provide(makeLayer({ interrupted, enabledTasks, revoked })));
+        expect(yield* Ref.get(state.enabledTasks)).toEqual(new Set(["task:a"]));
+      }).pipe(Effect.provide(makeLayer(state)));
     }),
   );
 
   it.effect("resume turns on the tasks of a pause that was cut short", () =>
     Effect.gen(function* () {
-      const interrupted = yield* Ref.make<ReadonlyArray<string>>([]);
-      const enabledTasks = yield* Ref.make<ReadonlySet<string>>(new Set(["task:a", "task:b"]));
-      const revoked = yield* Ref.make<ReadonlyArray<string>>([]);
+      const state = yield* makeState(["task:a", "task:b"]);
       const holding = yield* Deferred.make<void>();
       // The pause turns off task:a, then hangs on task:b until it is interrupted.
       const beforeSetEnabled = (id: string, enabled: boolean) =>
@@ -257,26 +258,24 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("MachineHost", (i
         const pause = yield* Effect.forkChild(run(host, { _tag: "pauseScheduledTasks" }));
         yield* Deferred.await(holding);
         yield* Fiber.interrupt(pause);
-        expect(yield* Ref.get(enabledTasks)).toEqual(new Set(["task:b"]));
+        expect(yield* Ref.get(state.enabledTasks)).toEqual(new Set(["task:b"]));
         const resumed = yield* run(host, { _tag: "resumeScheduledTasks" });
         expect(resumed).toMatchObject({ ok: true, result: { failed: 0 } });
-        expect(yield* Ref.get(enabledTasks)).toEqual(new Set(["task:a", "task:b"]));
-      }).pipe(Effect.provide(makeLayer({ interrupted, enabledTasks, revoked, beforeSetEnabled })));
+        expect(yield* Ref.get(state.enabledTasks)).toEqual(new Set(["task:a", "task:b"]));
+      }).pipe(Effect.provide(makeLayer({ ...state, beforeSetEnabled })));
     }),
   );
 
   it.effect("revokes a client, and refuses what it cannot do", () =>
     Effect.gen(function* () {
-      const interrupted = yield* Ref.make<ReadonlyArray<string>>([]);
-      const enabledTasks = yield* Ref.make<ReadonlySet<string>>(new Set());
-      const revoked = yield* Ref.make<ReadonlyArray<string>>([]);
+      const state = yield* makeState();
       yield* Effect.gen(function* () {
         const host = yield* MachineHost.MachineHost;
         expect(yield* run(host, { _tag: "revokeClient", sessionId: "session:1" })).toMatchObject({
           ok: true,
           result: { revoked: true },
         });
-        expect(yield* Ref.get(revoked)).toEqual(["session:1"]);
+        expect(yield* Ref.get(state.revoked)).toEqual(["session:1"]);
         // A foreground server has no supervisor, so it does not stop itself.
         expect(yield* run(host, { _tag: "restartServer" })).toMatchObject({ ok: false });
         expect(
@@ -284,19 +283,17 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("MachineHost", (i
         ).toMatchObject({ ok: false, error: "No project missing on this machine." });
         expect(host.supportedCommands({ desktopConnected: false })).not.toContain("restartServer");
         expect(host.supportedCommands({ desktopConnected: true })).toContain("installUpdate");
-      }).pipe(Effect.provide(makeLayer({ interrupted, enabledTasks, revoked })));
+      }).pipe(Effect.provide(makeLayer(state)));
     }),
   );
 
   it.effect("diagnostics hold program names and no secrets", () =>
     Effect.gen(function* () {
-      const interrupted = yield* Ref.make<ReadonlyArray<string>>([]);
-      const enabledTasks = yield* Ref.make<ReadonlySet<string>>(new Set());
-      const revoked = yield* Ref.make<ReadonlyArray<string>>([]);
+      const state = yield* makeState();
       const outcome = yield* Effect.gen(function* () {
         const host = yield* MachineHost.MachineHost;
         return yield* run(host, { _tag: "collectDiagnostics" });
-      }).pipe(Effect.provide(makeLayer({ interrupted, enabledTasks, revoked })));
+      }).pipe(Effect.provide(makeLayer(state)));
       expect(outcome.ok).toBe(true);
       const result = outcome.result as {
         readonly processes: ReadonlyArray<{ readonly command: string }>;

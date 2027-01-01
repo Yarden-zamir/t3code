@@ -171,7 +171,11 @@ const prepare = Effect.fn(function* ({ files, cwds }: EvictionCase) {
 
 it.effect.each<EvictionCase & { readonly reason?: string }>([
   ...[".env", ".env.local", "credentials.json", "private.pem", "userdata/state.sqlite"].map(
-    (file) => ({ name: `a protected ${file}`, files: [APK, `${BUILD}/${file}`], reason: "protected" }),
+    (file) => ({
+      name: `a protected ${file}`,
+      files: [APK, `${BUILD}/${file}`],
+      reason: "protected",
+    }),
   ),
   ...["notes.md", "source.ts", "outputs/logs/notes.txt"].map((file) => ({
     name: `an unknown ${file} beside build output`,

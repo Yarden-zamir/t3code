@@ -9,7 +9,9 @@ it("tells clients how much a summary left out, without the copied transcript", (
     status: "ready",
     summaryText: "PRIVATE_HANDOFF_TRANSCRIPT",
     history: {
-      messages: [{ role: "user", text: "PRIVATE_HANDOFF_TRANSCRIPT", threadId: ThreadId.make("t") }],
+      messages: [
+        { role: "user", text: "PRIVATE_HANDOFF_TRANSCRIPT", threadId: ThreadId.make("t") },
+      ],
       coverage: "recent",
       omittedItems: 7,
       omittedItemIds: [TurnItemId.make("omitted-1")],

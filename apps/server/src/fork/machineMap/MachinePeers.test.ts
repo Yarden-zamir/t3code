@@ -48,7 +48,13 @@ import { FORWARD_PREFIX, decodeForwarded } from "../kitshn/KitshnMcpGrants.ts";
 import { base64UrlDecodeUtf8 } from "../../auth/utils.ts";
 import * as McpInvocationContext from "../../mcp/McpInvocationContext.ts";
 import { machineOfRequestNamespace, machineRequestNamespace } from "./machineAccess.ts";
-import { KitshnAuditName, layer, linkTargets, peerMcpClientLayer, withAuditName } from "./MachinePeers.ts";
+import {
+  KitshnAuditName,
+  layer,
+  linkTargets,
+  peerMcpClientLayer,
+  withAuditName,
+} from "./MachinePeers.ts";
 
 const peer = (machineId: string, level: "view" | "use" | "control" = "control") => ({
   cardId: `card-${machineId}`,
@@ -141,7 +147,6 @@ describe("linkTargets", () => {
     const { level: _level, ...noLevel } = peer("old");
     expect(linkTargets([{ ...peer("site"), capabilities: ["workload"] }, noLevel])).toEqual([]);
   });
-
 });
 
 it.effect("names the tool of a forwarded call for the link proxy audit (K-1610)", () =>

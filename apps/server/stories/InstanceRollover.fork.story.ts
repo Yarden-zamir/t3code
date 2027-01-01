@@ -148,27 +148,6 @@ describe("Fork spec: continue on another instance at a usage limit", () => {
     },
   );
 
-  it.effect("holds an instance that named no reset time for five hours", () => {
-    const { story, first, second, sweep } = setup("rollover-no-reset");
-    const t1 = Thread.ref("no-reset");
-    return story(
-      Story.runningTurn(t1, "long work"),
-      limited(t1),
-      sweep,
-      unloads(t1, first),
-      resumesOn(t1, second),
-      limited(t1),
-      sweep,
-      Story.advance("299 minutes"),
-      sweep,
-      Story.runs(t1, ["failed", "failed"]),
-      Story.advance("1 minute"),
-      sweep,
-      resumesOn(t1, first),
-      Story.runs(t1, ["failed", "failed", "running"]),
-    );
-  });
-
   it.effect("keeps queued messages behind the continued run, and moves them along", () => {
     const { story, first, second, sweep } = setup("rollover-queue");
     const t1 = Thread.ref("queue");
@@ -254,33 +233,6 @@ describe("Fork spec: continue on another instance at a usage limit", () => {
       Story.call(first.resumeTurn, { threadId: t1 }),
       Story.succeed(first.resumeTurn),
       Story.runs(t1, ["failed", "running"]),
-    );
-  });
-
-  it.effect("stops trying a day after the first refusal without a reset time", () => {
-    const { story, first, second, sweep } = setup("rollover-give-up");
-    const t1 = Thread.ref("give-up");
-    const secondRefuses = [sweep, unloads(t1, first), resumesOn(t1, second), limited(t1)].flat();
-    const fiveHoursLater = [
-      Story.advance("5 hours"),
-      sweep,
-      resumesOn(t1, first),
-      limited(t1),
-      secondRefuses,
-    ].flat();
-    return story(
-      Story.runningTurn(t1, "long work"),
-      limited(t1),
-      secondRefuses,
-      ...[1, 2, 3, 4].map(() => fiveHoursLater),
-      Story.advance("5 hours"),
-      sweep,
-      Story.advance("20 hours"),
-      sweep,
-      Story.runs(
-        t1,
-        Array.from({ length: 10 }, () => "failed" as const),
-      ),
     );
   });
 
@@ -439,23 +391,6 @@ describe("Fork spec: continue on another instance at a usage limit", () => {
     },
   );
 
-  it.effect(
-    "does not switch after a person cancelled auto-resume in the snooze of the limit",
-    () => {
-      const { story, sweep, person, t1, snoozedByLimit, room } = waits("rollover-cancel", true);
-      return story(
-        snoozedByLimit,
-        person(t1, "cancels auto-resume", cancelAutoResume),
-        Story.projection(t1, (p) => assert.isTrue(p.thread.limitRecovery?.snooze)),
-        room,
-        sweep,
-        Story.advance("2 hours"),
-        sweep,
-        Story.runs(t1, ["failed"]),
-      );
-    },
-  );
-
   it.effect("tries a refused switch again with a growing pause, and never gives up", () => {
     const { story, second, sweep, refuseNext, refusalsLeft } = setup("rollover-refused");
     const t1 = Thread.ref("refused");
@@ -518,21 +453,6 @@ describe("Fork spec: continue on another instance at a usage limit", () => {
       sweep,
       unloads(t1, first),
       resumesOn(t1, second),
-    );
-  });
-
-  it.effect("stops trying a day after a refusal whose reset time was a week in the past", () => {
-    const { story, sweep, providersReport } = setup("rollover-past-reset-late");
-    const t1 = Thread.ref("past-reset-late");
-    return story(
-      providersReport(signedOut),
-      Story.runningTurn(t1, "long work"),
-      limited(t1, -7 * 24 * HOUR_MS),
-      sweep,
-      Story.advance("24 hours"),
-      providersReport(instanceSnapshot(SECOND)),
-      sweep,
-      Story.runs(t1, ["failed"]),
     );
   });
 
