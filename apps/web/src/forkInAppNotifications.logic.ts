@@ -21,6 +21,8 @@ export function inAppNotificationTimeout(
 /** A toast on the screen. The toast manager gives it its id. */
 export interface ShownToast {
   id: string;
+  /** Counts up, so the newest toast has the highest one. */
+  readonly order: number;
 }
 
 /** Fork: a notification outlives its toast. A tab that mutes other tabs takes only the toast. */
@@ -65,21 +67,33 @@ export function createThreadNotificationList<Content, View>(host: {
   /** Newer news of the thread takes the place of older news that nobody saw. */
   readonly replace: (older: Content, newer: Content) => void;
   readonly onEnd: (content: Content) => void;
+  /** The notification with the newest toast, after each change. Null while none shows. */
+  readonly onNewest: (notification: ThreadNotification<Content> | null) => void;
 }) {
   const all = new Set<ThreadNotification<Content>>();
+  let order = 0;
+  const tellNewest = () => {
+    let newest: ThreadNotification<Content> | null = null;
+    for (const notification of all)
+      if (notification.toast && notification.toast.order > (newest?.toast?.order ?? 0))
+        newest = notification;
+    host.onNewest(newest);
+  };
   const end = (notification: ThreadNotification<Content>) => {
     if (notification.isEnded) return;
     notification.isEnded = true;
     all.delete(notification);
     host.onEnd(notification.content);
+    tellNewest();
     // A toast that goes makes room for one that waits.
     if (notification.toast === null) return;
     for (const other of all) if (other.toast === null) return queueMicrotask(sync);
   };
   const show = (notification: ThreadNotification<Content>, view: View) => {
-    const toast: ShownToast = { id: "" };
+    const toast: ShownToast = { id: "", order: (order += 1) };
     notification.toast = toast;
     toast.id = host.show(notification, toast, view);
+    tellNewest();
   };
   const close = (notification: ThreadNotification<Content>) => {
     end(notification);
@@ -121,6 +135,7 @@ export function createThreadNotificationList<Content, View>(host: {
         host.update(notification, toast, view);
       }
     }
+    tellNewest();
     for (const notification of waiting) {
       if (shown >= MAX_SHOWN) return;
       const isNews = host.isNews(notification.content, view);
@@ -160,8 +175,11 @@ export function createThreadNotificationList<Content, View>(host: {
     toastMounted(notification: ThreadNotification<Content>, toast: ShownToast): () => void {
       const isCurrent = () => notification.toast === toast && !notification.isEnded;
       if (isCurrent()) all.add(notification);
+      tellNewest();
       return () => {
-        if (isCurrent()) all.delete(notification);
+        if (!isCurrent()) return;
+        all.delete(notification);
+        tellNewest();
       };
     },
     close(id: string): void {

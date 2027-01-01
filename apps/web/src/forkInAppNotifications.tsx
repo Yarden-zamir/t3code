@@ -21,6 +21,7 @@ import {
   readNotificationTabs,
   withoutSound,
 } from "./forkNotificationTabs";
+import { NotificationButton, showKeysOn } from "./forkNotificationKeys";
 import { getClientSettings } from "./hooks/useSettings";
 import { isComing, newsOf } from "./forkThreadAttention";
 import { randomUUID } from "./lib/utils";
@@ -43,6 +44,7 @@ interface Content {
   readonly askAgain: AskAgain;
   /** What the toast shows besides its options, to update it only on a change. */
   shown: string;
+  offersNext: boolean;
 }
 type Notification = ThreadNotification<Content>;
 
@@ -97,8 +99,8 @@ const notifications = createThreadNotificationList<Content, NotificationTabs>({
     return isAsking && visit !== undefined && timeoutOf(content.kind) !== null;
   },
   show: (notification, toast, tabs): string => {
-    const { shown, ...parts } = toastParts(notification, toast, tabs);
-    notification.content.shown = shown;
+    const { shown, offersNext, ...parts } = toastParts(notification, toast, tabs);
+    Object.assign(notification.content, { shown, offersNext });
     const onClose = (): void => notifications.toastClosed(notification, toast);
     return toastManager.add({
       ...notification.content.options,
@@ -109,9 +111,9 @@ const notifications = createThreadNotificationList<Content, NotificationTabs>({
     });
   },
   update: (notification, toast, tabs) => {
-    const { shown, ...parts } = toastParts(notification, toast, tabs);
+    const { shown, offersNext, ...parts } = toastParts(notification, toast, tabs);
     if (shown === notification.content.shown) return;
-    notification.content.shown = shown;
+    Object.assign(notification.content, { shown, offersNext });
     toastManager.update(toast.id, parts);
   },
   hide: (toastId) => toastManager.close(toastId),
@@ -119,6 +121,10 @@ const notifications = createThreadNotificationList<Content, NotificationTabs>({
     for (const news of older.announced) newer.announced.add(news);
   },
   onEnd: () => {},
+  onNewest: (notification) =>
+    showKeysOn(
+      notification && { id: notification.id, offersNext: notification.content.offersNext },
+    ),
 });
 
 // Spread, because the props type of the toast knows no data attributes. See `observeUpNextInput`.
@@ -136,20 +142,30 @@ function toastParts(notification: Notification, toast: ShownToast, tabs: Notific
       <ThreadToastLink notification={notification} toast={toast} />
     </>
   );
+  // Spread like `PICK_ATTRIBUTE`: the button of the toast also takes `render`.
+  const makeNextButton = {
+    render: <NotificationButton command="notification.makeNext" notificationId={id} />,
+  };
+  const common: ThreadToastData = {
+    ...options.data,
+    leadingIcon,
+    // A button with its key leaves too little room beside the text.
+    actionLayout: "stacked-end",
+    actionRender: <NotificationButton command="notification.open" notificationId={id} />,
+  };
   const data: ThreadToastData = offersNext
     ? {
-        ...options.data,
-        leadingIcon,
-        actionLayout: "stacked-end",
+        ...common,
         secondaryActionProps: {
           ...PICK_ATTRIBUTE,
+          ...makeNextButton,
           children: <T>Make this next</T>,
           onClick: () => {
             if (makeThreadNext(threadKey)) closeThreadToast(id);
           },
         },
       }
-    : { ...options.data, leadingIcon };
+    : common;
   const description =
     tab === null ? (
       options.description
@@ -169,7 +185,12 @@ function toastParts(notification: Notification, toast: ShownToast, tabs: Notific
         </span>
       </>
     );
-  return { shown: JSON.stringify([offersNext, tab?.name, tab?.icon]), data, description };
+  return {
+    shown: JSON.stringify([offersNext, tab?.name, tab?.icon]),
+    offersNext,
+    data,
+    description,
+  };
 }
 
 /** Lives in the toast, so the notification goes with it when the provider drops its toasts. */
@@ -236,6 +257,7 @@ export const threadToasts = (
       announced: new Set([news]),
       askAgain,
       shown: "",
+      offersNext: false,
     };
     content.id = notifications.add(scopedThreadKey(thread), content, tabs);
     observe();

@@ -11,6 +11,7 @@ import { act, render, stubGlobal } from "../../test/render";
 import { CommandPalette } from "./CommandPaletteHost";
 import { toastManager } from "./ui/toast";
 import { openCommandPalette } from "../commandPaletteBus";
+import { NotificationButton, showKeysOn } from "../forkNotificationKeys";
 import { DraftId } from "../composerDraftStore";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { filesystemEnvironment } from "../state/filesystem";
@@ -350,4 +351,23 @@ it("starts a grouped project's thread on the checkout whose machine has a usable
 
   await vi.waitFor(() => expect(scopes.openDraft).toHaveBeenCalledOnce());
   expect(scopes.openDraft).toHaveBeenCalledWith(scopeProjectRef(usable.environmentId, usable.id));
+});
+
+it("lists the actions of a notification that comes while the palette is open, until it goes", async () => {
+  setup();
+  await using _screen = await render(
+    <CommandPalette>
+      <NotificationButton command="notification.open" notificationId="one" />
+    </CommandPalette>,
+  );
+  await act(() => openCommandPalette({ query: ">notification" }));
+  const open = page.getByText("Open thread of the notification");
+  const makeNext = page.getByText("Make thread of the notification next");
+  await expect.element(page.getByRole("combobox")).toBeVisible();
+  await expect.element(open).not.toBeInTheDocument();
+  await act(async () => showKeysOn({ id: "one", offersNext: true }));
+  await expect.element(open).toBeVisible();
+  await expect.element(makeNext).toBeVisible();
+  await act(async () => showKeysOn(null));
+  await expect.element(open).not.toBeInTheDocument();
 });
