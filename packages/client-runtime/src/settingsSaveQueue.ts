@@ -1,9 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import {
-  allowsBackgroundNetwork,
-  type ServerSettings,
-  type ServerSettingsPatch,
-} from "@t3tools/contracts/settings";
+import { type ServerSettings, type ServerSettingsPatch } from "@t3tools/contracts/settings";
 import { resolveServerBackgroundActivitySettings } from "@t3tools/shared/backgroundActivitySettings";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import * as Equal from "effect/Equal";
@@ -129,10 +125,17 @@ export function droppedSettingKeys(
         ? [key]
         : [];
     }
-    if (key === "setBackgroundNetworkKind" && write.patch.setBackgroundNetworkKind !== undefined) {
-      // Fork: a block can remove an entry instead of adding one, so compare the kind's effect.
-      const { contact, blocked } = write.patch.setBackgroundNetworkKind;
-      return allowsBackgroundNetwork(saved, contact, undefined) === blocked ? [key] : [];
+    const expected = applyServerSettingsPatch(write.previous, { [key]: value });
+    if (!Object.hasOwn(expected, key)) {
+      // An action such as a revoke is never stored under its own key, so compare what it changes.
+      const before = applyServerSettingsPatch(write.previous, {});
+      return (Object.keys(expected) as Array<keyof ServerSettings>).some(
+        (field) =>
+          !Equal.equals(expected[field], before[field]) &&
+          Equal.equals(saved[field], before[field]),
+      )
+        ? [key]
+        : [];
     }
     return writeWasDropped(
       value,

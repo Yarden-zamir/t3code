@@ -844,8 +844,12 @@ export const make = Effect.gen(function* () {
           ),
         );
         captureReleases = captures && holdEnds && isSettledRun(latestRun);
+        // The next start skips a continuation while the thread is snoozed, which would strand a hold.
+        const snoozed =
+          projection.thread.snoozedUntil != null &&
+          DateTime.isGreaterThan(projection.thread.snoozedUntil, now);
         stepWaits =
-          captureReleases || (continues && continueAfterRestart)
+          captureReleases || (continues && continueAfterRestart && !snoozed)
             ? []
             : stepWaits.filter((run) => run.queueHeld !== true || holdEnds);
       }
@@ -1653,7 +1657,9 @@ export const make = Effect.gen(function* () {
           )
             return;
           const now = yield* DateTime.now;
-          const rewound = yield* rewindUnacceptedRuns(projection);
+          const recovered = yield* rewindUnacceptedRuns(projection);
+          // The snooze can end before the next start, which checks it again.
+          const rewound = { ...recovered, thread: { ...recovered.thread, snoozedUntil: null } };
           const run =
             restartContinuationRun(rewound, now) ??
             (recoverInterruptedTurns ? settledRunWithOpenBackgroundWork(rewound, now) : undefined);

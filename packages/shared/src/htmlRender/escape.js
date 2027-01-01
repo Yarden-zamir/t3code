@@ -9,6 +9,10 @@ if (window.parent !== window) {
       if (
         !event.isTrusted ||
         event.key !== "Escape" ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.shiftKey ||
         event.isComposing ||
         event.repeat ||
         document.fullscreenElement ||

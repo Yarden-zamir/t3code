@@ -36,7 +36,7 @@ import * as Headers from "effect/http/Headers";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
-import type * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
+import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as PayloadSigner from "./PayloadSigner.ts";
 import * as EnvironmentAuth from "./EnvironmentAuth.ts";
 import * as ServerSecretStore from "./ServerSecretStore.ts";
@@ -703,7 +703,9 @@ export const layerMcpClientAuthenticator = Layer.effect(
         };
         return { client: delegated, requestNamespace: machineRequestNamespace(delegated) };
       }
-      return yield* environmentAuth.authenticateMcpClient(request).pipe(
+      const keepLinkExpiry =
+        request.headers[McpInvocationContext.KEEP_LINK_EXPIRY_HEADER] !== undefined;
+      return yield* environmentAuth.authenticateMcpClient(request, { keepLinkExpiry }).pipe(
         Effect.map((client) => ({ client, requestNamespace: `client:${client.sessionId}` })),
         Effect.catchIf(EnvironmentAuth.isServerAuthCredentialError, (error) =>
           machineClient(request, error),

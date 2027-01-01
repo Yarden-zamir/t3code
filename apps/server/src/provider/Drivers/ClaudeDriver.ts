@@ -75,13 +75,13 @@ import {
 import {
   makeClaudeCapabilitiesCacheKey,
   makeClaudeContinuationGroupKey,
+  makeClaudeCredentialKey,
   makeClaudeEnvironment,
   mergeClaudeProcessEnvironment,
   readClaudeProjectOAuthToken,
   resolveClaudeHomePath,
 } from "./ClaudeHome.ts";
 import { makeClaudeAuth } from "../ClaudeAuth.ts";
-import { claudeContinuationKey } from "../../fork/claudeSharedConversations.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { makeClaudeMaintenanceResolution } from "./ClaudeMaintenance.ts";
 import {
@@ -173,11 +173,10 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       Effect.provideService(Path.Path, path),
       Effect.provideService(HttpClient.HttpClient, httpClient),
     );
-    const credentialKey = yield* makeClaudeContinuationGroupKey(effectiveConfig, processEnv);
+    const continuationGroupKey = yield* makeClaudeContinuationGroupKey(effectiveConfig, processEnv);
+    const credentialKey = yield* makeClaudeCredentialKey(effectiveConfig, processEnv);
     const configDir = yield* resolveClaudeHomePath(effectiveConfig, processEnv);
-    const continuationGroupKey = yield* claudeContinuationKey(credentialKey, configDir);
     const platform = yield* HostProcess.Platform;
-    // Fork: homes that share conversations keep their own logins, so this is not the continuation key.
     const savedLoginKey = platform === "darwin" ? configDir : credentialKey;
     const accountConfigPath = yield* ClaudeResetCredits.claudeAccountConfigPath(
       effectiveConfig.homePath.trim() || processEnv.CLAUDE_CONFIG_DIR?.trim()

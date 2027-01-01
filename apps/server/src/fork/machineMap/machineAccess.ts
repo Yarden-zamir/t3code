@@ -31,7 +31,12 @@ export const clientBrowserSessionTtl = (grant: {
 const MACHINE_REQUEST_NAMESPACE_PREFIX = "machine-session:";
 
 /** MM-1902: forwarding must not grant a capability absent from the source credential. */
-export const MACHINE_MCP_CAPABILITIES = ["orchestration", "worktree", "pull-requests"] as const;
+export const MACHINE_MCP_CAPABILITIES = [
+  "orchestration",
+  "worktree",
+  "pull-requests",
+  "issues",
+] as const;
 
 /**
  * The MCP request namespace of a machine session. T3 never lends such a caller the links of this

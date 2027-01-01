@@ -1,4 +1,5 @@
 import { useStableCallback } from "../../hooks/useStableCallback";
+import { useOwnerWindow } from "../../lib/ownerWindow";
 import type { MessageId, RunId } from "@t3tools/contracts/baseSchemas";
 import { CHAT_LIST_ANCHOR_OFFSET } from "@t3tools/shared/chatList";
 import { Debouncer } from "@tanstack/react-pacer";
@@ -73,6 +74,8 @@ function createVisitScrollState(
     // thread switches. LegendList fires scroll events with isAtEnd=false while
     // initialScrollAtEnd is settling; hiding is always immediate.
     showScrollDebouncer: new Debouncer(() => showScrollToBottom(visit), { wait: 150 }),
+    /** The list's offset at the last end report; a change means the list itself moved. */
+    reportedOffset: undefined as number | undefined,
     positionedAnchor: null as MessageId | null,
     settledAnchor: null as MessageId | null,
     releaseAnchorScrollHold: null as (() => void) | null,
@@ -166,6 +169,8 @@ interface TimelineFollowInput {
   readonly timelineEntries: ReadonlyArray<TimelineEntry>;
   readonly timelineAnchorMessageId: MessageId | null;
   readonly setTimelineAnchor: Dispatch<SetStateAction<TimelineAnchor>>;
+  /** Find in thread is open: the list holds its position instead of chasing the live end. */
+  readonly liveFollowPaused?: boolean;
 }
 
 async function scrollToTimelineBoundary(
@@ -228,7 +233,9 @@ export function useTimelineFollow(input: TimelineFollowInput) {
     timelineEntries,
     timelineAnchorMessageId,
     setTimelineAnchor,
+    liveFollowPaused = false,
   } = input;
+  const view = useOwnerWindow();
   const [visitState, setVisit] = useState<TimelineFollowVisit>(() => ({
     threadKey: activeThreadKey,
     followEnd: readTimelinePosition(routeThreadKey)?.atEnd !== false,
@@ -295,7 +302,7 @@ export function useTimelineFollow(input: TimelineFollowInput) {
     stopAnchorPositioning(scroll);
     scroll.pendingAnchorScrollRestore = null;
     if (scroll.anchorScrollRestoreFrame !== null) {
-      cancelAnimationFrame(scroll.anchorScrollRestoreFrame);
+      view.cancelAnimationFrame(scroll.anchorScrollRestoreFrame);
       scroll.anchorScrollRestoreFrame = null;
     }
     if (before.mode === "following") legendListRef.current?.cancelScroll();
@@ -366,14 +373,14 @@ export function useTimelineFollow(input: TimelineFollowInput) {
     followEnd();
     // The anchored end space must be gone before the scroll measures, or the
     // list lands short of the real end.
-    requestAnimationFrame(() => {
+    view.requestAnimationFrame(() => {
       const list = legendListRef.current;
       const isCancelled = () =>
         readCurrentVisit() !== visit || readCurrentFollow().mode !== "following";
       if (!list || isCancelled()) return;
       void Promise.resolve(
         list.scrollToEnd?.({
-          animated: animated && !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+          animated: animated && !view.matchMedia("(prefers-reduced-motion: reduce)").matches,
         }),
       ).then(() =>
         settleListScroll(
@@ -469,6 +476,7 @@ export function useTimelineFollow(input: TimelineFollowInput) {
       getContainer: () => viewport.scrollNode,
       getScrollPaddingBottomPx: followStore.readComposerOverlayHeight,
       onScrollStart: handlePageScrollStart,
+      env: getPageScrollEnv(view),
     });
     pageScrollControllerRef.current = controller;
     return () => {
@@ -497,7 +505,7 @@ export function useTimelineFollow(input: TimelineFollowInput) {
       if (scroll.positionedAnchor === messageId) stopAnchorPositioning(scroll);
     };
     const positionAnchor = (remainingAttempts: number) => {
-      requestAnimationFrame(() => {
+      view.requestAnimationFrame(() => {
         if (!isPositioning()) {
           abandon();
           return;
@@ -518,7 +526,7 @@ export function useTimelineFollow(input: TimelineFollowInput) {
         void list
           .scrollToIndex({
             index: anchorIndex,
-            animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+            animated: !view.matchMedia("(prefers-reduced-motion: reduce)").matches,
             viewPosition: 0,
             viewOffset: CHAT_LIST_ANCHOR_OFFSET,
           })
@@ -533,7 +541,7 @@ export function useTimelineFollow(input: TimelineFollowInput) {
           });
       });
     };
-    requestAnimationFrame(() => positionAnchor(12));
+    view.requestAnimationFrame(() => positionAnchor(12));
   };
   const onTimelineAnchorReadyStable = useStableCallback(onTimelineAnchorReady);
   const onTimelineAnchorSizeChanged = (messageId: MessageId) => {
@@ -551,7 +559,7 @@ export function useTimelineFollow(input: TimelineFollowInput) {
     if (scroll.anchorScrollRestoreFrame !== null) {
       return;
     }
-    scroll.anchorScrollRestoreFrame = requestAnimationFrame(() => {
+    scroll.anchorScrollRestoreFrame = view.requestAnimationFrame(() => {
       scroll.anchorScrollRestoreFrame = null;
       const pending = scroll.pendingAnchorScrollRestore;
       scroll.pendingAnchorScrollRestore = null;
@@ -578,20 +586,35 @@ export function useTimelineFollow(input: TimelineFollowInput) {
 
   const onIsAtEndChange = (isAtEnd: boolean) => {
     const scroll = visitScroll();
+    const offset = legendListRef.current?.getState().scroll;
+    const listMoved = offset !== scroll.reportedOffset;
+    scroll.reportedOffset = offset;
     if (!isAtEnd && readFollow().mode === "following") {
-      scroll.showScrollDebouncer.cancel();
-      setShowScrollToBottom(false);
+      // A paused list lets a growing reply leave the reader short of the end. Offer the way
+      // back without releasing follow, so closing Find resumes at the live end.
+      if (liveFollowPaused && timelineAnchorMessageId === null) {
+        // A moving list restarts the delay, so its own scroll to the end shows nothing on the
+        // way. Growth under a still list must not, or a steady stream would never show it.
+        if (
+          !showScrollToBottom &&
+          (listMoved || !scroll.showScrollDebouncer.store.state.isPending)
+        ) {
+          scroll.showScrollDebouncer.maybeExecute();
+        }
+      } else {
+        scroll.showScrollDebouncer.cancel();
+        setShowScrollToBottom(false);
+      }
       return;
     }
     const { before, after } = followStore.dispatch(visit, {
       type: isAtEnd ? "reachedEnd" : "leftEnd",
     });
-    if (after === before) return;
     if (after.mode === "following") {
-      setTimelineAnchor(releaseChatTimelineAnchor);
+      if (after !== before) setTimelineAnchor(releaseChatTimelineAnchor);
       scroll.showScrollDebouncer.cancel();
       setShowScrollToBottom(false);
-    } else {
+    } else if (after !== before) {
       scroll.showScrollDebouncer.maybeExecute();
     }
   };

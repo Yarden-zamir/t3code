@@ -101,6 +101,7 @@ Consult the [internal docs](docs/README.md#internals) for unfamiliar constraints
 - A request to fix or change something includes its delivery on the developer's own fork: get an independent review, open the PR, merge the reviewed revision once checks pass, and verify the release. Do not ask again for any of these steps. A question, review or plan does not authorize a PR, and an explicit limit such as "local only" or "keep it a draft" wins. Ask first only for a real product choice, a material risk or a missing permission. Never open one on `pingdotgg/t3code`, and leave other agents' PRs to them unless asked.
 - One request, one PR unless asked to split. Check `git remote get-url origin` before forge commands and use the matching tools. See [contribution policy](CONTRIBUTING.md#one-problem).
 - Use a plain conventional title and the [PR template](.github/pull_request_template.md), including **Surfaces** and verification. Never credit a model, harness or AI tool. Capture before/after images for UI changes, except reverts, and a short video for motion or timing. Upload PR evidence to GitHub. Never commit PR-only assets.
+- End commit messages with all `Co-authored-by` lines together: no blank line between them, nothing after them. GitHub drops the credit of any line outside the last paragraph.
 - When babysitting, call `watch_pull_request` and end the turn. Never poll. Verify findings against source, fix real ones and explain dismissals. Stay quiet until something changes. Stop when bots are green on the latest commit.
 
 ## Documentation

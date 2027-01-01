@@ -35,7 +35,7 @@ Opening a link on `app.t3.codes` asks whether to use the desktop/mobile app, the
 - **Thread prompt link** (`https://app.t3.codes/<environment>/<thread>?prompt=…`): Prefills that thread's composer (asks before overwriting an existing draft).
 - **App thread link** (`t3-thread://v2/<environment>/<thread>` or `t3code://threads/<environment>/<thread>`): Opens a thread in the desktop app from a web page. Add `#<message>` or `?message=<message>` to open it at one message.
 
-`repo` and `pr` URLs work on any source control host T3 Code supports, such as GitLab or Bitbucket Cloud. Links to other hosts are refused, and a repository off GitHub is always shown with its host.
+`repo` and `pr` URLs work on any source control host T3 Code supports, such as GitLab or Bitbucket Cloud. A self-hosted server at an address like `git.example.com` works once you have a project from it and that project's machine is [signed in to the server](./source-control.md). Links to other hosts are refused, and a repository off GitHub is always shown with its host.
 
 T3 Code strips invisible characters (such as zero-width and hidden tag characters) and warns you if a prompt contained them.
 
