@@ -907,7 +907,9 @@ const layerBase: Layer.Layer<
       /** The events already went through normalizeEvents. */
       readonly normalized?: boolean;
     }) {
-      const { events, normalized = false } = input;
+      const { normalized = false } = input;
+      // Fork: this path skips normalizeEvents, so it redacts the events itself.
+      const events = normalized ? input.events : input.events.map(redactEventSecrets);
       if (
         events.length === 0 ||
         events.some(
