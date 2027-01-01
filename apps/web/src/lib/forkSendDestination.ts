@@ -2,8 +2,14 @@
  * Fork: where a message goes. It is taken when the user sends, watched during every wait, and
  * compared before the message leaves. A path that reads one part of it alone misses the others.
  */
-import type { DraftId, DraftThreadState } from "../composerDraftStore";
+import type {
+  ComposerThreadTarget,
+  DraftId,
+  DraftSessionState,
+  DraftThreadState,
+} from "../composerDraftStore";
 import { useComposerDraftStore } from "../composerDraftStore";
+import { draftMoved } from "./draftWorkspaceDefaults";
 
 const readDraft = (draftId: DraftId) => useComposerDraftStore.getState().getDraftSession(draftId);
 
@@ -22,6 +28,18 @@ function isElsewhere(from: DraftThreadState, now: DraftThreadState | null): bool
     // draft names, which the picker fills in when it is empty. A pick of the user is announced.
     (isNewWorktree && from.branch !== null && now.branch !== from.branch) ||
     now.worktreeRepositories?.join("\n") !== from.worktreeRepositories?.join("\n")
+  );
+}
+
+/**
+ * Whether auto balance moved the draft since `from`. It stays within the project and names the
+ * machine. That is no choice of the user, so a message that can still change its machine follows.
+ */
+export function isRebalanced(from: DraftSessionState, now: DraftSessionState): boolean {
+  return (
+    draftMoved(from, now) &&
+    now.logicalProjectKey === from.logicalProjectKey &&
+    now.loadBalancedEnvironmentId === now.environmentId
   );
 }
 
@@ -99,3 +117,47 @@ export async function whileDestinationStays<T>(
 
 /** The destination of a message that is sent now. */
 export const takeDestination = (draftId: DraftId | null) => (draftId ? readDraft(draftId) : null);
+
+const movedSends = new Set<DraftId>();
+
+/** Whether a send of this draft waits to start again on the machine that auto balance chose. */
+export const takeMovedSend = (draftId: DraftId | null) =>
+  draftId !== null && movedSends.delete(draftId);
+
+/**
+ * Cancels a send that waits for its images when the user chooses another destination. Returns how to
+ * stop. Stopped because the images are ready, it says whether auto balance moved the draft, also when it moved
+ * back: that send must end too, since it has the settings from before, and then starts again.
+ */
+export function watchHeldSend(
+  target: ComposerThreadTarget,
+  targetKey: string,
+  settle: (result: { readonly status: "cancelled" }) => void,
+): (isReady: boolean) => boolean {
+  const draftId = typeof target === "string" ? target : null;
+  const sentFrom = takeDestination(draftId);
+  const leave = () => {
+    settle({ status: "cancelled" });
+    // Not a static import: this module loads before the toasts can.
+    void import("../components/chat/forkMessageStayed").then((notice) =>
+      notice.reportMessageStayed(),
+    );
+  };
+  let isMoved = false;
+  const check = () => {
+    const now = draftId && readDraft(draftId);
+    if (!now || !sentFrom) return;
+    if (isRebalanced(sentFrom, now)) isMoved = true;
+    // After an automatic move the workspace follows its machine. A choice by hand is announced.
+    else if (isMoved ? draftMoved(sentFrom, now) : isElsewhere(sentFrom, now)) leave();
+  };
+  const unsubscribe = useComposerDraftStore.subscribe(check);
+  const stopDeparture = watchDeparture(targetKey, leave);
+  return (isReady) => {
+    unsubscribe();
+    stopDeparture();
+    if (!draftId || !isReady || !isMoved) return false;
+    movedSends.add(draftId);
+    return true;
+  };
+}

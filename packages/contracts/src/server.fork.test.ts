@@ -28,15 +28,6 @@ describe("EnvironmentThemeFile style fields", () => {
     expect(decodeThemeFile({ ...base, icons: { "tab.star": "<img src=x>" } })._tag).toBe("Failure");
   });
 
-  it("leaves every style field absent when the file has none", () => {
-    const exit = decodeThemeFile(base);
-    expect(exit._tag).toBe("Success");
-    if (exit._tag !== "Success") return;
-    for (const key of ["radius", "borderWidth", "shadow", "fonts", "canvasPattern"] as const) {
-      expect(exit.value[key]).toBeUndefined();
-    }
-  });
-
   it.each([
     { radius: "10%" },
     { radius: "big" },

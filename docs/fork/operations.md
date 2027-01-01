@@ -13,8 +13,8 @@ The fork disables every upstream workflow, because they need upstream's runners 
 
 The T3 scheduled task "Fork merge" starts the merge agent each day. The agent merges `pingdotgg/t3code` main into fork main through a pull request. No workflow merges upstream. The agent rules are in [Merge agent](../fork-agents.md#merge-agent).
 
-- The agent works in a `fork-sync/` worktree from `worktree.py create sync` of the [fork-repair skill](../../.agents/skills/fork-repair/SKILL.md). It merges upstream main, then the new heads of the [adopted upstream pull requests](#adopted-upstream-pull-requests), and resolves each conflict itself.
-- It runs `checks.py` and `fork_tests.py` of the skill. `checks.py` runs `vp run check` (format, lint and type errors of the whole workspace), the migration check, the adopted pull request check and the i18n catalog check. Then it runs knip and lists the active upstream workflows.
+- The agent works in a `fork-sync/` worktree from `worktree.py create sync` of the [fork-repair skill](../../.agents/skills/fork-repair/SKILL.md). It merges upstream main and resolves each conflict itself.
+- It runs `checks.py` and `fork_tests.py` of the skill. `checks.py` runs `vp run check` (format, lint and type errors of the whole workspace), the migration check and the i18n catalog check. Then it runs knip and lists the active upstream workflows.
 - The fork tests are the test files that the fork changed since `git merge-base upstream/main HEAD`. A diff against a newer upstream main also lists files that only upstream changed.
 - The apps/web fork tests run from `apps/web`, in its unit and browser projects. `fork_tests.py` installs Playwright Chromium for browser tests and server preview tests, and the Electron binary for desktop tests.
 - To run the tests by hand, use `vp test run <files>`. Run apps/web tests from `apps/web` with `vp test run --project unit --project browser <files>`. Do not run the changed-file checks over all upstream changes. Wait for Fork CI on the pull request instead.
@@ -34,27 +34,9 @@ Fork main registers only the migration ids and names that `upstream/main` has. T
 - `scripts/fork-check-migrations.ts` enforces the rule. `vp run fork:check` and the Fork CI Lint job run it. It compares the registry of the working tree with `upstream/main`, and fails on each id that upstream main lacks or names differently.
 - When upstream merges a migration, the upstream merge brings its file and registry entry like any other upstream change, at upstream's final number. A migration that the fork removed at adoption comes back this way. The fork never recorded the number of the open pull request, so a new number is no problem.
 
-### Adopted upstream pull requests
+### Linked environments
 
-Fork main holds open `pingdotgg/t3code` pull requests that upstream did not merge yet. [`scripts/fork-adopted-upstream-prs.json`](../../scripts/fork-adopted-upstream-prs.json) lists them in stack order. Each entry has the number, the title, the upstream branch (`headRef`), the head that fork main holds (`mergedHead`), the reason, and the optional `forkRules`. Today the list is empty.
-
-After the upstream main merge, the merge agent runs `node scripts/fork-adopted-prs.ts sync`. For each entry, in list order, it reads the state of the pull request with `gh`:
-
-- Open with the listed head: nothing changes.
-- Open with a new head: it fetches `refs/pull/<number>/head` and merges it with a merge commit that also updates `mergedHead`. It never cherry-picks or rebases.
-- Open, but the head is not on the `pingdotgg` branch `headRef`: the sync stops, because main deploys what the sync merges. Correct `headRef` if the list has it wrong. A pull request from another repository cannot be adopted: remove the entry.
-- Merged into main: it drops the entry, because upstream main brings the final version. The run summary shows its fork rules as a warning, so that you undo the rules that upstream main now covers.
-- Merged into the branch of another listed pull request: it drops the entry and appends its fork rules to that entry, which now carries its code.
-- Merged into another branch: the sync stops. The owner decides whether the fork follows that branch.
-- Closed without a merge: the sync stops. Fork main keeps the code. The owner decides whether the fork keeps it. To resume the sync, remove the entry, and revert its code if the fork does not keep it.
-
-A stop in the sync is an owner decision, and the merge agent escalates it. A conflict is not: the agent resolves it. Then the migration check runs, because a new head can bring back a migration that the fork removed at adoption.
-
-The script stops at the first conflict. Resolve that merge by hand with `git merge --no-ff <head>`, set `mergedHead` of the entry in the merge commit, and run the script again. `node scripts/fork-adopted-prs.ts check` checks the list: its schema and format, that HEAD holds each `mergedHead`, and that HEAD holds no upstream squash commit of a listed pull request. `vp run fork:check` and the Fork CI Lint job run it.
-
-To adopt another open pull request, merge its head with `git merge --no-ff` on a new branch from `origin/main` and add its entry at its place in the stack order. Apply the [migration rule](#migrations).
-
-The fork rules for upstream's linked environments, which upstream merged:
+The fork rules for upstream's linked environments:
 
 - The fork does not use upstream's manual links. `MachinePeers` gives `PeerLinks` and `PeerMcpClient` the kitshn links, and its `link` and `unlink` refuse.
 - The fork hooks in upstream files: `MachinePeers.layer` in the runtime core of `server.ts`, and the refusal layer in `cli/environment.ts`.
@@ -108,7 +90,6 @@ Each day, the T3 scheduled task "Fork daily release" promotes a nightly to a rel
 - The Lint job also runs `scripts/fork-check-doc-links.ts`. It fails on a relative link or an anchor that does not resolve in `README.md`, `docs/fork*` or `docs/fork/`.
 - The Lint job also fetches upstream main and runs `scripts/fork-check-migrations.ts`. See [Migrations](#migrations).
 - The Lint job also runs `scripts/fork-check-mobile-upstream.ts`. See [The old phone app](#the-old-phone-app).
-- The Lint job also fetches the commits of HEAD without their files and runs `node scripts/fork-adopted-prs.ts check`. See [Adopted upstream pull requests](#adopted-upstream-pull-requests).
 - A failed Fork CI or Fork Release run on main calls nobody. It shows only as a red check on the commit and in the Actions tab of the repository, so look there. To repair it, see [Repair a failed run](../fork-agents.md#repair-a-failed-run).
 - Fork runs skip the upstream tests in `apps/server/src/fork/excludedUpstreamTests.ts` and `apps/web/src/forkExcludedUpstreamTests.ts`, each with its reason.
 
@@ -208,7 +189,7 @@ vp run fork:check
 
 - It runs the quick Fork CI checks on the files that changed since the merge base with `origin/main`. Uncommitted and untracked files count.
 - On a branch with a merge whose second parent is not in `origin/main`, it prints one line and exits 0 without checks. This keeps sync repairs from checking every upstream change locally. Run `vp run check` and the fork tests described in [Fork merge](#fork-merge), then wait for Fork CI on the pull request.
-- The steps are `vp run check` (format, lint and type errors of the whole workspace), knip, the tests of the changed files, the doc link check, the migration check, the check of [fork edits in upstream files](#edits-in-upstream-files), the check that [`apps/mobile` equals upstream](#the-old-phone-app), the check of the adopted upstream pull requests, and the Python tests of the fork-repair skill when its scripts changed. The migration check reads the local `upstream/main`, so run `git fetch upstream main` first. The tests are the changed test files, the tests next to changed source files, `forkSettingsRegistration.test.ts` and the React Compiler coverage test of a changed web app.
+- The steps are `vp run check` (format, lint and type errors of the whole workspace), knip, the tests of the changed files, the doc link check, the migration check, the check of [fork edits in upstream files](#edits-in-upstream-files), the check that [`apps/mobile` equals upstream](#the-old-phone-app), and the Python tests of the fork-repair skill when its scripts changed. The migration check reads the local `upstream/main`, so run `git fetch upstream main` first. The tests are the changed test files, the tests next to changed source files, `forkSettingsRegistration.test.ts` and the React Compiler coverage test of a changed web app.
 - It prints one line per step: pass, fail or skipped with the reason. It exits with an error when a step fails.
 - Without Playwright Chromium, it skips the browser tests and prints the install command.
 - Fork CI still runs the full test suites, the desktop build and the Rust crates.

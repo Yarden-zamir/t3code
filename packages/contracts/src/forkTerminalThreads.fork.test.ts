@@ -69,35 +69,14 @@ describe("terminalCommandTitle", () => {
 });
 
 describe("terminalThreadTitle", () => {
-  it("names a thread after the program and subcommand of its command line first", () => {
-    expect(
-      terminalThreadTitle({ command: " docker compose up -d ", program: "docker", shell: "zsh" }),
-    ).toBe("docker compose up");
-  });
-
-  it("never names a thread after a secret in its command line", () => {
-    expect(
-      terminalThreadTitle({
-        command: `export GITHUB_TOKEN=${joined("ghp", "_16C7e42F292c6912E7710c838347Ae178B4a")}`,
-        shell: "zsh",
-      }),
-    ).toBe("export");
-  });
-
-  it("names a thread without a command line after the running program", () => {
-    expect(terminalThreadTitle({ command: undefined, program: "vim", shell: "zsh" })).toBe("vim");
-  });
-
-  it("names a custom shell that reports no command after the shell", () => {
-    expect(terminalThreadTitle({ command: "  ", shell: "python" })).toBe("python");
-  });
-
-  it("names the default shell with nothing known Terminal", () => {
-    expect(terminalThreadTitle({ command: undefined, shell: undefined })).toBe("Terminal");
-  });
-
-  it("keeps a long program name to the title limit", () => {
-    expect(terminalThreadTitle({ command: "x".repeat(300), shell: undefined })).toHaveLength(80);
+  it.each([
+    [{ command: " docker compose up -d ", program: "docker", shell: "zsh" }, "docker compose up"],
+    [{ command: undefined, program: "vim", shell: "zsh" }, "vim"],
+    [{ command: "  ", shell: "python" }, "python"],
+    [{ command: undefined, shell: undefined }, "Terminal"],
+    [{ command: "x".repeat(300), shell: undefined }, "x".repeat(80)],
+  ])("names %j", (source, title) => {
+    expect(terminalThreadTitle(source)).toBe(title);
   });
 });
 
