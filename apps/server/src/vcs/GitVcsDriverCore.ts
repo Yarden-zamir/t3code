@@ -11592,7 +11592,9 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         detail: `Cannot create a worktree from "${input.cwd}" because it is not tracked by the Git repository at "${repositoryRoot ?? "an ancestor folder"}" that contains it. Add the repository root as a project to create a worktree of that repository, or run git init in the project folder to give it its own repository.`,
       });
     }
-    const leaseKey = (yield* resolveCommonDir) ?? input.cwd;
+    const leaseKey =
+      (yield* resolveCommonDir) ??
+      (yield* fileSystem.realPath(input.cwd).pipe(Effect.orElseSucceed(() => input.cwd)));
     // Fork: the worktree path template picks the folder, and can pick another branch name.
     const placed = yield* placeForkWorktree(input, options, {
       worktreesDir,
@@ -13367,7 +13369,10 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       // Share a successful common-dir lookup across naming, unlock, and invalidation; retry null/errors.
       let cachedCommonDir: string | null = null;
       const resolveCommonDir = Effect.gen(function* () {
-        return (cachedCommonDir ??= yield* readGitCommonDir(input.cwd));
+        // Fork: without an answer the worktree is still made, and its locks go by the checkout.
+        return (cachedCommonDir ??= yield* readGitCommonDir(input.cwd).pipe(
+          Effect.orElseSucceed(() => null),
+        ));
       });
       return yield* createWorktree(input, options, resolveCommonDir).pipe(
         Effect.ensuring(invalidateWorktreeCreationCaches(input.cwd, resolveCommonDir)),
