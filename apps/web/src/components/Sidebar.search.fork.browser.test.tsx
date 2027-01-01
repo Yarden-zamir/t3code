@@ -1,16 +1,14 @@
-import { createMemoryHistory } from "@tanstack/react-router";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type { ClientSettings } from "@t3tools/contracts/settings";
 import type { MachineMapClientState } from "@t3tools/contracts/machineMapClient";
 import type { ThreadCardLayout } from "@t3tools/contracts/slotLayout";
-import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { DEFAULT_CLIENT_SETTINGS, DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
 import type * as Context from "effect/Context";
 import * as Stream from "effect/Stream";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
-import { AppRoot } from "~/AppRoot";
 import {
   __resetClientSettingsPersistenceForTests,
   __setClientSettingsForTests,
@@ -19,9 +17,6 @@ import {
   persistClientSettingsPatch,
 } from "~/hooks/useSettings";
 import { readBrowserClientSettings, writeBrowserClientSettings } from "~/clientPersistenceStorage";
-import * as primaryAuth from "~/environments/primary/auth";
-import { getRouter } from "~/router";
-import { useSearchQueryHistoryStore } from "~/searchQueryHistoryStore";
 import {
   ENVIRONMENT_ID,
   answerRpc,
@@ -30,9 +25,7 @@ import {
   threadWithHistory,
   type FakeDriver,
 } from "../../test/fakeEnvironment";
-import { render } from "../../test/render";
-
-vi.mock("~/environments/primary/auth", { spy: true });
+import { openApp } from "../../test/openApp";
 
 vi.mock("~/components/ThreadRouteView", () => ({ ThreadRouteView: () => null }));
 
@@ -49,57 +42,31 @@ const first = threadWithHistory("search-first", 1);
 
 const second = threadWithHistory("search-second", 1);
 
-// Mounts the whole app on the second thread with `history` as the saved recent searches.
-// Each test mounts its own app: one long flow overran the per-test timeout on slow CI runners.
+/** The whole app on the second thread. Each test mounts its own. */
 async function openSidebarApp({
-  history = [],
-  desktop = null,
   settings = DEFAULT_CLIENT_SETTINGS,
+  environment,
 }: {
-  history?: ReadonlyArray<string>;
-  desktop?: ThreadCardLayout | null;
   settings?: ClientSettings;
+  environment?: Parameters<typeof installFakeEnvironment>[1];
 } = {}) {
   await using stack = new AsyncDisposableStack();
-  const searchHistory = useSearchQueryHistoryStore.getState();
-  searchHistory.clear();
-  for (const query of history) searchHistory.remember(query);
-  stack.use(
-    installFakeEnvironment([first, second], { settings: { threadCardLayouts: { desktop } } }),
-  );
-  __setClientSettingsForTests({
-    ...settings,
-    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
-  });
-  stack.use(
-    vi
-      .spyOn(primaryAuth, "resolveInitialServerAuthGateState")
-      .mockResolvedValue({ status: "authenticated" }),
-  );
+  stack.use(installFakeEnvironment([first, second], environment));
   await page.viewport(1400, 900);
-  const router = getRouter(
-    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${second.id}`] }),
+  stack.use(
+    await openApp(`/${ENVIRONMENT_ID}/${second.id}`, () =>
+      __setClientSettingsForTests({
+        ...settings,
+        onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+      }),
+    ),
   );
-  await router.load();
-  // AppRoot owns the application router.
-  const screen = stack.use(await render(<AppRoot router={router} />, { router: false }));
-  await vi.waitFor(() => {
-    expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${second.id}`);
-  });
-  return {
-    app: stack.move(),
-    router,
-    search: screen.getByRole("combobox", { name: "Search threads" }),
-    results: screen.getByRole("listbox", { name: "Thread search results" }),
-    recent: screen.getByRole("listbox", { name: "Recent searches" }),
-    clearHistory: screen.getByRole("button", { name: "Clear search history" }),
-    clearSearch: screen.getByRole("button", { name: "Clear thread search" }),
-  };
+  return stack.move();
 }
 
 it("updates the open sidebar hint and the key that toggles the sidebar together", async () => {
   using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
-  await using _app = (await openSidebarApp()).app;
+  await using _app = await openSidebarApp();
   const toggle = page.getByRole("button", { name: "Toggle main sidebar" });
   await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
   await userEvent.keyboard("{Control>}b{/Control}");
@@ -148,7 +115,7 @@ it("persists the serving machine's settings and keeps later local edits after re
   const settings = { ...DEFAULT_CLIENT_SETTINGS, inAppNotificationsEnabled: true };
   writeBrowserClientSettings(settings);
   {
-    await using _app = (await openSidebarApp({ settings })).app;
+    await using _app = await openSidebarApp({ settings });
     await vi.waitFor(() => expect(readBrowserClientSettings()).toMatchObject(desired));
     await persistClientSettingsPatch({ chatWidth: "comfortable" });
   }
@@ -159,11 +126,54 @@ it("persists the serving machine's settings and keeps later local edits after re
     inAppNotificationsEnabled: false,
   });
   desired.inAppNotificationsEnabled = true;
-  await using _reloaded = (await openSidebarApp({ settings: getClientSettings() })).app;
+  await using _reloaded = await openSidebarApp({ settings: getClientSettings() });
   await vi.waitFor(() =>
     expect(readBrowserClientSettings()).toMatchObject({
       chatWidth: "comfortable",
       inAppNotificationsEnabled: true,
     }),
   );
+});
+
+it("keeps local row edits under a synced custom card and restores them after reload", async () => {
+  const desktop: ThreadCardLayout = {
+    rows: [{ start: ["title"], end: ["age", "status"] }],
+  };
+  const layouts = DEFAULT_SERVER_SETTINGS.threadCardLayouts;
+  const card = page.getByTestId("sidebar-row-card").filter({ hasText: second.title });
+  const title = card.getByText(second.title, { exact: true });
+  const project = card.getByText("render", { exact: true });
+  const branch = card.getByText("main", { exact: true });
+  const age = card.getByRole("img", { name: /^Started / });
+  let saved = DEFAULT_CLIENT_SETTINGS.sidebarRowLayout;
+  {
+    await using _app = await openSidebarApp();
+    await expect.element(project).toBeVisible();
+    await expect.element(branch).not.toBeInTheDocument();
+    publishFakeServerConfig({ settings: { threadCardLayouts: { ...layouts, desktop } } });
+    await expect.element(age).toBeVisible();
+    await expect.element(title).toBeVisible();
+    await expect.element(project).not.toBeInTheDocument();
+
+    await persistClientSettingsPatch(
+      { sidebarRowLayout: { top: ["branch:wide"], hidden: ["projectName"] } },
+      (settings) => {
+        saved = settings.sidebarRowLayout;
+        return Promise.resolve();
+      },
+    );
+    await expect.element(age).toBeVisible();
+    await expect.element(branch).not.toBeInTheDocument();
+  }
+
+  await using _reloaded = await openSidebarApp({
+    environment: { settings: { threadCardLayouts: { desktop } } },
+    settings: { ...DEFAULT_CLIENT_SETTINGS, sidebarRowLayout: saved },
+  });
+  await expect.element(age).toBeVisible();
+  publishFakeServerConfig({ settings: { threadCardLayouts: layouts } });
+  await expect.element(branch).toBeVisible();
+  await expect.element(title).toBeVisible();
+  await expect.element(project).not.toBeInTheDocument();
+  await expect.element(age).not.toBeInTheDocument();
 });

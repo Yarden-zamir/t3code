@@ -1,6 +1,3 @@
-import type { ClientSettings } from "@t3tools/contracts/settings";
-import type { ThreadCardLayout } from "@t3tools/contracts/slotLayout";
-import { DEFAULT_CLIENT_SETTINGS, DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
@@ -8,13 +5,11 @@ import { cdp, page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
-import { __setClientSettingsForTests, persistClientSettingsPatch } from "~/hooks/useSettings";
 import * as primaryAuth from "~/environments/primary/auth";
 import { useSearchQueryHistoryStore } from "~/searchQueryHistoryStore";
 import {
   ENVIRONMENT_ID,
   installFakeEnvironment,
-  publishFakeServerConfig,
   threadWithHistory,
   type FakeDriver,
 } from "../../test/fakeEnvironment";
@@ -38,35 +33,22 @@ const storageKey = "t3code:thread-search-history:v1";
 
 // Mounts the whole app on the second thread with `history` as the saved recent searches.
 // Each test mounts its own app: one long flow overran the per-test timeout on slow CI runners.
-async function openSidebarApp({
-  history = [],
-  settings = DEFAULT_CLIENT_SETTINGS,
-  environment,
-}: {
-  history?: ReadonlyArray<string>;
-  settings?: ClientSettings;
-  environment?: Parameters<typeof installFakeEnvironment>[1];
-} = {}) {
+async function openSearchApp(
+  history: ReadonlyArray<string> = [],
+  options?: Parameters<typeof installFakeEnvironment>[1],
+) {
   await using stack = new AsyncDisposableStack();
   const searchHistory = useSearchQueryHistoryStore.getState();
   searchHistory.clear();
   for (const query of history) searchHistory.remember(query);
-  stack.use(installFakeEnvironment([first, second], environment));
+  stack.use(installFakeEnvironment([first, second], options));
   stack.use(
     vi
       .spyOn(primaryAuth, "resolveInitialServerAuthGateState")
       .mockResolvedValue({ status: "authenticated" }),
   );
   await page.viewport(1400, 900);
-  const screen = stack.use(
-    await openApp(`/${ENVIRONMENT_ID}/${second.id}`, () =>
-      // Fork: a test can start with its own client settings, such as a saved row layout.
-      __setClientSettingsForTests({
-        ...settings,
-        onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
-      }),
-    ),
-  );
+  const screen = stack.use(await openApp(`/${ENVIRONMENT_ID}/${second.id}`));
   await vi.waitFor(() => {
     expect(screen.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${second.id}`);
   });
@@ -81,53 +63,8 @@ async function openSidebarApp({
   };
 }
 
-it("keeps local row edits under a synced custom card and restores them after reload", async () => {
-  const desktop: ThreadCardLayout = {
-    rows: [{ start: ["title"], end: ["age", "status"] }],
-  };
-  const layouts = DEFAULT_SERVER_SETTINGS.threadCardLayouts;
-  const card = page.getByTestId("sidebar-row-card").filter({ hasText: second.title });
-  const title = card.getByText(second.title, { exact: true });
-  const project = card.getByText("render", { exact: true });
-  const branch = card.getByText("main", { exact: true });
-  const age = card.getByRole("img", { name: /^Started / });
-  let saved = DEFAULT_CLIENT_SETTINGS.sidebarRowLayout;
-  {
-    await using _app = (await openSidebarApp()).app;
-    await expect.element(project).toBeVisible();
-    await expect.element(branch).not.toBeInTheDocument();
-    publishFakeServerConfig({ settings: { threadCardLayouts: { ...layouts, desktop } } });
-    await expect.element(age).toBeVisible();
-    await expect.element(title).toBeVisible();
-    await expect.element(project).not.toBeInTheDocument();
-
-    await persistClientSettingsPatch(
-      { sidebarRowLayout: { top: ["branch:wide"], hidden: ["projectName"] } },
-      (settings) => {
-        saved = settings.sidebarRowLayout;
-        return Promise.resolve();
-      },
-    );
-    await expect.element(age).toBeVisible();
-    await expect.element(branch).not.toBeInTheDocument();
-  }
-
-  await using _reloaded = (
-    await openSidebarApp({
-      environment: { settings: { threadCardLayouts: { desktop } } },
-      settings: { ...DEFAULT_CLIENT_SETTINGS, sidebarRowLayout: saved },
-    })
-  ).app;
-  await expect.element(age).toBeVisible();
-  publishFakeServerConfig({ settings: { threadCardLayouts: layouts } });
-  await expect.element(branch).toBeVisible();
-  await expect.element(title).toBeVisible();
-  await expect.element(project).not.toBeInTheDocument();
-  await expect.element(age).not.toBeInTheDocument();
-});
-
 it("keeps the search query and results after opening a result", async () => {
-  const { app, router, search, results } = await openSidebarApp();
+  const { app, router, search, results } = await openSearchApp();
   await using _app = app;
   await userEvent.fill(search, "search-");
   await expect.element(results.getByRole("option")).toHaveLength(2);
@@ -161,13 +98,11 @@ it("finds threads by the project group's name their rows show", async () => {
     displayName: "acme/render",
   };
   // A group takes the repository's name only once it holds a second copy.
-  const { app, search, results } = await openSidebarApp({
-    environment: {
-      repositoryIdentity,
-      extraProjects: [
-        { id: ProjectId.make("project-render-copy"), title: "render-copy", repositoryIdentity },
-      ],
-    },
+  const { app, search, results } = await openSearchApp([], {
+    repositoryIdentity,
+    extraProjects: [
+      { id: ProjectId.make("project-render-copy"), title: "render-copy", repositoryIdentity },
+    ],
   });
   await using _app = app;
   await userEvent.fill(search, "acme");
@@ -175,9 +110,9 @@ it("finds threads by the project group's name their rows show", async () => {
 });
 
 it("reopens and clears recent searches", async () => {
-  const { app, search, results, recent, clearSearch, clearHistory } = await openSidebarApp({
-    history: ["search-"],
-  });
+  const { app, search, results, recent, clearSearch, clearHistory } = await openSearchApp([
+    "search-",
+  ]);
   await using _app = app;
   await expect.element(recent).not.toBeInTheDocument();
   await search.click();
@@ -205,7 +140,7 @@ it("reopens and clears recent searches", async () => {
 });
 
 it("shares recent searches across tabs and keeps them for the session when storage is full", async () => {
-  const { app, router, search, results, recent, clearHistory } = await openSidebarApp();
+  const { app, router, search, results, recent, clearHistory } = await openSearchApp();
   await using _app = app;
   localStorage.setItem(
     storageKey,
@@ -247,7 +182,7 @@ it("widens the header icon buttons' touch targets without covering each other", 
   };
   await touch(true);
   await using _touch = { [Symbol.asyncDispose]: () => touch(false) };
-  const { app } = await openSidebarApp();
+  const { app } = await openSearchApp();
   await using _app = app;
   // Fork: the filter menu button takes the Projects menu's place at the left of the header.
   const projectsLocator = page.getByRole("button", { name: "Filter threads", exact: true });

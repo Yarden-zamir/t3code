@@ -102,31 +102,40 @@ function AttachedExtensionSettingsBody({
     await applyPatch({ templates: defaults });
   };
 
+  const switchRow = (
+    title: string,
+    description: string,
+    checked: boolean,
+    patch: (checked: boolean) => BrowserExtensionSettingsPatch,
+  ) => (
+    <SettingsRow
+      title={title}
+      description={description}
+      control={
+        <Switch
+          checked={checked}
+          disabled={!canWrite || saving}
+          onCheckedChange={(next) => void applyPatch(patch(next))}
+        />
+      }
+    />
+  );
+
   return (
     <div className="space-y-4 border-t border-border/50 bg-muted/15 px-3 py-4 sm:px-4">
       <div className="divide-y divide-border/50 rounded-lg border border-border/60 bg-background">
-        <SettingsRow
-          title={gt`GitHub`}
-          description={gt`Show related threads, status badges, and Ask T3 on github.com.`}
-          control={
-            <Switch
-              checked={client.settings.enabledSites.github}
-              disabled={!canWrite || saving}
-              onCheckedChange={(checked) => void applyPatch({ enabledSites: { github: checked } })}
-            />
-          }
-        />
-        <SettingsRow
-          title={gt`Jira`}
-          description={gt`Show related threads, status badges, and Ask T3 on Atlassian Jira.`}
-          control={
-            <Switch
-              checked={client.settings.enabledSites.jira}
-              disabled={!canWrite || saving}
-              onCheckedChange={(checked) => void applyPatch({ enabledSites: { jira: checked } })}
-            />
-          }
-        />
+        {switchRow(
+          gt`GitHub`,
+          gt`Show related threads, status badges, and Ask T3 on github.com.`,
+          client.settings.enabledSites.github,
+          (checked) => ({ enabledSites: { github: checked } }),
+        )}
+        {switchRow(
+          gt`Jira`,
+          gt`Show related threads, status badges, and Ask T3 on Atlassian Jira.`,
+          client.settings.enabledSites.jira,
+          (checked) => ({ enabledSites: { jira: checked } }),
+        )}
         <SettingsRow
           title={gt`Custom Jira hosts`}
           description={gt`Optional self-hosted Jira hostnames, comma-separated.`}
@@ -142,39 +151,24 @@ function AttachedExtensionSettingsBody({
             />
           }
         />
-        <SettingsRow
-          title={gt`List status badges`}
-          description={gt`Show compact live-status badges on pull request, issue, and Jira lists.`}
-          control={
-            <Switch
-              checked={client.settings.showListBadges}
-              disabled={!canWrite || saving}
-              onCheckedChange={(checked) => void applyPatch({ showListBadges: checked })}
-            />
-          }
-        />
-        <SettingsRow
-          title={gt`Include archived threads`}
-          description={gt`Include archived threads below active matches.`}
-          control={
-            <Switch
-              checked={client.settings.includeArchived}
-              disabled={!canWrite || saving}
-              onCheckedChange={(checked) => void applyPatch({ includeArchived: checked })}
-            />
-          }
-        />
-        <SettingsRow
-          title={gt`Include sub-agent threads`}
-          description={gt`Show delegated and provider sub-agent threads in results.`}
-          control={
-            <Switch
-              checked={client.settings.includeSubagents}
-              disabled={!canWrite || saving}
-              onCheckedChange={(checked) => void applyPatch({ includeSubagents: checked })}
-            />
-          }
-        />
+        {switchRow(
+          gt`List status badges`,
+          gt`Show compact live-status badges on pull request, issue, and Jira lists.`,
+          client.settings.showListBadges,
+          (checked) => ({ showListBadges: checked }),
+        )}
+        {switchRow(
+          gt`Include archived threads`,
+          gt`Include archived threads below active matches.`,
+          client.settings.includeArchived,
+          (checked) => ({ includeArchived: checked }),
+        )}
+        {switchRow(
+          gt`Include sub-agent threads`,
+          gt`Show delegated and provider sub-agent threads in results.`,
+          client.settings.includeSubagents,
+          (checked) => ({ includeSubagents: checked }),
+        )}
         <SettingsRow
           title={gt`Open links in`}
           description={gt`Choose whether thread and Ask T3 links open in the desktop app or web app.`}

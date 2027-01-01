@@ -187,18 +187,6 @@ describe("ForkContextMenuHost", () => {
     invoker.remove();
   });
 
-  it("resolves null on Escape", async () => {
-    setup();
-    await using _screen = await render(<ForkContextMenuHost />);
-    const selection = openMenu();
-    await expectMenuFocused();
-
-    await userEvent.keyboard("{Escape}");
-
-    await expect(selection).resolves.toBeNull();
-    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
-  });
-
   it("picks a check item in a submenu", async () => {
     setup();
     await using _screen = await render(<ForkContextMenuHost />);

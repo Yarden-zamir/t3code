@@ -1,12 +1,13 @@
-import { type ClientSettings, DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { type ClientSettings } from "@t3tools/contracts/settings";
 import { useState } from "react";
 
 import { useClientSettings, updateClientSettings } from "../../hooks/useSettings";
 import { ForkChangelogDialog } from "../forkChangelog/ForkChangelogDialog";
 import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
-import { SettingResetButton, SettingsRow } from "./settingsLayout";
+import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
+import { useClientSettingReset } from "./ForkSwitchRow";
 
 const selectForkChangelogEnabled = (settings: ClientSettings) => settings.forkChangelogEnabled;
 
@@ -20,18 +21,7 @@ export function ForkChangelogSettingsRow() {
     <SettingsRow
       {...searchableSetting("fork-changelog")}
       description="Browse fork releases and their fork and upstream changes, see what upstream has that the fork does not, and the open pull request of the merge agent. Opens from here and from the update button."
-      resetAction={
-        enabled !== DEFAULT_CLIENT_SETTINGS.forkChangelogEnabled ? (
-          <SettingResetButton
-            ariaLabel="Reset fork changelog to default"
-            onClick={() =>
-              void updateClientSettings({
-                forkChangelogEnabled: DEFAULT_CLIENT_SETTINGS.forkChangelogEnabled,
-              })
-            }
-          />
-        ) : null
-      }
+      resetAction={useClientSettingReset("forkChangelogEnabled", "Reset fork changelog to default")}
       control={
         <div className="flex items-center gap-2">
           {enabled ? (

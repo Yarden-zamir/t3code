@@ -127,7 +127,6 @@ describe("browser extension helpers", () => {
       tone: "warning",
       icon: "approval",
       count: 3,
-      activePulse: false,
     });
 
     const watchingBadge = summarizeListBadge([

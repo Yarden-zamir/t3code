@@ -60,53 +60,51 @@ const shellCall: OrchestrationV2TurnItem = {
 const turnItems = [monitorCall, shellCall];
 
 describe("resolveBackgroundWorkDetails", () => {
-  it("finds a monitor's command through the task id its tool call returned", () => {
-    const [work] =
-      backgroundWorkFromNotification({
+  it.each<[string, OrchestrationV2Notification, unknown]>([
+    [
+      "a monitor's command through the task id its tool call returned",
+      {
         source: { kind: "monitor" },
         outcome: "completed",
         summary: "Monitor finished",
         tasks: [{ taskId: "bmonitor" }],
-      }) ?? [];
-    expect(work && resolveBackgroundWorkDetails(turnItems, work)).toEqual({
-      kind: "monitor",
-      description: "Wait for the live build",
-      definition: "until [ -s ready ]; do sleep 5; done",
-      outputFile: undefined,
-    });
-  });
-
-  it("finds a finished command through the tool call its notification names", () => {
-    const notification: OrchestrationV2Notification = {
-      source: { kind: "command" },
-      outcome: "completed",
-      summary: 'Command "Start the dev server" finished',
-      tasks: [
-        { taskId: "bshell", toolUseId: "toolu_shell", outputFile: "/tmp/tasks/bshell.output" },
-      ],
-    };
-    const [work] = backgroundWorkFromNotification(notification) ?? [];
-    expect(work && resolveBackgroundWorkDetails(turnItems, work)).toMatchObject({
-      kind: "command",
-      definition: "pnpm dev",
-      outputFile: "/tmp/tasks/bshell.output",
-    });
-  });
-
-  it("knows only the kind when the start of the work is unknown", () => {
-    const [work] =
-      backgroundWorkFromNotification({
+      },
+      {
+        kind: "monitor",
+        description: "Wait for the live build",
+        definition: "until [ -s ready ]; do sleep 5; done",
+        outputFile: undefined,
+      },
+    ],
+    [
+      "a finished command through the tool call its notification names",
+      {
+        source: { kind: "command" },
+        outcome: "completed",
+        summary: 'Command "Start the dev server" finished',
+        tasks: [
+          { taskId: "bshell", toolUseId: "toolu_shell", outputFile: "/tmp/tasks/bshell.output" },
+        ],
+      },
+      expect.objectContaining({
+        kind: "command",
+        definition: "pnpm dev",
+        outputFile: "/tmp/tasks/bshell.output",
+      }),
+    ],
+    [
+      "only the kind when the start of the work is unknown",
+      {
         source: { kind: "command" },
         outcome: "completed",
         summary: "Command finished",
         tasks: [{ taskId: "bother" }],
-      }) ?? [];
-    expect(work && resolveBackgroundWorkDetails(turnItems, work)).toEqual({
-      kind: "command",
-      description: undefined,
-      definition: undefined,
-      outputFile: undefined,
-    });
+      },
+      { kind: "command", description: undefined, definition: undefined, outputFile: undefined },
+    ],
+  ])("finds %s", (_name, notification, expected) => {
+    const [work] = backgroundWorkFromNotification(notification) ?? [];
+    expect(work && resolveBackgroundWorkDetails(turnItems, work)).toEqual(expected);
   });
 
   it("ignores notifications that do not report background work", () => {

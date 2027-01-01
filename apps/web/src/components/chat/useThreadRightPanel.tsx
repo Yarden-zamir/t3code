@@ -11,7 +11,6 @@ import type {
   ThreadLinkedPullRequest,
   ThreadPullRequestLink,
 } from "@t3tools/contracts/threadPullRequest";
-import { getTerminalLabel } from "@t3tools/shared/terminalLabels";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
@@ -21,8 +20,6 @@ import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useRightPanelSurfaceClose } from "../../hooks/useRightPanelSurfaceClose";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import type { ShortcutMatchContext } from "../../keybindings";
-import { confirmTerminalClose } from "../../lib/terminalCloseConfirm";
-import { focusActivePanelTerminal, focusTerminal } from "../../lib/terminalFocus";
 import { cn } from "../../lib/utils";
 import { usePanelAnimationSettings, usePanelPresence } from "../../panelAnimations";
 import {
@@ -43,16 +40,14 @@ import {
   useRightPanelStore,
 } from "../../rightPanelStore";
 import { useEnvironmentSupportsServerBrowser } from "../../state/entities";
-import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
-import { useTerminalUiStateStore } from "../../terminalUiStateStore";
-import { MAX_TERMINALS_PER_GROUP } from "../../types";
+import { useEnvironmentScope } from "../../state/session";
+import { selectThreadTerminalUiState } from "../../terminalUiStateStore";
 import { shouldRenderPreviewMiniPlayer } from "../ChatView.logic";
 import { ThreadPreviewMiniPlayerHost } from "../preview/ThreadPreviewMiniPlayerHost";
 import { useThreadPreviewCanvasSource } from "../preview/threadPreviewMiniPlayerState";
 import { usePreviewSession } from "../preview/usePreviewSession";
 import { threadPullRequestPanelTarget } from "../pullRequest/pullRequestDetail.logic";
 import type { RightPanelTabsHandle } from "../RightPanelTabs";
-import { useThreadTerminalActions } from "../terminal/useThreadTerminalActions";
 import { DeviceSetupDialogHost } from "./ChatOverlayHosts";
 import {
   PanelLayoutControls,
@@ -65,8 +60,11 @@ import {
   type RightPanelTerminalProps,
 } from "./RightPanelSurfaceContent";
 import { ChatRightPanel } from "./ChatRightPanel";
+import { useChatTerminalActions } from "./useChatTerminalActions";
 import { useRightPanelActions } from "./useRightPanelActions";
 
+const NO_COMPOSER = { current: null };
+const NO_DRAWER = selectThreadTerminalUiState({}, null);
 const EMPTY_PENDING_FILE_SURFACE_IDS: ReadonlySet<string> = new Set();
 
 export type ThreadRightPanel = ReturnType<typeof useThreadRightPanel>;
@@ -107,14 +105,10 @@ export function useThreadRightPanel(input: {
     onDiffPanelOpen,
   } = input;
   const activeThreadKey = activeThreadRef ? scopedThreadKey(activeThreadRef) : null;
-  const terminalActions = useThreadTerminalActions(activeThreadRef);
   const canOperateTerminal = useEnvironmentScope(
     activeThreadRef?.environmentId ?? null,
     AuthTerminalOperateScope,
   );
-  const hasTerminalWriteAccess = () =>
-    activeThreadRef !== null &&
-    readEnvironmentScope(activeThreadRef.environmentId, AuthTerminalOperateScope);
   const shouldUsePlanSidebarSheet = useMediaQuery(RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY);
   const activeEnvironmentServerBrowser = useEnvironmentSupportsServerBrowser(
     activeThreadRef?.environmentId ?? null,
@@ -266,76 +260,32 @@ export function useThreadRightPanel(input: {
   });
   const rightPanelTabsRef = useRef<RightPanelTabsHandle>(null);
   const { toggleRightPanelStable, toggleRightPanelMaximizedStable } = actions;
-  const addTerminalSurface = () => {
-    if (!activeThreadRef) return;
-    const launched = terminalActions.launchTerminal({
-      place: (terminalId) =>
-        useRightPanelStore.getState().openTerminal(activeThreadRef, terminalId),
-    });
-    if (!launched) return;
-    focusTerminal(activeThreadRef, launched.terminalId);
-    void launched.result;
-  };
-  const addTerminalSurfaceStable = useStableCallback(addTerminalSurface);
-  const splitPanelTerminal = (direction: "horizontal" | "vertical" = "horizontal") => {
-    if (
-      !activeThreadRef ||
-      activeRightPanelSurface?.kind !== "terminal" ||
-      activeRightPanelSurface.terminalIds.length >= MAX_TERMINALS_PER_GROUP
-    ) {
-      return;
-    }
-    const surfaceId = activeRightPanelSurface.id;
-    const launched = terminalActions.launchTerminal({
-      place: (terminalId) =>
-        useRightPanelStore
-          .getState()
-          .splitTerminal(activeThreadRef, surfaceId, terminalId, direction),
-    });
-    if (!launched) return;
-    focusTerminal(activeThreadRef, launched.terminalId);
-    void launched.result;
-  };
-  const splitPanelTerminalStable = useStableCallback(splitPanelTerminal);
-  const splitPanelTerminalVertical = () => {
-    splitPanelTerminal("vertical");
-  };
-  const splitPanelTerminalVerticalStable = useStableCallback(splitPanelTerminalVertical);
-  const activatePanelTerminal = (terminalId: string) => {
-    if (!activeThreadRef || activeRightPanelSurface?.kind !== "terminal") return;
-    useRightPanelStore
-      .getState()
-      .activateTerminal(activeThreadRef, activeRightPanelSurface.id, terminalId);
-    focusTerminal(activeThreadRef, terminalId);
-  };
-  const activatePanelTerminalStable = useStableCallback(activatePanelTerminal);
-  const closePanelTerminal = (terminalId: string) => {
-    if (
-      !hasTerminalWriteAccess() ||
-      !activeThreadRef ||
-      activeRightPanelSurface?.kind !== "terminal"
-    )
-      return;
-    terminalActions.closeTerminalSession(terminalId);
-    useTerminalUiStateStore.getState().closeTerminal(activeThreadRef, terminalId);
-    useRightPanelStore
-      .getState()
-      .closeTerminal(activeThreadRef, activeRightPanelSurface.id, terminalId);
-    // Closing a surface's last terminal falls back to a neighbouring surface,
-    // which can be another terminal surface.
-    focusActivePanelTerminal(activeThreadRef);
-  };
-  const closePanelTerminalStable = useStableCallback(closePanelTerminal);
-  const requestClosePanelTerminal = (terminalId: string) => {
-    if (!hasTerminalWriteAccess()) return;
-    const label = activeTerminalLabelsById.get(terminalId) ?? getTerminalLabel(terminalId);
-    void confirmTerminalClose([label], window).then((confirmed) => {
-      if (confirmed && hasTerminalWriteAccess()) {
-        closePanelTerminal(terminalId);
-      }
-    });
-  };
-  const requestClosePanelTerminalStable = useStableCallback(requestClosePanelTerminal);
+  // Only the actions of the right panel. The screen has its own drawer and runs no scripts.
+  const {
+    addTerminalSurfaceStable,
+    splitPanelTerminalStable,
+    splitPanelTerminalVerticalStable,
+    activatePanelTerminalStable,
+    closePanelTerminalStable,
+    requestClosePanelTerminalStable,
+  } = useChatTerminalActions({
+    environmentId: routeThreadRef.environmentId,
+    composerRef: NO_COMPOSER,
+    terminalUiState: NO_DRAWER,
+    activeThread: undefined,
+    activeThreadId: null,
+    activeThreadRef,
+    activeProject,
+    activeRightPanelSurface,
+    runningTerminalIds: [],
+    activeServerOrderedTerminalIds: [],
+    activeTerminalLabelsById,
+    panelTerminalIds: new Set(),
+    canReuseTerminal: false,
+    gitCwd: input.gitCwd,
+    setTerminalUiLaunchContext: () => {},
+    setThreadError: () => {},
+  });
   useEffect(() => {
     if (!canMaximizeRightPanel) return;
     if (useRightPanelStore.getState().consumeMaximizeRequest(routeThreadRef)) {
@@ -365,9 +315,7 @@ export function useThreadRightPanel(input: {
     shouldUsePlanSidebarSheet,
     panelAnimationsActive,
     panelAnimationDurationMs,
-    rightPanelState,
     activeRightPanelSurface,
-    activePreviewMiniPlayer,
     previewPanelOpen,
     rightPanelOpen,
     rightPanelPresent,
@@ -375,7 +323,6 @@ export function useThreadRightPanel(input: {
     rightPanelControlsAtRoot,
     renderedRightPanelSurface,
     renderedRightPanelSurfaces,
-    previewMiniPlayerVisible,
     rightPanelMaximized,
     inlineRightPanelOwnsTitleBar,
     threadPanelPresentation,

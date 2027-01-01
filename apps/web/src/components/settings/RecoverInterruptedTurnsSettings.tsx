@@ -2,55 +2,29 @@ import { useRef } from "react";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 
 import { Input } from "../ui/input";
-import { ScopedSwitch } from "./ScopedSwitch";
 import { SettingsRow, SettingResetButton } from "./settingsLayout";
 import { useSettingsScope } from "./SettingsScopeContext";
-import { useSearchableSetting } from "./settingsSearch";
 import {
   useScopedSettings,
   useScopedSettingsMixed,
   useUpdateScopedSettings,
 } from "./useScopedSettings";
+import { ScopedSwitchRow } from "./ForkSwitchRow";
 
 type MessageKey = "recoverInterruptedTurnsMessage" | "recoverInterruptedTurnsSubagentMessage";
 
 /** Fork: the switch and the two messages of `recoverInterruptedTurns`. */
 export function RecoverInterruptedTurnsSettings() {
-  const searchableSetting = useSearchableSetting();
   const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
   const switchMixed = useScopedSettingsMixed(["recoverInterruptedTurns"]);
 
   return (
     <>
-      <SettingsRow
-        {...searchableSetting("recover-interrupted-turns")}
-        serverScoped
-        settingKeys={["recoverInterruptedTurns"]}
+      <ScopedSwitchRow
+        setting="recoverInterruptedTurns"
+        id="recover-interrupted-turns"
         description="After an update, crash, or quit, send a message to each thread whose agent the restart stopped. This includes agents that waited on background work, such as their own subagents."
-        resetAction={
-          switchMixed ||
-          settings.recoverInterruptedTurns !== DEFAULT_SERVER_SETTINGS.recoverInterruptedTurns ? (
-            <SettingResetButton
-              ariaLabel="Reset recover interrupted agents to default"
-              onClick={() =>
-                updateSettings({
-                  recoverInterruptedTurns: DEFAULT_SERVER_SETTINGS.recoverInterruptedTurns,
-                })
-              }
-            />
-          ) : null
-        }
-        control={
-          <ScopedSwitch
-            settingKeys={["recoverInterruptedTurns"]}
-            checked={settings.recoverInterruptedTurns}
-            onCheckedChange={(checked) =>
-              updateSettings({ recoverInterruptedTurns: Boolean(checked) })
-            }
-            aria-label="Recover interrupted agents"
-          />
-        }
+        resetLabel="Reset recover interrupted agents to default"
       />
       {!switchMixed && settings.recoverInterruptedTurns ? (
         <>

@@ -145,13 +145,18 @@ async function broadcastToTabs(message: ExtensionPushMessage): Promise<void> {
   }
 }
 
+async function broadcastState(): Promise<ExtensionPublicState> {
+  const state = buildPublicState();
+  await broadcastToTabs({ type: "stateUpdated", state });
+  return state;
+}
+
 const CUSTOM_JIRA_SCRIPT_ID = "t3-custom-jira-content";
 const KEEPALIVE_ALARM_NAME = "t3-ext-refresh";
 
 const EXTENSION_PAGE_ONLY_REQUESTS = new Set<ExtensionRequest["type"]>([
   "pairEndpoint",
   "removeEndpoint",
-  "updateEndpointName",
   "updateSettings",
   "refreshAll",
 ]);
@@ -251,11 +256,11 @@ function startEndpointStream(saved: SavedEndpoint): void {
         settingsCache = event.settings;
         void saveCachedSettings(event.settings);
         void syncCustomJiraContentScripts(event.settings.enabledSites.customJiraHosts);
-        void broadcastToTabs({ type: "stateUpdated", state: buildPublicState() });
+        void broadcastState();
       } else if (event.type === "appearanceUpdated") {
         rt.appearance = event.appearance;
         void saveCachedAppearance(saved.id, event.appearance);
-        void broadcastToTabs({ type: "stateUpdated", state: buildPublicState() });
+        void broadcastState();
       } else if (event.type === "threadsChanged") {
         void broadcastToTabs({
           type: "threadsChanged",
@@ -380,9 +385,7 @@ async function handleRequest(message: ExtensionRequest): Promise<unknown> {
 
     case "refreshAll": {
       await Promise.allSettled(endpointsCache.map((entry) => bootstrapEndpoint(entry, true)));
-      const state = buildPublicState();
-      await broadcastToTabs({ type: "stateUpdated", state });
-      return { ok: true, data: state };
+      return { ok: true, data: await broadcastState() };
     }
 
     case "cachedMatches":
@@ -509,9 +512,7 @@ async function handleRequest(message: ExtensionRequest): Promise<unknown> {
       );
       await saveCachedSettings(settingsCache);
       await syncCustomJiraContentScripts(settingsCache.enabledSites.customJiraHosts);
-      const state = buildPublicState();
-      await broadcastToTabs({ type: "stateUpdated", state });
-      return { ok: true, data: state };
+      return { ok: true, data: await broadcastState() };
     }
 
     case "pairEndpoint": {
@@ -553,21 +554,7 @@ async function handleRequest(message: ExtensionRequest): Promise<unknown> {
         : [...endpointsCache, saved];
       await saveEndpoints(endpointsCache);
       await bootstrapEndpoint(saved, true);
-      const state = buildPublicState();
-      await broadcastToTabs({ type: "stateUpdated", state });
-      return { ok: true, data: state };
-    }
-
-    case "updateEndpointName": {
-      const trimmed = message.name.trim();
-      if (!trimmed) return { ok: false, error: "Display name cannot be empty." };
-      endpointsCache = endpointsCache.map((entry) =>
-        entry.id === message.id ? { ...entry, name: trimmed } : entry,
-      );
-      await saveEndpoints(endpointsCache);
-      const state = buildPublicState();
-      await broadcastToTabs({ type: "stateUpdated", state });
-      return { ok: true, data: state };
+      return { ok: true, data: await broadcastState() };
     }
 
     case "removeEndpoint": {
@@ -585,9 +572,7 @@ async function handleRequest(message: ExtensionRequest): Promise<unknown> {
           await chrome.permissions.remove({ origins: [origin] }).catch(() => undefined);
         }
       }
-      const state = buildPublicState();
-      await broadcastToTabs({ type: "stateUpdated", state });
-      return { ok: true, data: state };
+      return { ok: true, data: await broadcastState() };
     }
 
     case "openOptions": {

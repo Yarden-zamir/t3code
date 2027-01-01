@@ -105,6 +105,7 @@ export function ThreadCardLayoutSettingsRows() {
     layouts.mobile === null ? null : knownSlotLayout(layouts.mobile, MOBILE_THREAD_CARD_ELEMENTS);
   const extensionLayout =
     layouts.extension === null ? null : knownSlotLayout(layouts.extension, THREAD_CARD_ELEMENTS);
+  const cardLayout = surface === "extension" ? extensionLayout : desktopLayout;
   const surfaceLabel =
     surface === "desktop"
       ? "desktop and web"
@@ -177,26 +178,14 @@ export function ThreadCardLayoutSettingsRows() {
           />
         }
       >
-        {surface === "desktop" && desktopLayout !== null ? (
+        {surface !== "mobile" && cardLayout !== null ? (
           <div className="flex flex-col gap-3 pt-3">
             <SlotLayoutBuilder
-              layout={desktopLayout}
+              key={surface}
+              layout={cardLayout}
               elements={DESKTOP_OPTIONS}
               required={REQUIRED_THREAD_CARD_ELEMENTS}
-              onChange={setDesktop}
-              renderPreview={(layout) => (
-                <ThreadCardLayoutPreview layout={layout} surface="desktop" />
-              )}
-            />
-          </div>
-        ) : null}
-        {surface === "extension" && extensionLayout !== null ? (
-          <div className="flex flex-col gap-3 pt-3">
-            <SlotLayoutBuilder
-              layout={extensionLayout}
-              elements={DESKTOP_OPTIONS}
-              required={REQUIRED_THREAD_CARD_ELEMENTS}
-              onChange={setExtension}
+              onChange={surface === "desktop" ? setDesktop : setExtension}
               renderPreview={(layout) => (
                 <ThreadCardLayoutPreview layout={layout} surface="desktop" />
               )}

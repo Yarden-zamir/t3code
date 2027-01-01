@@ -31,7 +31,7 @@ function artifactReclamationSummary(report: StorageCleanupReport) {
 }
 
 /** The sentence that follows a cleanup reason, which may or may not end with a period. */
-export function forkArtifactBreakdownText(
+function forkArtifactBreakdownText(
   reason: string,
   breakdown: StorageCleanupReportEntry["artifactBreakdown"],
 ): string | null {

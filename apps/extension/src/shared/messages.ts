@@ -87,11 +87,6 @@ export type ExtensionRequest =
       readonly pairingCode: string;
     }
   | {
-      readonly type: "updateEndpointName";
-      readonly id: string;
-      readonly name: string;
-    }
-  | {
       readonly type: "removeEndpoint";
       readonly id: string;
     }
@@ -104,14 +99,41 @@ export type ExtensionPushMessage =
   | { readonly type: "stateUpdated"; readonly state: ExtensionPublicState }
   | { readonly type: "threadsChanged"; readonly environmentId: string };
 
-export interface MatchPageResponse {
-  readonly ok: true;
-  readonly threads: ReadonlyArray<BrowserExtensionThreadCard>;
+type Cards = ReadonlyArray<BrowserExtensionThreadCard>;
+
+interface ResponseBodies {
+  readonly getState: { readonly data: ExtensionPublicState };
+  readonly refreshAll: { readonly data: ExtensionPublicState };
+  readonly updateSettings: { readonly data: ExtensionPublicState };
+  readonly pairEndpoint: { readonly data: ExtensionPublicState };
+  readonly removeEndpoint: { readonly data: ExtensionPublicState };
+  readonly matchPage: { readonly threads: Cards };
+  readonly recentThreads: { readonly threads: Cards };
+  readonly matchBatch: { readonly matches: Readonly<Record<string, Cards>> };
+  readonly cachedMatches: { readonly matches: Readonly<Record<string, Cards>> };
+  readonly toggleWatch: unknown;
+  readonly openOptions: unknown;
+  readonly openUrl: unknown;
 }
 
-export interface MatchBatchResponse {
-  readonly ok: true;
-  readonly matches: Readonly<Record<string, ReadonlyArray<BrowserExtensionThreadCard>>>;
+/** Asks the background worker. */
+export function sendBg<R extends ExtensionRequest>(
+  request: R,
+): Promise<
+  | ({ readonly ok: true } & ResponseBodies[R["type"]])
+  | { readonly ok: false; readonly error?: string }
+> {
+  return chrome.runtime.sendMessage(request);
+}
+
+export async function toggleWatch(
+  environmentId: string,
+  watch: BrowserExtensionWatchRequest,
+): Promise<void> {
+  const response = await sendBg({ type: "toggleWatch", environmentId, watch });
+  if (!response || !response.ok) {
+    throw new Error(response?.error ?? "Failed to update watch status.");
+  }
 }
 
 export function matchCacheKey(
@@ -125,19 +147,4 @@ export function matchCacheKey(
 /** List badges ask for fewer cards than the page panel, so their cache entries stay apart. */
 export function listCacheKey(key: string): string {
   return `list:${key}`;
-}
-
-export interface RecentThreadsResponse {
-  readonly ok: true;
-  readonly threads: ReadonlyArray<BrowserExtensionThreadCard>;
-}
-
-export interface ErrorResponse {
-  readonly ok: false;
-  readonly error: string;
-}
-
-export interface GenericOkResponse<T = Record<string, unknown>> {
-  readonly ok: true;
-  readonly data: T;
 }

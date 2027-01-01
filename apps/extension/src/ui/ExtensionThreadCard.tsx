@@ -1,7 +1,5 @@
 import "./initI18n";
 import type {
-  BrowserExtensionAppearance,
-  BrowserExtensionOpenTarget,
   BrowserExtensionProviderVisual,
   BrowserExtensionThreadCard,
   BrowserExtensionWatchRequest,
@@ -48,6 +46,11 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import {
+  canWatchForEnvironment,
+  endpointUrlForEnvironment,
+  type ExtensionPublicState,
+} from "../shared/messages";
 import {
   formatCompactElapsed,
   formatCompactRelativeAge,
@@ -118,25 +121,21 @@ function CardProviders({
 
 export function ExtensionThreadCard({
   card,
-  appearance,
-  openTarget,
-  endpointUrl,
-  canWatch,
+  state,
   highlighted = false,
   onOpenUrl,
   onToggleWatch,
 }: {
   readonly card: BrowserExtensionThreadCard;
-  readonly appearance: BrowserExtensionAppearance | null;
-  readonly openTarget: BrowserExtensionOpenTarget;
-  readonly endpointUrl: string | null;
-  readonly canWatch: boolean;
+  readonly state: ExtensionPublicState;
   readonly highlighted?: boolean;
   readonly onOpenUrl: (url: string) => void;
-  readonly onToggleWatch?:
-    | ((environmentId: string, request: BrowserExtensionWatchRequest) => Promise<void>)
-    | undefined;
+  readonly onToggleWatch: (
+    environmentId: string,
+    request: BrowserExtensionWatchRequest,
+  ) => Promise<void>;
 }) {
+  const { appearance } = state;
   const cardStatus = threadCardStatusForExtension(card);
   const needsSecondTick =
     card.status === "working" || card.status === "preparing" || card.status === "waiting";
@@ -259,14 +258,13 @@ export function ExtensionThreadCard({
   const threadHref = buildOpenThreadUrl({
     environmentId: card.environmentId,
     threadId: card.id,
-    openTarget,
-    endpointUrl,
+    openTarget: state.settings.openTarget,
+    endpointUrl: endpointUrlForEnvironment(state, card.environmentId),
   });
 
   const watchTarget = card.linkedWatchTarget;
   const canToggleThisWatch =
-    canWatch &&
-    onToggleWatch !== undefined &&
+    canWatchForEnvironment(state, card.environmentId) &&
     watchTarget !== null &&
     (watchTarget.kind === "issue" || !watchTarget.ended || watchTarget.watching);
 
@@ -321,7 +319,7 @@ export function ExtensionThreadCard({
       : []),
   ];
 
-  const showWatch = canToggleThisWatch && watchTarget !== null;
+  const showWatch = canToggleThisWatch;
   const watchLabel =
     watchTarget?.kind === "pull-request" ? `PR #${watchTarget.number}` : (watchTarget?.key ?? "");
 

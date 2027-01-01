@@ -3,7 +3,6 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
-  redirect,
 } from "@tanstack/react-router";
 import { describe, expect, it } from "vite-plus/test";
 import {
@@ -12,8 +11,6 @@ import {
   retainSettingsScope,
   validateSettingsRouteSearch,
 } from "./settingsScopeNavigation";
-import { Route as ProvidersRoute } from "../../routes/_chat.settings.providers";
-import { validateScheduledTasksSearch } from "./scheduledTasksSettings.logic";
 
 function createSettingsRouter(initialEntry = "/settings/general") {
   // The last page is device storage that outlives one router.
@@ -29,40 +26,8 @@ function createSettingsRouter(initialEntry = "/settings/general") {
   const general = createRoute({ getParentRoute: () => settings, path: "general" });
   const projects = createRoute({ getParentRoute: () => settings, path: "projects" });
   const integrations = createRoute({ getParentRoute: () => settings, path: "integrations" });
-  const sourceControl = createRoute({ getParentRoute: () => settings, path: "source-control" });
-  const providers = createRoute({
-    getParentRoute: () => settings,
-    path: "providers",
-    validateSearch: ProvidersRoute.options.validateSearch,
-  });
-  const scheduledTasks = createRoute({
-    getParentRoute: () => settings,
-    path: "scheduled-tasks",
-    validateSearch: validateScheduledTasksSearch,
-  });
-  const legacyProject = createRoute({
-    getParentRoute: () => root,
-    path: "projects/$projectKey",
-    beforeLoad: ({ params }) => {
-      throw redirect({
-        to: "/settings/projects",
-        search: { project: params.projectKey, machine: undefined },
-        replace: true,
-      });
-    },
-  });
   return createRouter({
-    routeTree: root.addChildren([
-      settings.addChildren([
-        general,
-        projects,
-        integrations,
-        sourceControl,
-        providers,
-        scheduledTasks,
-      ]),
-      legacyProject,
-    ]),
+    routeTree: root.addChildren([settings.addChildren([general, projects, integrations])]),
     history: createMemoryHistory({ initialEntries: [initialEntry] }),
   });
 }

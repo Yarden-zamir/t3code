@@ -118,9 +118,6 @@ const SHARED_ONLY_SETTINGS: Readonly<Record<SettingScope, ReadonlyArray<string>>
     "snoozePresets",
     "favorites",
     "mobileMessagePins",
-    "mobileNewThreadProject",
-    // A preference of the person; an agent sets it with `kitshn op t3.set_setting`.
-    "mobileWarmRecentChats",
     "hiddenThreadTags",
     "hideTaggedThreads",
   ] satisfies ReadonlyArray<keyof ServerSettings | typeof KEYBINDINGS_SETTING_KEY | "sharedThemes">,

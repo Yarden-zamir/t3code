@@ -128,7 +128,7 @@ What the fork [Yarden-zamir/t3code](https://github.com/Yarden-zamir/t3code) adds
 | [Themes](#themes)                                                 | A theme also sets shape, fonts, pattern, CSS and icons.               | Web, Nitro             | `mobilePublishedThemes` (off) for the phone                    |
 | [Thread card layouts](#thread-card-layouts)                       | Arrange the parts of a thread card.                                   | Web, Nitro, extension  | `threadCardLayouts` (built-in card)                            |
 | [Provider instance icons](#provider-instance-icons)               | Each account, or each kind of account, has its own icon.              | Web, Nitro, extension  | Per account, `providerTypeIcons` (empty)                       |
-| [Mobile app settings](#mobile-app-settings)                       | The server settings that change the phone app.                        | Nitro                  | Five settings                                                  |
+| [Mobile app settings](#mobile-app-settings)                       | The server settings that change the phone app.                        | Nitro                  | Three settings                                                 |
 | [Local server groups](#local-server-groups)                       | The browser lists every local server, not only those of T3 terminals. | Web                    | `previewLocalServerGroups` (off)                               |
 | [Back and forward](#back-and-forward)                             | Back and forward buttons, and a history that stays after a restart.   | Web                    | `backForwardButtons` (off), `rememberBackForwardHistory` (off) |
 | [Settings reopens the last page](#settings-reopens-the-last-page) | Settings opens where you left it.                                     | Web                    | None                                                           |
@@ -892,15 +892,13 @@ Give one account its own icon, or give all accounts of one kind the same icon. O
 
 ### Mobile app settings
 
-Settings > Appearance > Mobile app has five server settings for the phone app. kitshn shares them.
+Settings > Appearance > Mobile app has three server settings for the phone app. kitshn shares them.
 
-| Setting                                                 | Default  | In T3 Nitro                                   |
-| ------------------------------------------------------- | -------- | --------------------------------------------- |
-| `mobilePublishedThemes` ("Themes on mobile")            | off      | Works, see [Themes](#themes).                 |
-| `mobileMessagePins` ("Message pins on mobile")          | off      | Works, see [Message pins](#message-pins).     |
-| `mobileSidebarTabs` ("Sidebar tabs on mobile")          | off      | Works, see [Sidebar tabs](#sidebar-tabs).     |
-| `mobileNewThreadProject` ("New thread on mobile")       | `picker` | Does nothing. Only the old phone app read it. |
-| `mobileWarmRecentChats` ("Warm recent chats on mobile") | on       | Does nothing. Only the old phone app read it. |
+| Setting                                        | Default | In T3 Nitro                               |
+| ---------------------------------------------- | ------- | ----------------------------------------- |
+| `mobilePublishedThemes` ("Themes on mobile")   | off     | Works, see [Themes](#themes).             |
+| `mobileMessagePins` ("Message pins on mobile") | off     | Works, see [Message pins](#message-pins). |
+| `mobileSidebarTabs` ("Sidebar tabs on mobile") | off     | Works, see [Sidebar tabs](#sidebar-tabs). |
 
 ### Local server groups
 
