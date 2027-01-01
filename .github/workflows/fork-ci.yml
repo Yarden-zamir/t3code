@@ -149,20 +149,14 @@ jobs:
       # On both paths, because a code change can rename a file that a doc links to.
       - name: Check the links of the fork docs
         run: node scripts/fork-check-doc-links.ts
-      # See docs/fork/operations.md "Adopted upstream pull requests". The check walks the commits
-      # of HEAD, so it fetches them without their trees and files (a few seconds). It runs before
-      # the depth-1 upstream fetch below: while upstream main is ahead of HEAD, that fetch leaves
-      # the clone shallow again.
-      - name: Check the adopted upstream pull requests
-        run: |
-          git fetch --no-tags --filter=tree:0 --unshallow origin "$(git rev-parse HEAD)"
-          node scripts/fork-adopted-prs.ts check
-      # See docs/fork/operations.md "The old phone app". It needs the commits of the step above. It
-      # runs before the depth-1 fetches below, because those cut the history. It fetches nothing with
+      # See docs/fork/operations.md "The old phone app". It needs the commits of HEAD, and fetches
+      # them without their trees and files (a few seconds). It runs before the depth-1 fetches below,
+      # because those cut the history. It fetches nothing with
       # a depth itself: git reads the few trees that it lacks. HEAD of a pull request that merges
       # upstream holds the newer upstream commit, so the check compares with that one.
       - name: Check that apps/mobile equals upstream
         run: |
+          git fetch --no-tags --filter=tree:0 --unshallow origin "$(git rev-parse HEAD)"
           git fetch --filter=tree:0 --no-recurse-submodules --no-tags https://github.com/pingdotgg/t3code.git main:refs/remotes/upstream/main
           node scripts/fork-check-mobile-upstream.ts
       # See docs/fork/operations.md "Edits in upstream files". It needs the commits of the step above

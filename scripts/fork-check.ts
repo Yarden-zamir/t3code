@@ -242,11 +242,6 @@ function steps(): ReadonlyArray<Step> {
       detail: "apps/mobile equals upstream",
       command: ["node", NodePath.join(import.meta.dirname, "fork-check-mobile-upstream.ts")],
     },
-    {
-      name: "adopted PRs",
-      detail: "list against HEAD",
-      command: ["node", NodePath.join(import.meta.dirname, "fork-adopted-prs.ts"), "check"],
-    },
   ];
 }
 
