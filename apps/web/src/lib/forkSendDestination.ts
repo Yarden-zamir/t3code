@@ -65,26 +65,24 @@ export function watchDeparture(key: string, onLeave: () => void): () => void {
 }
 
 /**
- * Calls `onLeave` once when the draft leaves `from`, or starts to unless `until` is "left". With
- * "chosen", only the user can end it: auto balance may move the draft. Returns how to stop.
+ * Calls `onLeave` once when the draft leaves `from`, or starts to unless `until` is "left".
+ * Returns how to stop.
  */
 export function watchDestination(
   draftId: DraftId,
-  from: DraftSessionState,
+  from: DraftThreadState,
   onLeave: () => void,
-  until: "leaving" | "left" | "chosen" = "leaving",
+  until: "leaving" | "left" = "leaving",
 ): () => void {
   const leave = () => {
     stop();
     onLeave();
   };
   const check = () => {
-    const now = readDraft(draftId);
-    if (until === "chosen" && now && isRebalanced(from, now)) return;
-    if (isElsewhere(from, now)) leave();
+    if (isElsewhere(from, readDraft(draftId))) leave();
   };
   const unsubscribe = useComposerDraftStore.subscribe(check);
-  const stopDeparture = until === "left" ? () => {} : watchDeparture(draftId, leave);
+  const stopDeparture = until === "leaving" ? watchDeparture(draftId, leave) : () => {};
   const stop = () => {
     unsubscribe();
     stopDeparture();
@@ -128,8 +126,8 @@ export const takeMovedSend = (draftId: DraftId | null) =>
 
 /**
  * Cancels a send that waits for its images when the user chooses another destination. Returns how to
- * stop. Stopped because the images are ready, it says whether auto balance moved the draft: that
- * send must end too, since it still goes to the machine before, and then starts again.
+ * stop. Stopped because the images are ready, it says whether auto balance moved the draft, also when it moved
+ * back: that send must end too, since it has the settings from before, and then starts again.
  */
 export function watchHeldSend(
   target: ComposerThreadTarget,
@@ -145,18 +143,20 @@ export function watchHeldSend(
       notice.reportMessageStayed(),
     );
   };
-  if (!draftId || !sentFrom) {
-    const stop = watchDeparture(targetKey, leave);
-    return () => {
-      stop();
-      return false;
-    };
-  }
-  const stop = watchDestination(draftId, sentFrom, leave, "chosen");
+  let isMoved = false;
+  const check = () => {
+    const now = draftId && readDraft(draftId);
+    if (!now || !sentFrom) return;
+    if (isRebalanced(sentFrom, now)) isMoved = true;
+    // After an automatic move the workspace follows its machine. A choice by hand is announced.
+    else if (isMoved ? draftMoved(sentFrom, now) : isElsewhere(sentFrom, now)) leave();
+  };
+  const unsubscribe = useComposerDraftStore.subscribe(check);
+  const stopDeparture = watchDeparture(targetKey, leave);
   return (isReady) => {
-    stop();
-    const now = readDraft(draftId);
-    if (!isReady || !now || !isRebalanced(sentFrom, now)) return false;
+    unsubscribe();
+    stopDeparture();
+    if (!draftId || !isReady || !isMoved) return false;
     movedSends.add(draftId);
     return true;
   };

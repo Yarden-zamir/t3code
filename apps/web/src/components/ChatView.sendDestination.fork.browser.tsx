@@ -10,7 +10,7 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import { pastedSecretReference } from "@t3tools/client-runtime/secret-request";
-import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   ORCHESTRATION_V2_WS_METHODS,
   type OrchestrationV2ThreadLaunchInput,
@@ -316,6 +316,106 @@ it("a held message follows its draft when auto balance leaves a machine that is 
     await sentOrKept(launches.sent.slice(round));
     expect(launches.sent).toEqual([`${ENVIRONMENT_ID} ${projectId} root: where there is room 0`]);
     if (!leaves) await expect.element(editor).toHaveTextContent("where there is room 1");
+  }
+});
+
+it("a held message starts again when auto balance moves its draft away and back", async () => {
+  await using _start = await startTest();
+  const repositoryIdentity = {
+    canonicalKey: "github.com/render/round-trip",
+    locator: {
+      source: "git-remote" as const,
+      remoteName: "origin",
+      remoteUrl: "https://github.com/render/round-trip",
+    },
+  };
+  const projectId = ProjectId.make("project-round-trip");
+  const elsewhere = ProjectId.make("project-round-trip-other");
+  using _environment = installFakeEnvironment([], {
+    extraProjects: [
+      { id: projectId, title: "round-trip", repositoryIdentity },
+      { id: elsewhere, title: "round-trip-other" },
+    ],
+  });
+  const first = EnvironmentId.make("environment-round-trip-0");
+  const settings = Promise.withResolvers<void>();
+  using _files = answerRpc(WS_METHODS.projectsReadFile, (_input: never, environmentId) =>
+    Effect.promise(async () => {
+      if (environmentId !== first) return noFile;
+      await settings.promise;
+      const contents = '{"defaultThreadEnvMode":"worktree"}';
+      return { ...noFile, contents, byteLength: contents.length, exists: true };
+    }),
+  );
+  using _refs = answerRefs();
+  using _layoutCommands = answerRpc(WS_METHODS.workspaceLayoutCommands, () =>
+    Effect.succeed({ commands: [] }),
+  );
+  using _resources = answerRpc(WS_METHODS.serverGetHostResources, () =>
+    Effect.succeed({
+      sampledAt: 0,
+      cpuUtilization: 0.1,
+      cpuCount: 8,
+      availableMemoryBytes: 8_000,
+      totalMemoryBytes: 16_000,
+    }),
+  );
+  using launches = recordLaunches();
+  await using app = await openApp("/");
+  __setClientSettingsForTests({
+    ...getClientSettings(),
+    loadBalancingEnabled: true,
+    loadBalancingWeights: { [ENVIRONMENT_ID]: 0 },
+  });
+  await using _first = await pairMachine(first);
+  await using second = await pairMachine("environment-round-trip-1");
+  const turn = (environmentId: EnvironmentId, enabled: boolean) =>
+    runAtomCommand(appAtomRegistry, environmentCatalog.setEnabled, { environmentId, enabled });
+  const store = useComposerDraftStore.getState();
+  // With another draft on screen, the message must not leave from there.
+  for (const opensOther of [true, false]) {
+    const draftId = `draft-round-trip-${opensOther}` as DraftId;
+    const message = `there and back ${opensOther}`;
+    store.setProjectDraftThreadId({ environmentId: first, projectId }, draftId, {
+      threadId: ThreadId.make(`thread-round-trip-${opensOther}`),
+      envMode: "local",
+      environmentSelection: "auto",
+      loadBalancedEnvironmentId: first,
+    });
+    await turn(second.environmentId, false);
+    await act(() => app.router.navigate({ to: "/draft/$draftId", params: { draftId } }));
+    await expect.element(editor).toHaveTextContent("");
+    await text(message);
+    await holdImage(draftId);
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByRole("button", { name: "Sending when ready" })).toBeVisible();
+    await turn(second.environmentId, true);
+    await turn(first, false);
+    await vi.waitFor(() => expect(draftOf(draftId).environmentId).toBe(second.environmentId));
+    await turn(first, true);
+    await turn(second.environmentId, false);
+    await vi.waitFor(() => expect(draftOf(draftId).environmentId).toBe(first));
+    if (opensOther) {
+      await act(() =>
+        createNewThreadHandler(app.router)({ environmentId: ENVIRONMENT_ID, projectId: elsewhere }),
+      );
+      await expect.element(editor).toHaveTextContent("");
+      await finishImage(draftId);
+      await sentOrKept(launches.sent);
+      expect(launches.sent).toEqual([]);
+      expect(store.getComposerDraft(draftId)?.prompt).toBe(message);
+      continue;
+    }
+    await finishImage(draftId);
+    // The settings of the first machine are read again, and the message waits for them.
+    await expect
+      .element(page.getByRole("button", { name: "Sending when ready" }))
+      .not.toBeInTheDocument();
+    expect(launches.sent).toEqual([]);
+    settings.resolve();
+    await vi.waitFor(() =>
+      expect(launches.sent).toEqual([`${first} ${projectId} worktree: ${message}`]),
+    );
   }
 });
 
