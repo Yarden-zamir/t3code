@@ -1,14 +1,17 @@
-import { GitCommandError } from "@t3tools/contracts/git";
+import { GitCommandError, type VcsCreateWorktreeInput } from "@t3tools/contracts/git";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
 
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import {
   expandWorktreePathTemplate,
   validateWorktreePathTemplate,
   worktreePathBranchVariables,
 } from "@t3tools/shared/worktreePathTemplate";
+import type { CreateWorktreeOptions } from "./vcs/GitVcsDriver.ts";
+import { resolveWorktreesDirectory } from "./worktreesDirectory.ts";
 
 /** Fork: the `worktreePathTemplate` setting. See docs/fork/features.md. */
 
@@ -159,6 +162,60 @@ export const placeTemplateWorktree = Effect.fn("placeTemplateWorktree")(function
     input.cwd,
     `Could not find a free branch name and folder for "${input.branch}".`,
   );
+});
+
+/**
+ * The folder and branch that the template gives a worktree, or the input as it is without a template,
+ * with an explicit path, or with a worktree location that upstream's own check refuses next.
+ */
+export const placeForkWorktree = Effect.fn("placeForkWorktree")(function* (
+  input: VcsCreateWorktreeInput,
+  options: CreateWorktreeOptions | undefined,
+  repository: {
+    readonly worktreesDir: string;
+    readonly repositoryPaths: Effect.Effect<
+      { readonly gitCommonDir: string; readonly worktreeRoot: string | null } | null,
+      GitCommandError
+    >;
+    readonly listBranchRefs: Effect.Effect<string, GitCommandError>;
+    readonly fileSystem: FileSystem.FileSystem;
+    readonly path: Path.Path;
+  },
+) {
+  const { fileSystem, path } = repository;
+  const asAsked = { newRefName: input.newRefName, path: input.path, release: Effect.void };
+  const template = options?.worktreePathTemplate ?? "";
+  if (input.path != null || template === "") return asAsked;
+  const home = yield* HostProcess.HomeDirectory;
+  const parentDir = resolveWorktreesDirectory(
+    options?.worktreesDirectory ?? "",
+    repository.worktreesDir,
+    path,
+    home,
+  );
+  if (parentDir === null) return asAsked;
+  const repositoryPaths = yield* repository.repositoryPaths;
+  const repoName = path.basename(path.resolve(input.cwd));
+  const placed = yield* placeTemplateWorktree({
+    cwd: input.cwd,
+    template,
+    worktreesDirectory: parentDir,
+    gitCommonDir: repositoryPaths?.gitCommonDir ?? path.join(input.cwd, ".git"),
+    checkoutRoot: repositoryPaths?.worktreeRoot ?? input.cwd,
+    branch: input.newRefName ?? input.refName,
+    defaultPath: (branch) => path.join(parentDir, repoName, branch.replaceAll("/", "-")),
+    pickFreeName: input.newRefName !== undefined && options?.pickFreeName === true,
+    fallbackBranch: options?.fallbackBranch ?? null,
+    listBranchRefs: repository.listBranchRefs,
+    pathExists: (candidate) => fileSystem.exists(candidate).pipe(Effect.orElseSucceed(() => true)),
+    path,
+    home,
+  });
+  return {
+    newRefName: input.newRefName === undefined ? undefined : placed.branch,
+    path: placed.path,
+    release: placed.release,
+  };
 });
 
 // Lives in the worktree's own folder in the Git common dir, so `git worktree

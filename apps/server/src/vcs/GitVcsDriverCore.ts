@@ -97,7 +97,7 @@ import { makeIsServerInternalPath } from "../auth/serverInternalPaths.ts";
 import * as ServerConfig from "../config.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import { windowsMountFor } from "../workspace/windowsDriveMount.ts";
-import { markT3CreatedWorktree, placeTemplateWorktree } from "../worktreePathTemplate.ts";
+import { markT3CreatedWorktree, placeForkWorktree } from "../worktreePathTemplate.ts";
 import { withRepositoryLease, workspaceKey } from "../workspace/workspaceLease.ts";
 
 const CHECKPOINT_REFS_PREFIX_SLASH = `${CHECKPOINT_REFS_PREFIX}/`;
@@ -2239,28 +2239,13 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     },
   );
 
-  const sharedConfigLocks = new Map<string, Semaphore.Semaphore>();
-  const withSharedConfigLockAt = <A, E>(gitCommonDir: string, effect: Effect.Effect<A, E>) => {
-    let lock = sharedConfigLocks.get(gitCommonDir);
-    if (lock === undefined) {
-      lock = Semaphore.makeUnsafe(1);
-      sharedConfigLocks.set(gitCommonDir, lock);
-    }
-    return lock.withPermit(effect);
-  };
-  const withSharedConfigLock = <A, E>(cwd: string, effect: Effect.Effect<A, E>) =>
-    resolveRepositoryPaths(cwd).pipe(
-      Effect.orElseSucceed(() => null),
-      Effect.flatMap((repositoryPaths) =>
-        repositoryPaths === null
-          ? effect
-          : withSharedConfigLockAt(repositoryPaths.gitCommonDir, effect),
-      ),
-    );
   const makeRepositoryLock = () => {
     const locks = new Map<string, Semaphore.Semaphore>();
-    return <A, E>(cwd: string, effect: Effect.Effect<A, E>) =>
-      resolveRepositoryPaths(cwd).pipe(
+    // Fork: a caller that knows the repository saves a Git read.
+    return <A, E>(cwd: string, effect: Effect.Effect<A, E>, known?: { gitCommonDir: string }) =>
+      Effect.suspend((): Effect.Effect<{ gitCommonDir: string } | null, GitCommandError> =>
+        known ? Effect.succeed(known) : resolveRepositoryPaths(cwd),
+      ).pipe(
         Effect.orElseSucceed(() => null),
         Effect.flatMap((repositoryPaths) => {
           if (repositoryPaths === null) return effect;
@@ -2273,6 +2258,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         }),
       );
   };
+  const withSharedConfigLock = makeRepositoryLock();
   // Concurrent creations for one branch would both pass Git's check that no worktree has it,
   // and would pick the same folder, which the loser's failed checkout then deletes.
   const worktreeCreationLocks = yield* KeyedLock.make<string>();
@@ -11579,7 +11565,6 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
   const createWorktree = Effect.fn("createWorktree")(function* (
     input: VcsCreateWorktreeInput,
     options: GitVcsDriver.CreateWorktreeOptions | undefined,
-    leaseKey: string,
     resolveCommonDir: ReturnType<typeof readGitCommonDir>,
   ) {
     yield* refuseOptionLikeRefName("GitVcsDriver.createWorktree", input.cwd, input.refName);
@@ -11607,21 +11592,29 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         detail: `Cannot create a worktree from "${input.cwd}" because it is not tracked by the Git repository at "${repositoryRoot ?? "an ancestor folder"}" that contains it. Add the repository root as a project to create a worktree of that repository, or run git init in the project folder to give it its own repository.`,
       });
     }
-    let newRefName = input.newRefName;
-    let targetBranch = newRefName ?? input.refName;
-    // Resolve sub/.. before taking the basename.
-    const repoName = path.basename(path.resolve(input.cwd));
-    let worktreePath = input.path;
-    // A recreated worktree has an explicit path, but it still gets the mark.
-    const template = options?.worktreePathTemplate ?? "";
-    let releaseTemplateName: Effect.Effect<void> = Effect.void;
-    if (worktreePath == null) {
-      const home = yield* HostProcess.HomeDirectory;
+    const leaseKey = (yield* resolveCommonDir) ?? input.cwd;
+    // Fork: the worktree path template picks the folder, and can pick another branch name.
+    const placed = yield* placeForkWorktree(input, options, {
+      worktreesDir,
+      repositoryPaths: resolveRepositoryPaths(input.cwd),
+      listBranchRefs: runGitStdout("GitVcsDriver.createWorktree.listBranches", input.cwd, [
+        "for-each-ref",
+        "--format=%(refname)",
+        "refs/heads/",
+      ]),
+      fileSystem,
+      path,
+    });
+    const targetBranch = placed.newRefName ?? input.refName;
+    const resolveWorktreePath = Effect.gen(function* () {
+      if (placed.path != null) return placed.path;
+      // Resolve sub/.. before taking the basename.
+      const repoName = path.basename(path.resolve(input.cwd));
       const parentDir = resolveWorktreesDirectory(
         options?.worktreesDirectory ?? "",
         worktreesDir,
         path,
-        home,
+        yield* HostProcess.HomeDirectory,
       );
       if (parentDir === null) {
         return yield* new GitCommandError({
@@ -11631,63 +11624,23 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
           detail: `The worktree location "${options?.worktreesDirectory}" must be an absolute folder on this machine, not a drive root. Change it in Settings → Worktrees.`,
         });
       }
-      if (template === "") {
-        const identity = `${yield* resolveCommonDir}\0${targetBranch}`;
-        const hash = yield* digest.digest(Digest.sha256, new TextEncoder().encode(identity));
-        // UTF-8 bytes bound UTF-16 length too, leaving room for files on Windows.
-        let prefix = "";
-        for (const character of targetBranch.replace(/\//g, "-")) {
-          if (Buffer.byteLength(prefix + character) > 23) break;
-          prefix += character;
-        }
-        const basePath = path.join(
-          parentDir,
-          repoName,
-          `${prefix}-${Hex.encode(hash).slice(0, 16)}`,
-        );
-        // The name is stable per branch, so a folder left by an earlier worktree must not block it.
-        worktreePath = basePath;
-        for (
-          let suffix = 2;
-          yield* fileSystem.exists(worktreePath).pipe(Effect.orElseSucceed(() => false));
-          suffix++
-        ) {
-          worktreePath = `${basePath}-${suffix}`;
-        }
-      } else {
-        const repositoryPaths = yield* resolveRepositoryPaths(input.cwd);
-        const placed = yield* placeTemplateWorktree({
-          cwd: input.cwd,
-          template,
-          worktreesDirectory: parentDir,
-          gitCommonDir: repositoryPaths?.gitCommonDir ?? path.join(input.cwd, ".git"),
-          checkoutRoot: repositoryPaths?.worktreeRoot ?? input.cwd,
-          branch: targetBranch,
-          defaultPath: (branch) => path.join(parentDir, repoName, branch.replaceAll("/", "-")),
-          pickFreeName: newRefName !== undefined && options?.pickFreeName === true,
-          fallbackBranch: options?.fallbackBranch ?? null,
-          listBranchRefs: runGitStdout("GitVcsDriver.createWorktree.listBranches", input.cwd, [
-            "for-each-ref",
-            "--format=%(refname)",
-            "refs/heads/",
-          ]),
-          pathExists: (candidate) =>
-            fileSystem.exists(candidate).pipe(Effect.orElseSucceed(() => true)),
-          path,
-          home,
-        });
-        worktreePath = placed.path;
-        if (newRefName !== undefined) newRefName = placed.branch;
-        targetBranch = placed.branch;
-        releaseTemplateName = placed.release;
+      const identity = `${yield* resolveCommonDir}\0${targetBranch}`;
+      const hash = yield* digest.digest(Digest.sha256, new TextEncoder().encode(identity));
+      // UTF-8 bytes bound UTF-16 length too, leaving room for files on Windows.
+      let prefix = "";
+      for (const character of targetBranch.replace(/\//g, "-")) {
+        if (Buffer.byteLength(prefix + character) > 23) break;
+        prefix += character;
       }
-    }
-    // Later steps run git inside the worktree, so resolve a relative path the way worktree add does.
-    worktreePath = path.resolve(input.cwd, worktreePath);
+      const basePath = path.join(parentDir, repoName, `${prefix}-${Hex.encode(hash).slice(0, 16)}`);
+      return basePath;
+    });
+    const newRefName = placed.newRefName;
     // Read sparse patterns before the branch exists so a missing pattern file leaves nothing behind.
     // Older Git still creates worktrees normally, but cannot prove ownership for cancellation.
-    const { sparsePatterns, addHelp } = yield* Effect.all(
+    const { rawWorktreePath, sparsePatterns, addHelp } = yield* Effect.all(
       {
+        rawWorktreePath: resolveWorktreePath,
         sparsePatterns: readWorktreeSparsePatterns(input.cwd, input.refName),
         addHelp: newRefName
           ? executeGit(
@@ -11704,6 +11657,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       addHelp && `${addHelp.stdout}\n${addHelp.stderr}`.includes("--reason")
         ? `t3-create-${yield* random.uuidV4()}`
         : undefined;
+
     const checkoutRef = newRefName ?? input.refName;
     const progress = options?.progress;
     const onCheckoutProgress = progress?.onCheckoutProgress;
@@ -11725,187 +11679,195 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     const [configuredCheckoutWorkers, base] = yield* Effect.all(
       [
         readConfigValue(input.cwd, "checkout.workers"),
-        newRefName && input.baseRefName
+        input.newRefName && input.baseRefName
           ? resolveBranchBase(input.cwd, input.baseRefName)
           : Effect.succeed(null),
       ],
       { concurrency: "unbounded" },
     );
     const checkoutWorkers = configuredCheckoutWorkers ?? defaultCheckoutWorkers(hostPlatform);
-    // This and `claimed` are set inside the uninterruptible step they record: a pending cancel
-    // surfaces as it ends, so the cleanup below never deletes a branch this call did not create.
-    let createdBranch = false;
-    const createBranch = newRefName
-      ? // Kept apart from the checkout: each takes the shared-config lock on its own.
-        createBranchAt(
-          "GitVcsDriver.createWorktree.createBranch",
-          { cwd: input.cwd, branch: newRefName, startPoint: input.refName },
-          "git branch failed",
-        ).pipe(
-          Effect.andThen(
-            Effect.sync(() => {
-              createdBranch = true;
-            }),
-          ),
-          Effect.andThen(progress?.onBranchCreated?.() ?? Effect.void),
-          Effect.uninterruptible,
-        )
-      : Effect.void;
     // The cache clones a full checkout, so a sparse worktree uses Git's own checkout.
     const fastCheckout =
       checkoutCache !== undefined && options?.fastCheckout === true && sparsePatterns === null;
     const cacheGeneration = fastCheckout ? yield* checkoutCache.currentGeneration : 0;
-    const stockCheckout = executeGitWithStableDiagnostics(
-      "GitVcsDriver.createWorktree",
-      input.cwd,
-      [
-        "-c",
-        `checkout.workers=${checkoutWorkers}`,
-        "worktree",
-        "add",
-        ...(sparsePatterns === null ? [] : ["--no-checkout"]),
-        ...(lockReason ? ["--lock", "--reason", lockReason] : []),
-        "--",
-        worktreePath,
-        checkoutRef,
-      ],
-      {
-        fallbackErrorDetail: "git worktree add failed",
-        runsAgainAfter: STOPPED_AT_UNFINISHED_WORKTREE,
-        // Large checkouts and post-checkout hooks can legitimately run for many
-        // minutes; a fixed deadline kills them and leaves an orphaned worktree.
-        timeoutMs: null,
-        // Hooks and filter drivers may print without bound; only progress lines are read.
-        appendTruncationMarker: true,
-        keepLineCallbacksAfterTruncation: true,
-        ...(sparsePatterns === null ? checkoutProgressOptions : {}),
-      },
-    );
-    // A concurrent `worktree add` can read this add's half-written registration and fail.
-    // Limit: the lock also covers the checkout and its hooks, so launches and config writers in the
-    // repository wait for it. Revisit if Git writes the registration atomically or hooks queue work.
-    const checkout = withSharedConfigLockAt(
-      leaseKey,
-      fastCheckout
-        ? checkoutCache
-            .create({
-              prepared: options?.preparedCheckout,
-              cwd: input.cwd,
-              worktreePath,
-              refName: checkoutRef,
-              checkoutWorkers,
-              lockReason,
-            })
-            .pipe(
-              Effect.filterOrElse(
-                (created) => created !== null,
-                () => stockCheckout.pipe(Effect.as(null)),
-              ),
-            )
-        : stockCheckout.pipe(Effect.as(null)),
-    );
-    const sparseCheckout =
-      sparsePatterns === null
-        ? Effect.void
-        : Effect.gen(function* () {
-            // The first sparse-checkout in a repository enables extensions.worktreeConfig.
-            yield* runGit(
-              "GitVcsDriver.createWorktree.sparseCheckout",
-              worktreePath,
-              ["sparse-checkout", "set", "--no-cone", "--stdin"],
-              { stdin: sparsePatterns, writesSharedConfig: true },
-            );
-            yield* executeGitWithStableDiagnostics(
-              "GitVcsDriver.createWorktree.checkout",
-              worktreePath,
-              ["-c", `checkout.workers=${checkoutWorkers}`, "checkout"],
-              {
-                fallbackErrorDetail: "git checkout failed",
-                timeoutMs: null,
-                appendTruncationMarker: true,
-                keepLineCallbacksAfterTruncation: true,
-                ...checkoutProgressOptions,
-              },
-            );
-          }).pipe(
-            // A worktree without its files is no use. removeWorktree refuses a locked worktree,
-            // so one that carries the lock reason is unlocked first.
-            Effect.onError(() =>
-              (lockReason
-                ? releaseWorktreeRegistration(input.cwd, resolveCommonDir, lockReason, true)
-                : removeWorktree({ cwd: input.cwd, path: worktreePath, force: true })
-              ).pipe(Effect.ignore),
-            ),
-          );
+    // Each is set inside the uninterruptible step it records: a pending cancel surfaces as it ends,
+    // so the cleanup below never deletes a branch this call did not create.
+    let createdBranch = false;
     let claimed = false;
     const onWorktreeClaimed = progress?.onWorktreeClaimed;
-    const checkoutAndClaim = checkout.pipe(
-      Effect.tap(sparseCheckout),
-      Effect.tap(
-        fastCheckout
-          ? checkoutCache.schedule(worktreePath, cacheGeneration, checkoutWorkers)
-          : Effect.void,
-      ),
-      Effect.tap(
-        onWorktreeClaimed
-          ? Effect.uninterruptible(
-              onWorktreeClaimed(worktreePath).pipe(
-                Effect.andThen(
-                  Effect.sync(() => {
-                    claimed = true;
-                  }),
-                ),
-              ),
-            )
-          : Effect.void,
-      ),
-    );
-    const early = input.path == null ? earlyWorktrees.get(input.cwd) : undefined;
-    const useEarly =
-      early && newRefName
-        ? Effect.gen(function* () {
-            const ref = `refs/heads/${newRefName}`;
-            const git = (cwd: string, ...args: string[]) =>
-              runGit("GitVcsDriver.createWorktree.useEarly", cwd, args);
-            const { commitSha } = yield* resolveCommit({ cwd: input.cwd, revision: ref });
-            const taken = Effect.uninterruptibleMask((restore) =>
-              Effect.gen(function* () {
-                // Only one move can succeed, so neither a second send nor its deletion can share it.
-                const moved = yield* restore(Deferred.await(early.ready)).pipe(
-                  Effect.tap(git(input.cwd, "worktree", "move", "--", early.path, worktreePath)),
-                  Effect.tap((marker) =>
-                    marker ? fileSystem.remove(marker).pipe(Effect.ignore) : Effect.void,
-                  ),
-                  Effect.isSuccess,
-                );
-                if (!moved) return false;
-                yield* Deferred.succeed(early.used, undefined);
-                const target = { cwd: input.cwd, path: worktreePath, force: true };
-                const remove = removeWorktree(target).pipe(Effect.ignore);
-                yield* git(worktreePath, "symbolic-ref", "HEAD", ref).pipe(
-                  Effect.onError(() => remove),
-                );
-                // Held back until now, as the hook may use the branch or keep the folder's path.
-                yield* restore(
-                  runPostCheckoutHook(execute, { cwd: input.cwd, worktreePath, commit: commitSha }),
-                ).pipe(Effect.onInterrupt(() => remove));
-                if (onWorktreeClaimed) {
-                  yield* onWorktreeClaimed(worktreePath);
-                  claimed = true;
-                }
-                return true;
+    const { worktreePath, cloned } = yield* withWorktreeCreationLock(
+      `${yield* resolveCommonDir}\0${targetBranch}`,
+      Effect.gen(function* () {
+        if (newRefName) {
+          // Kept apart from the checkout so the shared-config lock only covers the tracking write.
+          yield* createBranchAt(
+            "GitVcsDriver.createWorktree.createBranch",
+            { cwd: input.cwd, branch: newRefName, startPoint: input.refName },
+            "git branch failed",
+          ).pipe(
+            Effect.andThen(
+              Effect.sync(() => {
+                createdBranch = true;
               }),
-            );
-            return commitSha === early.commitSha && (yield* taken);
-          })
-        : Effect.succeed(false);
-    // Branch cleanup must not delete the branch before `worktree add` checks it out.
-    const cloned = yield* withRepositoryLease(
-      leaseKey,
-      "shared",
-      createBranch.pipe(
-        Effect.andThen(useEarly),
-        Effect.flatMap((usedEarly) => (usedEarly ? Effect.succeed(null) : checkoutAndClaim)),
+            ),
+            Effect.andThen(progress?.onBranchCreated?.() ?? Effect.void),
+            Effect.uninterruptible,
+          );
+        }
+        // Later steps run git inside the worktree, so resolve a relative path the way
+        // worktree add does.
+        let worktreePath = path.resolve(input.cwd, rawWorktreePath);
+        if (placed.path == null) {
+          // The name is stable per branch, so a folder left by an earlier worktree must not block it.
+          const basePath = worktreePath;
+          for (
+            let suffix = 2;
+            yield* fileSystem.exists(worktreePath).pipe(Effect.orElseSucceed(() => false));
+            suffix++
+          ) {
+            worktreePath = `${basePath}-${suffix}`;
+          }
+        }
+        const early = input.path == null ? earlyWorktrees.get(input.cwd) : undefined;
+        if (early && newRefName) {
+          const ref = `refs/heads/${newRefName}`;
+          const git = (cwd: string, ...args: string[]) =>
+            runGit("GitVcsDriver.createWorktree.useEarly", cwd, args);
+          const { commitSha } = yield* resolveCommit({ cwd: input.cwd, revision: ref });
+          const taken = Effect.uninterruptibleMask((restore) =>
+            Effect.gen(function* () {
+              // Only one move can succeed, so neither a second send nor its deletion can share it.
+              const moved = yield* restore(Deferred.await(early.ready)).pipe(
+                Effect.tap(git(input.cwd, "worktree", "move", "--", early.path, worktreePath)),
+                Effect.tap((marker) =>
+                  marker ? fileSystem.remove(marker).pipe(Effect.ignore) : Effect.void,
+                ),
+                Effect.isSuccess,
+              );
+              if (!moved) return false;
+              yield* Deferred.succeed(early.used, undefined);
+              const target = { cwd: input.cwd, path: worktreePath, force: true };
+              const remove = removeWorktree(target).pipe(Effect.ignore);
+              yield* git(worktreePath, "symbolic-ref", "HEAD", ref).pipe(
+                Effect.onError(() => remove),
+              );
+              // Held back until now, as the hook may use the branch or keep the folder's path.
+              yield* restore(
+                runPostCheckoutHook(execute, { cwd: input.cwd, worktreePath, commit: commitSha }),
+              ).pipe(Effect.onInterrupt(() => remove));
+              if (onWorktreeClaimed) {
+                yield* onWorktreeClaimed(worktreePath);
+                claimed = true;
+              }
+              return true;
+            }),
+          );
+          if (commitSha === early.commitSha && (yield* taken))
+            return { worktreePath, cloned: null };
+        }
+        const stockCheckout = executeGitWithStableDiagnostics(
+          "GitVcsDriver.createWorktree",
+          input.cwd,
+          [
+            "-c",
+            `checkout.workers=${checkoutWorkers}`,
+            "worktree",
+            "add",
+            ...(sparsePatterns === null ? [] : ["--no-checkout"]),
+            ...(lockReason ? ["--lock", "--reason", lockReason] : []),
+            "--",
+            worktreePath,
+            checkoutRef,
+          ],
+          {
+            fallbackErrorDetail: "git worktree add failed",
+            runsAgainAfter: STOPPED_AT_UNFINISHED_WORKTREE,
+            // Large checkouts and post-checkout hooks can legitimately run for many
+            // minutes; a fixed deadline kills them and leaves an orphaned worktree.
+            timeoutMs: null,
+            // Hooks and filter drivers may print without bound; only progress lines are read.
+            appendTruncationMarker: true,
+            keepLineCallbacksAfterTruncation: true,
+            ...(sparsePatterns === null ? checkoutProgressOptions : {}),
+          },
+        );
+        const sparseCheckout =
+          sparsePatterns === null
+            ? Effect.void
+            : Effect.gen(function* () {
+                // The first sparse-checkout in a repository enables extensions.worktreeConfig.
+                yield* runGit(
+                  "GitVcsDriver.createWorktree.sparseCheckout",
+                  worktreePath,
+                  ["sparse-checkout", "set", "--no-cone", "--stdin"],
+                  { stdin: sparsePatterns, writesSharedConfig: true },
+                );
+                yield* executeGitWithStableDiagnostics(
+                  "GitVcsDriver.createWorktree.checkout",
+                  worktreePath,
+                  ["-c", `checkout.workers=${checkoutWorkers}`, "checkout"],
+                  {
+                    fallbackErrorDetail: "git checkout failed",
+                    timeoutMs: null,
+                    appendTruncationMarker: true,
+                    keepLineCallbacksAfterTruncation: true,
+                    ...checkoutProgressOptions,
+                  },
+                );
+              }).pipe(
+                // A worktree without its files is no use. removeWorktree refuses a locked worktree,
+                // so one that carries the lock reason is unlocked first.
+                Effect.onError(() =>
+                  (lockReason
+                    ? releaseWorktreeRegistration(input.cwd, resolveCommonDir, lockReason, true)
+                    : removeWorktree({ cwd: input.cwd, path: worktreePath, force: true })
+                  ).pipe(Effect.ignore),
+                ),
+              );
+        const cloned = yield* (
+          fastCheckout
+            ? checkoutCache
+                .create({
+                  prepared: options?.preparedCheckout,
+                  cwd: input.cwd,
+                  worktreePath,
+                  refName: checkoutRef,
+                  checkoutWorkers,
+                  lockReason,
+                })
+                .pipe(
+                  Effect.filterOrElse(
+                    (created) => created !== null,
+                    () => stockCheckout.pipe(Effect.as(null)),
+                  ),
+                )
+            : stockCheckout.pipe(Effect.as(null))
+        ).pipe(
+          // Fork: a concurrent `worktree add` can read this add's half-written registration and fail.
+          // Limit: launches and config writers wait for the checkout and its hooks.
+          (checkout) => withSharedConfigLock(input.cwd, checkout, { gitCommonDir: leaseKey }),
+          Effect.tap(sparseCheckout),
+          Effect.tap(
+            fastCheckout
+              ? checkoutCache.schedule(worktreePath, cacheGeneration, checkoutWorkers)
+              : Effect.void,
+          ),
+          Effect.tap(
+            onWorktreeClaimed
+              ? Effect.uninterruptible(
+                  onWorktreeClaimed(worktreePath).pipe(
+                    Effect.andThen(
+                      Effect.sync(() => {
+                        claimed = true;
+                      }),
+                    ),
+                  ),
+                )
+              : Effect.void,
+          ),
+        );
+        return { worktreePath, cloned };
+      }).pipe(
         Effect.onError((cause) =>
           newRefName && createdBranch && !claimed
             ? // A failed hook keeps its worktree, as Git does; only a cancel abandons it.
@@ -11935,9 +11897,12 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
               )
             : Effect.void,
         ),
+        // Fork: branch cleanup must not delete the branch before `worktree add` checks it out.
+        (creation) => withRepositoryLease(leaseKey, "shared", creation),
       ),
-    ).pipe(Effect.ensuring(releaseTemplateName));
-    if (template !== "") yield* markT3CreatedWorktree(fileSystem, path, input.cwd, worktreePath);
+    ).pipe(Effect.ensuring(placed.release));
+    if (options?.worktreePathTemplate)
+      yield* markT3CreatedWorktree(fileSystem, path, input.cwd, worktreePath);
 
     yield* updateWorktreeSubmodules(worktreePath, options);
 
@@ -12084,9 +12049,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       // Git cannot move a worktree whose submodules are checked out; the thread's own launch does it.
       // Fork: no path template for the early folder; the thread's own creation names and marks it.
       const ahead = { ...options, submodules: "none", worktreePathTemplate: "" } as const;
-      const resolveCommonDir = readGitCommonDir(cwd);
-      const leaseKey = (yield* readOrCachedGitCommonDir(cwd, resolveCommonDir)) ?? cwd;
-      yield* createWorktree(detached, ahead, leaseKey, resolveCommonDir).pipe(
+      yield* createWorktree(detached, ahead, readGitCommonDir(cwd)).pipe(
         Effect.provideService(GitVcsDriver.RepositoryHooks, { _tag: "none" }),
         Effect.andThen(
           Effect.gen(function* () {
@@ -13317,24 +13280,21 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         ]),
       ),
     );
-  const readOrCachedGitCommonDir = Effect.fn("GitVcsDriverCore.readOrCachedGitCommonDir")(
-    function* (cwd: string, resolveCommonDir: ReturnType<typeof readGitCommonDir>) {
-      const read = yield* resolveCommonDir.pipe(
-        Effect.catchTags({ GitCommandError: () => Effect.succeed(null) }),
-      );
-      if (read !== null) return read;
-      return yield* Cache.getOption(
+  const invalidateWorktreeCreationCaches = Effect.fn(
+    "GitVcsDriverCore.invalidateWorktreeCreationCaches",
+  )(function* (cwd: string, resolveCommonDir: ReturnType<typeof readGitCommonDir>) {
+    let gitCommonDir = yield* resolveCommonDir.pipe(
+      Effect.catchTags({ GitCommandError: () => Effect.succeed(null) }),
+    );
+    if (gitCommonDir === null) {
+      gitCommonDir = yield* Cache.getOption(
         repositoryPathsCache,
         normalizeRepositoryPathsCacheKey(cwd),
       ).pipe(
         Effect.map((cached) => Option.getOrNull(cached)?.gitCommonDir ?? null),
         Effect.orElseSucceed(() => null),
       );
-    },
-  );
-  const invalidateWorktreeCreationCaches = Effect.fn(
-    "GitVcsDriverCore.invalidateWorktreeCreationCaches",
-  )(function* (cwd: string, gitCommonDir: string | null) {
+    }
     yield* Effect.all([
       invalidateListRefsSnapshot(cwd, gitCommonDir).pipe(Effect.ignore),
       invalidateStatusStaticCaches(cwd, gitCommonDir).pipe(Effect.ignore),
@@ -13409,17 +13369,9 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       const resolveCommonDir = Effect.gen(function* () {
         return (cachedCommonDir ??= yield* readGitCommonDir(input.cwd));
       });
-      const gitCommonDir = yield* readOrCachedGitCommonDir(input.cwd, resolveCommonDir);
-      // Limit: cleanup keys by common folder, so it is not ordered here; revisit if a lookup fails.
-      const leaseKey =
-        gitCommonDir ??
-        (yield* fileSystem.realPath(input.cwd).pipe(Effect.orElseSucceed(() => input.cwd)));
-      // Fork: the lock covers the whole creation, not only the folder pick, branch and checkout.
-      // Limit: a second creation of the same branch waits for submodules too; revisit if that matters.
-      return yield* withWorktreeCreationLock(
-        `${leaseKey}\0${input.newRefName ?? input.refName}`,
-        createWorktree(input, options, leaseKey, resolveCommonDir),
-      ).pipe(Effect.ensuring(invalidateWorktreeCreationCaches(input.cwd, gitCommonDir)));
+      return yield* createWorktree(input, options, resolveCommonDir).pipe(
+        Effect.ensuring(invalidateWorktreeCreationCaches(input.cwd, resolveCommonDir)),
+      );
     }),
     prepareWorktreeCheckout: checkoutCache?.prepare ?? (() => Effect.succeed(Effect.succeed(null))),
     updateWorktreeSubmodules,
