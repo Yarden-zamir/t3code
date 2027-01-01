@@ -852,7 +852,8 @@ it("adding a project to a machine ends the held message of a draft that moves al
     }
     await expect.element(folder).not.toBeInTheDocument();
   }
-});
+  // Several drafts in a row: 9 to 14 s in CI.
+}, 30_000);
 
 it("a picked worktree survives a checkout dialog that is only looked at, and ends with a submitted one", async () => {
   await using _start = await startTest();
