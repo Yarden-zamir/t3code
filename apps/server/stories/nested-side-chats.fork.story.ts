@@ -58,6 +58,11 @@ describe("Fork spec: side chats in side chats", () => {
         // Its digest would hold only the side chat's own rows, not its parent's.
         Story.when(Thread.fork(side, nested, { sideChat: true })),
         Story.rejected("OrchestratorDispatchError", /has no completed turn yet/),
+        Story.emit(Provider.turnInterrupted(side)),
+        Story.when(Thread.fork(side, nested, { sideChat: true })),
+        Story.rejected("OrchestratorDispatchError", /has no completed turn yet/),
+        Story.when(Thread.send(side, "side question again")),
+        Story.turnStarts(side, /side question again/),
         Story.emit(Provider.turnCompleted(side)),
 
         Story.when(Thread.fork(side, nested, { sideChat: true })),

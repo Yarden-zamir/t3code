@@ -20,6 +20,8 @@ const ENV = {
 };
 const PROJECT_ID = ProjectId.make("proj-1");
 
+const VIEW = { environment: ENV, limit: 20, nowMs: NOW_MS } as const;
+
 function makeProjectCtx(): Map<ProjectId, MatchProjectContext> {
   const project = {
     id: PROJECT_ID,
@@ -172,11 +174,9 @@ describe("matchThreadsForQuery", () => {
       },
       threads: [branchMatch, crossJira, dismissed, directPr],
       projects,
-      environment: ENV,
+      ...VIEW,
       includeArchived: true,
       includeSubagents: false,
-      limit: 20,
-      nowMs: NOW_MS,
     });
 
     expect(matched.map((card) => card.id)).toEqual(["t-direct", "t-jira-cross", "t-branch"]);
@@ -203,12 +203,10 @@ describe("matchThreadsForQuery", () => {
     const [card] = listRecentThreadCards({
       threads: [thread],
       projects: makeProjectCtx(),
-      environment: ENV,
+      ...VIEW,
       search: "",
       includeArchived: true,
       includeSubagents: true,
-      limit: 5,
-      nowMs: NOW_MS,
     });
 
     expect(card?.createdAt).toBe("2026-12-04T13:00:00.000Z");
@@ -257,11 +255,9 @@ describe("matchThreadsForQuery", () => {
       query: { kind: "jira-issue", host: "qlik-dev.atlassian.net", key: "QCDI-10769" },
       threads: [subagent, delegated, parent],
       projects,
-      environment: ENV,
+      ...VIEW,
       includeArchived: true,
       includeSubagents: false,
-      limit: 20,
-      nowMs: NOW_MS,
     });
     expect(hidden.map((card) => card.id)).toEqual(["t-parent"]);
     expect(hidden[0]?.linkedWatchTarget).toEqual({
@@ -277,11 +273,9 @@ describe("matchThreadsForQuery", () => {
       query: { kind: "jira-issue", host: "qlik-dev.atlassian.net", key: "QCDI-10769" },
       threads: [subagent, delegated, parent],
       projects,
-      environment: ENV,
+      ...VIEW,
       includeArchived: true,
       includeSubagents: true,
-      limit: 20,
-      nowMs: NOW_MS,
     });
     expect(shown[0]?.id).toBe("t-parent");
     expect(shown).toHaveLength(3);
@@ -314,11 +308,9 @@ describe("matchThreadsForQuery", () => {
       search: "",
       threads: [idle, working, approval],
       projects,
-      environment: ENV,
+      ...VIEW,
       includeArchived: false,
       includeSubagents: false,
-      limit: 10,
-      nowMs: NOW_MS,
     });
 
     expect(recent.map((c) => c.id)).toEqual(["t-approval", "t-working", "t-idle"]);

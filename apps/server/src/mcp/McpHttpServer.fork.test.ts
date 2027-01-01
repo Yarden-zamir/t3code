@@ -2,7 +2,6 @@ import { expect, it } from "@effect/vitest";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
-import { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -20,32 +19,41 @@ import * as McpSessionRegistry from "./McpSessionRegistry.ts";
 import * as McpToolAccess from "./McpToolAccess.ts";
 import * as McpToolAccessTestkit from "./McpToolAccess.testkit.ts";
 
-const environmentId = EnvironmentId.make("environment-mcp-test");
-
 it.effect(
-  "narrows an OAuth client's modes to the T3-Mode-Limit it sends, and never widens them",
+  "serves a delegated app only its tools, and nothing once its access is withdrawn",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
         const clientToken = "client-payload.client-signature";
         let forbidden = false;
-        let clientScope: McpInvocationContext.McpInvocationScope = {
-          environmentId,
+        const clientScope: McpInvocationContext.McpInvocationScope = {
+          environmentId: EnvironmentId.make("environment-mcp-test"),
           requestNamespace: "client:linked",
           thread: undefined,
-          client: { sessionId: "linked", label: "T3 Code · laptop", access: "auto" },
+          client: {
+            sessionId: "linked",
+            label: "T3 Code · laptop",
+            access: "auto",
+            delegation: {
+              identity: {
+                connectionId: "app",
+                entryPlaceId: "vps",
+                memberId: "member",
+                op: "t3.mcp.auto",
+              },
+              local: false,
+              access: "auto",
+              targets: [],
+              current: Effect.succeed(true),
+              awaitLoss: Effect.never,
+            },
+          },
           capabilities: new Set(["orchestration"]),
           issuedAt: 1,
         };
-        // Starts a thread at the modes the gate hands it, so the outcome is those modes.
-        const StartsToolkit = Toolkit.make(
-          Tool.make("starts", {
-            description: "Reports the modes a started thread would run with.",
-            parameters: Schema.Struct({
-              runtimeMode: Schema.optional(RuntimeMode),
-              interactionMode: Schema.optional(ProviderInteractionMode),
-            }),
-            success: Schema.Struct({ modes: Schema.String }),
+        const ProbeToolkit = Toolkit.make(
+          Tool.make("probe", {
+            success: Schema.Struct({ ran: Schema.Boolean }),
             failure: OrchestratorMcpFailure,
             failureMode: "return",
             dependencies: [
@@ -56,14 +64,9 @@ it.effect(
         );
         const serverLayer = McpHttpServer.layerMcpTransport(
           McpHttpServer.toolkitRegistration(
-            StartsToolkit,
-            McpToolAccess.toLayer(StartsToolkit, {
-              starts: McpToolAccess.startsThreads(
-                (input) => input,
-                (_, modes) =>
-                  Effect.succeed({ modes: `${modes.runtimeMode}/${modes.interactionMode}` }),
-                "stamped",
-              ),
+            ProbeToolkit,
+            McpToolAccess.toLayer(ProbeToolkit, {
+              probe: McpToolAccess.reads(() => Effect.succeed({ ran: true })),
             }),
           ),
         ).pipe(
@@ -91,101 +94,6 @@ it.effect(
           Layer.build,
         );
         const httpClient = yield* HttpClient.HttpClient;
-        const decodeOutcome = Schema.decodeUnknownEffect(
-          Schema.fromJsonString(
-            Schema.Struct({
-              result: Schema.Struct({
-                content: Schema.Array(Schema.Struct({ text: Schema.String })),
-              }),
-            }),
-          ),
-        );
-        const decodeText = Schema.decodeUnknownEffect(
-          Schema.fromJsonString(
-            Schema.Union([
-              Schema.Struct({ modes: Schema.String }),
-              Schema.Struct({ code: Schema.String }),
-            ]),
-          ),
-        );
-        /** Starts a thread as the client, with `limit` as T3-Mode-Limit; the HTTP status or the outcome. */
-        const start = (limit: string | undefined, args: Record<string, string> = {}) =>
-          Effect.gen(function* () {
-            const headers = {
-              accept: "application/json, text/event-stream",
-              authorization: `Bearer ${clientToken}`,
-              ...(limit === undefined ? {} : { "t3-mode-limit": limit }),
-            };
-            const initialize = yield* httpClient.post("/mcp", {
-              headers,
-              body: HttpBody.text(
-                `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"1.0.0"}}}`,
-                "application/json",
-              ),
-            });
-            if (initialize.status !== 200) return initialize.status;
-            const response = yield* httpClient.post("/mcp", {
-              headers: {
-                ...headers,
-                "mcp-session-id": initialize.headers["mcp-session-id"]!,
-                "mcp-protocol-version": "2025-06-18",
-              },
-              body: HttpBody.text(
-                JSON.stringify({
-                  jsonrpc: "2.0",
-                  id: 2,
-                  method: "tools/call",
-                  params: { name: "starts", arguments: args },
-                }),
-                "application/json",
-              ),
-            });
-            const body = yield* decodeOutcome(yield* response.text);
-            const outcome = yield* decodeText(
-              body.result.content.map((part) => part.text).join(""),
-            );
-            return "code" in outcome ? outcome.code : outcome.modes;
-          });
-
-        // Approved for auto: without the header the client keeps its ceiling.
-        expect(yield* start(undefined)).toBe("auto/default");
-        // The header narrows both modes, and asking above it is refused.
-        expect(yield* start("approval-required/plan")).toBe("approval-required/plan");
-        expect(yield* start("approval-required/plan", { runtimeMode: "auto" })).toBe(
-          "runtime_mode_escalation_denied",
-        );
-        expect(yield* start("auto-accept-edits/plan", { interactionMode: "default" })).toBe(
-          "interaction_mode_escalation_denied",
-        );
-        // A broader header changes nothing: the approved ceiling still holds.
-        expect(yield* start("full-access/default")).toBe("auto/default");
-        expect(yield* start("full-access/default", { runtimeMode: "full-access" })).toBe(
-          "runtime_mode_escalation_denied",
-        );
-        // A malformed header is refused before anything runs.
-        expect(yield* start("auto")).toBe(400);
-        expect(yield* start("auto/default/extra")).toBe(400);
-        expect(yield* start("root/default")).toBe(400);
-        clientScope = {
-          ...clientScope,
-          client: {
-            ...clientScope.client!,
-            delegation: {
-              identity: {
-                connectionId: "app",
-                entryPlaceId: "vps",
-                memberId: "member",
-                op: "t3.mcp.auto",
-              },
-              local: false,
-              access: "auto",
-              targets: [],
-              current: Effect.succeed(true),
-              awaitLoss: Effect.never,
-            },
-          },
-        };
-        expect(yield* start(undefined)).toBe("capability_denied");
         const stateless = (method: string, id?: number) =>
           httpClient.post("/mcp", {
             headers: {

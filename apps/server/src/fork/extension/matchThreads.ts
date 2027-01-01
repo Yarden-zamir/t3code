@@ -27,19 +27,7 @@ export interface MatchProjectContext {
   readonly faviconDataUrl: string | null;
 }
 
-export interface MatchThreadsInput {
-  readonly query: BrowserExtensionMatchQuery;
-  readonly threads: ReadonlyArray<OrchestrationV2ThreadShell>;
-  readonly projects: ReadonlyMap<ProjectId, MatchProjectContext>;
-  readonly environment: BrowserExtensionEnvironmentInfo;
-  readonly includeArchived: boolean;
-  readonly includeSubagents: boolean;
-  readonly limit: number;
-  readonly nowMs: number;
-}
-
-export interface RecentThreadsInput {
-  readonly search: string;
+interface ThreadCardsInput {
   readonly threads: ReadonlyArray<OrchestrationV2ThreadShell>;
   readonly projects: ReadonlyMap<ProjectId, MatchProjectContext>;
   readonly environment: BrowserExtensionEnvironmentInfo;
@@ -101,7 +89,6 @@ function projectMatchesRepository(
 function extractJiraKeys(text: string | null | undefined): ReadonlySet<string> {
   const keys = new Set<string>();
   if (!text) return keys;
-  JIRA_KEY_PATTERN.lastIndex = 0;
   for (const match of text.matchAll(JIRA_KEY_PATTERN)) {
     const key = match[1]?.toUpperCase();
     if (key) keys.add(key);
@@ -110,7 +97,6 @@ function extractJiraKeys(text: string | null | undefined): ReadonlySet<string> {
 }
 
 function textMentionsKey(text: string | null | undefined, keyUpper: string): boolean {
-  if (!text) return false;
   return extractJiraKeys(text).has(keyUpper);
 }
 
@@ -129,6 +115,14 @@ function isoString(value: DateTime.Utc | null | undefined): string | null {
 
 function toEpochMs(value: DateTime.Utc | null | undefined): number {
   return value ? DateTime.toEpochMillis(value) : 0;
+}
+
+function threadActivityMs(thread: OrchestrationV2ThreadShell): number {
+  return Math.max(
+    toEpochMs(thread.updatedAt),
+    toEpochMs(thread.latestRunCompletedAt),
+    toEpochMs(thread.latestUserMessageAt),
+  );
 }
 
 function isSubagentOrHiddenThread(thread: OrchestrationV2ThreadShell): boolean {
@@ -273,11 +267,7 @@ function buildThreadCard(input: {
   const derived = deriveThreadCardStatus(thread);
   const createdAt = DateTime.formatIso(thread.createdAt);
   const updatedAt = isoString(thread.updatedAt) ?? createdAt;
-  const activityMs = Math.max(
-    toEpochMs(thread.updatedAt),
-    toEpochMs(thread.latestRunCompletedAt),
-    toEpochMs(thread.latestUserMessageAt),
-  );
+  const activityMs = threadActivityMs(thread);
   const activityAt =
     activityMs > 0 ? DateTime.formatIso(DateTime.makeUnsafe(activityMs)) : updatedAt;
   const prLinks = activePullRequestLinks(thread);
@@ -361,6 +351,12 @@ interface ThreadMatchCandidate {
   readonly linkedWatchTarget: BrowserExtensionWatchTarget | null;
 }
 
+/** A match whose thread has no link that the extension can watch. */
+const unwatched = (
+  matchReason: BrowserExtensionMatchReason,
+  baseScore: number,
+): ThreadMatchCandidate => ({ matchReason, baseScore, linkedWatchTarget: null });
+
 interface CompiledIssueQueryRegexes {
   readonly hashRef: RegExp;
   readonly branchRef: RegExp;
@@ -431,11 +427,7 @@ function evaluateThreadMatch(
             link.number === query.number,
         )
       ) {
-        return {
-          matchReason: "pr-link",
-          baseScore: 1030,
-          linkedWatchTarget: null,
-        };
+        return unwatched("pr-link", 1030);
       }
 
       // Tier 2: cross-link via Jira issue key in PR title or head branch.
@@ -448,11 +440,7 @@ function evaluateThreadMatch(
           (issue) => issue.tracker === "jira" && prJiraKeys.has(issue.key.toUpperCase()),
         );
         if (linkedJira) {
-          return {
-            matchReason: "cross-link",
-            baseScore: 680 + (linkedJira.watch !== undefined ? 20 : 0),
-            linkedWatchTarget: null,
-          };
+          return unwatched("cross-link", 680 + (linkedJira.watch !== undefined ? 20 : 0));
         }
       }
 
@@ -462,11 +450,7 @@ function evaluateThreadMatch(
         const matchesRecordedBranch = thread.branch === headBranch;
         const matchesPrBranch = prLinks.some((link) => link.snapshot?.headBranch === headBranch);
         if (matchesRecordedBranch || matchesPrBranch) {
-          return {
-            matchReason: "branch",
-            baseScore: matchesRecordedBranch ? 440 : 410,
-            linkedWatchTarget: null,
-          };
+          return unwatched("branch", matchesRecordedBranch ? 440 : 410);
         }
       }
       return null;
@@ -512,11 +496,7 @@ function evaluateThreadMatch(
           /issue|fix|bug|feat/i.test(thread.branch) &&
           branchRef.test(thread.branch);
         if (prTitleMatch || titleMatch || branchMatch) {
-          return {
-            matchReason: "cross-link",
-            baseScore: prTitleMatch ? 640 : 600,
-            linkedWatchTarget: null,
-          };
+          return unwatched("cross-link", prTitleMatch ? 640 : 600);
         }
       }
       return null;
@@ -557,25 +537,13 @@ function evaluateThreadMatch(
           textMentionsKey(link.snapshot?.headBranch, keyUpper),
       );
       if (prMentions) {
-        return {
-          matchReason: "cross-link",
-          baseScore: 700,
-          linkedWatchTarget: null,
-        };
+        return unwatched("cross-link", 700);
       }
       if (textMentionsKey(thread.branch, keyUpper)) {
-        return {
-          matchReason: "cross-link",
-          baseScore: 660,
-          linkedWatchTarget: null,
-        };
+        return unwatched("cross-link", 660);
       }
       if (textMentionsKey(thread.title, keyUpper)) {
-        return {
-          matchReason: "cross-link",
-          baseScore: 620,
-          linkedWatchTarget: null,
-        };
+        return unwatched("cross-link", 620);
       }
       return null;
     }
@@ -586,18 +554,10 @@ function evaluateThreadMatch(
       if (!projectMatchesRepository(repoIdentity, host, repo)) return null;
       const targetBranch = query.branch.trim();
       if (thread.branch === targetBranch) {
-        return {
-          matchReason: "branch",
-          baseScore: 800,
-          linkedWatchTarget: null,
-        };
+        return unwatched("branch", 800);
       }
       if (prLinks.some((link) => link.snapshot?.headBranch === targetBranch)) {
-        return {
-          matchReason: "branch",
-          baseScore: 750,
-          linkedWatchTarget: null,
-        };
+        return unwatched("branch", 750);
       }
       return null;
     }
@@ -613,48 +573,25 @@ function evaluateThreadMatch(
             normalizeRepoSlug(link.repository) === repo,
         )
       ) {
-        return {
-          matchReason: "repository",
-          baseScore: 200,
-          linkedWatchTarget: null,
-        };
+        return unwatched("repository", 200);
       }
       return null;
     }
   }
 }
 
-function finalizeAndSort(
-  candidates: ReadonlyArray<{
-    readonly card: BrowserExtensionThreadCard;
-    readonly activityMs: number;
-  }>,
-  limit: number,
+/** One card per visible thread that `match` accepts, best score first. */
+function rankThreads(
+  input: ThreadCardsInput,
+  match: (
+    thread: OrchestrationV2ThreadShell,
+    projectCtx: MatchProjectContext | undefined,
+  ) => ThreadMatchCandidate | null,
 ): ReadonlyArray<BrowserExtensionThreadCard> {
-  return [...candidates]
-    .sort((left, right) => {
-      if (right.card.relevanceScore !== left.card.relevanceScore) {
-        return right.card.relevanceScore - left.card.relevanceScore;
-      }
-      if (right.activityMs !== left.activityMs) {
-        return right.activityMs - left.activityMs;
-      }
-      return left.card.id.localeCompare(right.card.id);
-    })
-    .slice(0, limit)
-    .map((entry) => entry.card);
-}
-
-export function matchThreadsForQuery(
-  input: MatchThreadsInput,
-): ReadonlyArray<BrowserExtensionThreadCard> {
-  const nowMs = input.nowMs;
-  const issueRegexes = compileIssueRegexes(input.query);
-  const matched: Array<{
+  const ranked: Array<{
     readonly card: BrowserExtensionThreadCard;
     readonly activityMs: number;
   }> = [];
-
   for (const thread of input.threads) {
     if (thread.deletedAt !== null) continue;
     if (!input.includeArchived && thread.archivedAt !== null) continue;
@@ -662,58 +599,57 @@ export function matchThreadsForQuery(
     if (!input.includeSubagents && isSubagent) continue;
 
     const projectCtx = input.projects.get(thread.projectId);
-    const match = evaluateThreadMatch(input.query, thread, projectCtx, issueRegexes);
-    if (!match) continue;
+    const candidate = match(thread, projectCtx);
+    if (!candidate) continue;
 
     const derived = deriveThreadCardStatus(thread);
-    const activityMs = Math.max(
-      toEpochMs(thread.updatedAt),
-      toEpochMs(thread.latestRunCompletedAt),
-      toEpochMs(thread.latestUserMessageAt),
-    );
-    const score =
-      match.baseScore +
+    const activityMs = threadActivityMs(thread);
+    const relevanceScore =
+      candidate.baseScore +
       statusAttentionBonus(derived.status, derived.unread, derived.woke) +
-      recencyBonus(activityMs, nowMs) -
+      recencyBonus(activityMs, input.nowMs) -
       (isSubagent ? 250 : 0) -
       (thread.archivedAt !== null ? 90 : 0) -
       (derived.settled ? 35 : 0);
-
-    matched.push({
+    ranked.push({
       card: buildThreadCard({
         thread,
         projectCtx,
         environment: input.environment,
-        matchReason: match.matchReason,
-        relevanceScore: score,
-        linkedWatchTarget: match.linkedWatchTarget,
+        matchReason: candidate.matchReason,
+        relevanceScore,
+        linkedWatchTarget: candidate.linkedWatchTarget,
       }),
       activityMs,
     });
   }
+  return ranked
+    .sort(
+      (left, right) =>
+        right.card.relevanceScore - left.card.relevanceScore ||
+        right.activityMs - left.activityMs ||
+        left.card.id.localeCompare(right.card.id),
+    )
+    .slice(0, input.limit)
+    .map((entry) => entry.card);
+}
 
-  return finalizeAndSort(matched, input.limit);
+export function matchThreadsForQuery(
+  input: ThreadCardsInput & { readonly query: BrowserExtensionMatchQuery },
+): ReadonlyArray<BrowserExtensionThreadCard> {
+  const issueRegexes = compileIssueRegexes(input.query);
+  return rankThreads(input, (thread, projectCtx) =>
+    evaluateThreadMatch(input.query, thread, projectCtx, issueRegexes),
+  );
 }
 
 export function listRecentThreadCards(
-  input: RecentThreadsInput,
+  input: ThreadCardsInput & { readonly search: string },
 ): ReadonlyArray<BrowserExtensionThreadCard> {
-  const nowMs = input.nowMs;
   const needle = input.search.trim().toLowerCase();
-  const candidates: Array<{
-    readonly card: BrowserExtensionThreadCard;
-    readonly activityMs: number;
-  }> = [];
-
-  for (const thread of input.threads) {
-    if (thread.deletedAt !== null) continue;
-    if (!input.includeArchived && thread.archivedAt !== null) continue;
-    const isSubagent = isSubagentOrHiddenThread(thread);
-    if (!input.includeSubagents && isSubagent) continue;
-
-    const projectCtx = input.projects.get(thread.projectId);
-    if (needle.length > 0) {
-      const haystack = [
+  return rankThreads(input, (thread, projectCtx) => {
+    const haystack = () =>
+      [
         thread.title,
         thread.branch ?? "",
         projectCtx?.project.title ?? "",
@@ -722,35 +658,8 @@ export function listRecentThreadCards(
       ]
         .join("\n")
         .toLowerCase();
-      if (!haystack.includes(needle)) continue;
-    }
-
-    const derived = deriveThreadCardStatus(thread);
-    const activityMs = Math.max(
-      toEpochMs(thread.updatedAt),
-      toEpochMs(thread.latestRunCompletedAt),
-      toEpochMs(thread.latestUserMessageAt),
-    );
-    const score =
-      100 +
-      statusAttentionBonus(derived.status, derived.unread, derived.woke) +
-      recencyBonus(activityMs, nowMs) -
-      (isSubagent ? 250 : 0) -
-      (thread.archivedAt !== null ? 90 : 0) -
-      (derived.settled ? 35 : 0);
-
-    candidates.push({
-      card: buildThreadCard({
-        thread,
-        projectCtx,
-        environment: input.environment,
-        matchReason: "recent",
-        relevanceScore: score,
-        linkedWatchTarget: null,
-      }),
-      activityMs,
-    });
-  }
-
-  return finalizeAndSort(candidates, input.limit);
+    return needle.length > 0 && !haystack().includes(needle)
+      ? null
+      : unwatched("recent", 100);
+  });
 }
