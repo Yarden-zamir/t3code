@@ -50,7 +50,7 @@ const REFS_HEADS = "refs/heads/";
  * layouts. `pickFreeName` suffixes a taken name `-1`, `-2`, then tries `fallbackBranch`. A
  * blocked namespace flattens `t3/x` to `t3-x`. Run `release` after add.
  */
-export const placeTemplateWorktree = Effect.fn("placeTemplateWorktree")(function* (input: {
+const placeTemplateWorktree = Effect.fn("placeTemplateWorktree")(function* (input: {
   readonly cwd: string;
   readonly template: string;
   readonly worktreesDirectory: string;
