@@ -14,16 +14,11 @@ describe("ProjectScript", () => {
     runOnWorktreeCreate: false,
   };
 
-  it("accepts runInBackground and keeps an absent value absent", () => {
-    expect(decodeProjectScript({ ...base, runInBackground: true }).runInBackground).toBe(true);
-    expect("runInBackground" in decodeProjectScript(base)).toBe(false);
-  });
-
-  it("round-trips an optional global shortcut without adding it to legacy scripts", () => {
-    const script = { ...base, globalShortcut: "CommandOrControl+Alt+N" };
+  it("round-trips a global shortcut and the background choice without adding them to legacy scripts", () => {
+    const script = { ...base, globalShortcut: "CommandOrControl+Alt+N", runInBackground: true };
     expect(decodeProjectScript(script)).toEqual(script);
     expect(encodeProjectScript(script)).toEqual(script);
-    expect(decodeProjectScript(base)).not.toHaveProperty("globalShortcut");
+    expect(decodeProjectScript(base)).toEqual(base);
     expect(() => decodeProjectScript({ ...base, globalShortcut: " " })).toThrow();
   });
 });

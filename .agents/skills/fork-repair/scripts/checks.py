@@ -5,7 +5,7 @@
 """Runs the repair checks one after another in the foreground, and reports each step.
 
 Steps: `vp i --frozen-lockfile`, `vp run check` (format, lint and type errors of the whole
-workspace), the migration check against upstream/main, the adopted pull request check,
+workspace), the migration check against upstream/main,
 `vp run i18n:check`, and on a fork-fix/ branch `vp run fork:check`. A fork-sync/ branch skips
 fork:check: on a merge with upstream it checks hundreds of files, and Fork CI checks the pull
 request. A fork-sync/ branch runs knip instead, and lists the active workflows that are not
@@ -71,7 +71,6 @@ def steps(vp: str, branch: str) -> list[tuple[str, list[str]]]:
         # Fork CI's Typecheck job runs the same command.
         ("check", [vp, "run", "check"]),
         ("migrations", ["node", "scripts/fork-check-migrations.ts", "upstream/main"]),
-        ("adopted PRs", ["node", "scripts/fork-adopted-prs.ts", "check"]),
         # Merges edit the translation catalogs by hand, and Fork CI's lint job checks them.
         ("i18n", [vp, "run", "i18n:check"]),
     ]

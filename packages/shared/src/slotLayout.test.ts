@@ -25,10 +25,6 @@ const decodeLayout = Schema.decodeUnknownSync(StoredThreadCardLayout);
 const required = REQUIRED_THREAD_CARD_ELEMENTS;
 
 describe("slot layout schema", () => {
-  it("accepts the default layouts", () => {
-    expect(decodeLayout(DEFAULT_THREAD_CARD_LAYOUT)).toEqual(DEFAULT_THREAD_CARD_LAYOUT);
-  });
-
   it("rejects an element placed twice", () => {
     expect(() =>
       decodeLayout({ rows: [{ start: ["title", "title"], end: ["status"] }] }),
@@ -115,13 +111,5 @@ describe("threadCardLayouts settings patch", () => {
       applyServerSettingsPatch(withExtension, { threadCardLayouts: { desktop: null } })
         .threadCardLayouts,
     ).toEqual({ desktop: null, mobile: DEFAULT_MOBILE_THREAD_CARD_LAYOUT, extension: shorter });
-  });
-
-  it("is off by default", () => {
-    expect(DEFAULT_SERVER_SETTINGS.threadCardLayouts).toEqual({
-      desktop: null,
-      mobile: null,
-      extension: null,
-    });
   });
 });

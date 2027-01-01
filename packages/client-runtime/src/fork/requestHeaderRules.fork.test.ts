@@ -6,7 +6,6 @@ import {
   LoginPageError,
   mergeWebSocketHeaders,
   setRequestHeaderRules,
-  withRequestHeaders,
 } from "./requestHeaderRules.ts";
 
 const machine = "https://mac.example.com";
@@ -81,17 +80,6 @@ it("never hands the login page of a gate to a caller that would save it as a fil
   expect((await cdn.send("https://avatars.test/a.png")).ok).toBe(true);
   // A refusal is an answer: the caller reads its status.
   expect((await recordingFetch({ status: 403 }).send(`${machine}/api/x`)).status).toBe(403);
-});
-
-it("gives an image source the headers of its own origin only", () => {
-  saveToken();
-  expect(withRequestHeaders({ uri: `${machine}/a.png` })).toEqual({
-    uri: `${machine}/a.png`,
-    headers: { "CF-Access-Client-Id": "id-1" },
-  });
-  expect(withRequestHeaders({ uri: "https://cdn.test/a.png" })).toEqual({
-    uri: "https://cdn.test/a.png",
-  });
 });
 
 describe("mergeWebSocketHeaders", () => {

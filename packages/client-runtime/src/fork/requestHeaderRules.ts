@@ -111,17 +111,6 @@ export function requestHeadersRecord(url: string): Record<string, string> | unde
   return Object.fromEntries(extra.map((header) => [header.name, header.value]));
 }
 
-/**
- * An image source with the headers of its origin. Native image loaders bypass
- * fetch, so they need the headers in the source itself.
- */
-export function withRequestHeaders<Source extends { readonly uri: string }>(
-  source: Source,
-): Source | (Source & { readonly headers: Record<string, string> }) {
-  const headers = requestHeadersRecord(source.uri);
-  return headers === undefined ? source : { ...source, headers };
-}
-
 // Origins whose last response was a Cloudflare Access login. The request still
 // fails as before; screens read this to say why and to offer the token fields.
 const challengedOrigins = new Set<string>();

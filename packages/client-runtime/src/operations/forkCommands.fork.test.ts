@@ -264,7 +264,9 @@ it.effect("ends the wait for a pin too, which an Undo can send", () =>
     yield* machine.asked;
     const snooze = yield* Effect.forkChild(machine.run("snooze"), { startImmediately: true });
     yield* TestClock.adjust("60 seconds");
-    expect(failureOf(yield* Fiber.join(pin))).toMatchObject({ code: THREAD_OUTCOME_UNKNOWN_CODE });
+    const exit = yield* Fiber.join(pin);
+    expect(failureOf(exit)).toMatchObject({ code: THREAD_OUTCOME_UNKNOWN_CODE });
+    expect(isAtomCommandOutcomeUnknown(AsyncResult.fromExit(exit))).toBe(true);
     expect(Exit.isSuccess(yield* Fiber.join(snooze))).toBe(true);
   }).pipe(Effect.scoped),
 );
@@ -296,16 +298,5 @@ it.effect("a rewind still succeeds when its answer takes longer than a minute", 
     yield* machine.asked;
     yield* TestClock.adjust("90 seconds");
     expect(Exit.isSuccess(yield* Fiber.join(rewind))).toBe(true);
-  }).pipe(Effect.scoped),
-);
-
-it.effect("the shared test for an unknown outcome knows a change without an answer", () =>
-  Effect.gen(function* () {
-    const machine = yield* makeMachine({ answer: Effect.never });
-    const pin = yield* Effect.forkChild(machine.pin, { startImmediately: true });
-    yield* machine.asked;
-    yield* TestClock.adjust("60 seconds");
-    const exit = yield* Fiber.join(pin);
-    expect(isAtomCommandOutcomeUnknown(AsyncResult.fromExit(exit))).toBe(true);
   }).pipe(Effect.scoped),
 );

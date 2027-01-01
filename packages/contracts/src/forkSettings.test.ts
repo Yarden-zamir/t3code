@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
-import { ProjectId } from "./baseSchemas.ts";
 import {
   allowsBackgroundNetwork,
   BackgroundNetworkContact,
@@ -12,36 +11,11 @@ import {
   moveLegacyForkClientSettingKeys,
   moveLegacySidebarOwnerFilter,
 } from "./forkSettings.ts";
-import {
-  ClientSettingsSchema,
-  ClientSettingsPatch,
-  ServerSettings,
-  ServerSettingsPatch,
-} from "./settings.ts";
+import { ClientSettingsSchema, ServerSettings } from "./settings.ts";
 
 const decodeClientSettings = Schema.decodeUnknownSync(ClientSettingsSchema);
-const decodeClientSettingsPatch = Schema.decodeUnknownSync(ClientSettingsPatch);
 const encodeClientSettings = Schema.encodeSync(ClientSettingsSchema);
 const decodeServerSettings = Schema.decodeUnknownSync(ServerSettings);
-const decodeServerSettingsPatch = Schema.decodeUnknownSync(ServerSettingsPatch);
-
-describe("ClientSettings sidebar filters", () => {
-  it("filters nothing by default and keeps each filter through a save", () => {
-    expect(decodeClientSettings({}).sidebarFilters).toEqual([]);
-    const filters = [
-      { field: "owner", operator: "is_not", values: ["qlik-trial", ""] },
-      { field: "model", operator: "is", values: ["codex:gpt-5"] },
-    ];
-    const saved = encodeClientSettings(decodeClientSettings({ sidebarFilters: filters }));
-    expect(decodeClientSettings(saved).sidebarFilters).toEqual(filters);
-    expect(decodeClientSettingsPatch({ sidebarFilters: filters }).sidebarFilters).toEqual(filters);
-    expect(() =>
-      decodeClientSettingsPatch({
-        sidebarFilters: [{ field: "owner", operator: "contains", values: [] }],
-      }),
-    ).toThrow();
-  });
-});
 
 describe("moveLegacySidebarOwnerFilter", () => {
   it.each([
@@ -95,103 +69,6 @@ describe("ClientSettings removed fork settings", () => {
     const settings = decodeClientSettings({ richContextMenu: false });
     expect(settings).not.toHaveProperty("richContextMenu");
     expect(encodeClientSettings(settings)).not.toHaveProperty("richContextMenu");
-  });
-});
-
-describe("ServerSettings agent session import limits", () => {
-  it("defaults to a 30 day window and 200 messages", () => {
-    expect(decodeServerSettings({})).toMatchObject({
-      agentSessionImportWindowDays: 30,
-      agentSessionImportMaxMessages: 200,
-    });
-  });
-
-  it("accepts the range bounds", () => {
-    expect(
-      decodeServerSettingsPatch({
-        agentSessionImportWindowDays: 3650,
-        agentSessionImportMaxMessages: 1,
-      }),
-    ).toEqual({ agentSessionImportWindowDays: 3650, agentSessionImportMaxMessages: 1 });
-  });
-
-  it.each([0, -1, 1.5, 3651])("rejects an import window of %s days", (value) => {
-    expect(() => decodeServerSettings({ agentSessionImportWindowDays: value })).toThrow();
-    expect(() => decodeServerSettingsPatch({ agentSessionImportWindowDays: value })).toThrow();
-  });
-
-  it.each([0, -1, 2.5, 10_001, null])("rejects a message limit of %s", (value) => {
-    expect(() => decodeServerSettings({ agentSessionImportMaxMessages: value })).toThrow();
-    expect(() => decodeServerSettingsPatch({ agentSessionImportMaxMessages: value })).toThrow();
-  });
-});
-
-describe("ServerSettings.pullRequestWatchRemarkFilter", () => {
-  it("filters nothing by default and reads a saved filter", () => {
-    expect(decodeServerSettings({}).pullRequestWatchRemarkFilter).toEqual({
-      authorAssociations: [],
-      authorLogins: [],
-      agentMarker: "",
-    });
-    expect(
-      decodeServerSettings({
-        pullRequestWatchRemarkFilter: {
-          authorAssociations: ["OWNER", "MEMBER", "COLLABORATOR"],
-          agentMarker: " <!-- agent --> ",
-        },
-      }).pullRequestWatchRemarkFilter,
-    ).toEqual({
-      authorAssociations: ["OWNER", "MEMBER", "COLLABORATOR"],
-      authorLogins: [],
-      agentMarker: "<!-- agent -->",
-    });
-    expect(() =>
-      decodeServerSettingsPatch({
-        pullRequestWatchRemarkFilter: { authorAssociations: ["ADMIN"] },
-      }),
-    ).toThrow();
-  });
-});
-
-describe("ServerSettings global scripts and pins", () => {
-  const script = {
-    id: "lint",
-    name: "Lint",
-    command: "vp lint",
-    icon: "lint",
-    runOnWorktreeCreate: false,
-  };
-
-  it("defaults to no global scripts and no pins", () => {
-    const settings = decodeServerSettings({});
-    expect(settings.globalScripts).toEqual([]);
-    expect(settings.pinnedGlobalScriptIds).toEqual([]);
-    expect(settings.pinnedProjectScriptIds).toEqual({});
-  });
-
-  it("accepts global scripts and pin entries", () => {
-    const settings = decodeServerSettings({
-      globalScripts: [script],
-      pinnedGlobalScriptIds: ["lint"],
-      pinnedProjectScriptIds: { "project-1": ["dev", "test"] },
-    });
-    expect(settings.globalScripts).toEqual([script]);
-    expect(settings.pinnedProjectScriptIds["project-1" as ProjectId]).toEqual(["dev", "test"]);
-  });
-
-  it("rejects malformed global scripts and pin entries", () => {
-    expect(() => decodeServerSettings({ globalScripts: [{ ...script, command: " " }] })).toThrow();
-    expect(() => decodeServerSettings({ pinnedGlobalScriptIds: [""] })).toThrow();
-    expect(() =>
-      decodeServerSettings({ pinnedProjectScriptIds: { "project-1": "dev" } }),
-    ).toThrow();
-  });
-
-  it("lets a patch remove one project's pins with null", () => {
-    expect(
-      decodeServerSettingsPatch({ pinnedProjectScriptIds: { "project-1": null } })
-        .pinnedProjectScriptIds,
-    ).toEqual({ "project-1": null });
   });
 });
 

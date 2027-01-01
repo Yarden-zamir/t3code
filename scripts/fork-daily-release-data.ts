@@ -17,7 +17,7 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 
-import { classifyFirstParentCommit, escapeText } from "./fork-release-notes.ts";
+import { classifyFirstParentCommit, escapeText, readFlag } from "./fork-release-notes.ts";
 
 const FORK_REPOSITORY = "Yarden-zamir/t3code";
 const UPSTREAM_REPOSITORY = "pingdotgg/t3code";
@@ -1169,14 +1169,6 @@ function findForkBase(main: string, upstream: string): string {
   if (oldest === undefined || oldest === "")
     throw new Error("Fork main has no commits that upstream lacks.");
   return git(["rev-parse", `${oldest}^`]).trim();
-}
-
-function readFlag(args: ReadonlyArray<string>, name: string): string | undefined {
-  const index = args.indexOf(name);
-  if (index === -1) return undefined;
-  const value = args[index + 1];
-  if (value === undefined || value.startsWith("--")) throw new Error(`${name} needs a value.`);
-  return value;
 }
 
 function main(args: ReadonlyArray<string>): void {

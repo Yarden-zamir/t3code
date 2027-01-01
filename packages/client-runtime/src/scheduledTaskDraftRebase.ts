@@ -176,8 +176,6 @@ type MobileTaskDraft = {
   readonly gateScript: unknown;
   readonly modelSelection: unknown;
   readonly modelSelectionIsExplicit: unknown;
-  /** Fork: only the React Native client edits it. */
-  readonly useProjectDefaultModel?: unknown;
   readonly projectId: unknown;
   readonly threadId: unknown;
   readonly threadMode: unknown;
@@ -202,7 +200,7 @@ export function rebaseMobileScheduledTaskDraft<T extends MobileTaskDraft>(
         ["runtimeMode"],
         ["sendMode"],
         ["gateScript"],
-        ["modelSelection", "modelSelectionIsExplicit", "useProjectDefaultModel"],
+        ["modelSelection", "modelSelectionIsExplicit"],
       ],
       destination: ["projectId", "threadId", "threadMode"],
       workspace: ["workspace", "baseRef", "checkoutPath", "startFromOrigin"],

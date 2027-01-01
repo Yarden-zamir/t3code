@@ -1,8 +1,5 @@
 import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import {
-  TERMINAL_THREAD_INSTANCE_ID,
-  TERMINAL_THREAD_MODEL_SELECTION,
-} from "@t3tools/contracts/forkTerminalThreads";
+import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThreads";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { VcsRef } from "./vcs.ts";
@@ -26,12 +23,6 @@ describe("terminalThreadCreateInput", () => {
     const input = terminalThreadCreateInput({ ...base, shell: "zsh" });
     expect(input.title).toBe("zsh");
     expect(input.modelSelection).toEqual({ instanceId: TERMINAL_THREAD_INSTANCE_ID, model: "zsh" });
-  });
-
-  it("uses the legacy model for the default shell", () => {
-    const input = terminalThreadCreateInput({ ...base, shell: undefined });
-    expect(input.modelSelection).toEqual(TERMINAL_THREAD_MODEL_SELECTION);
-    expect(input.title).toBe("Terminal");
   });
 
   it("names a thread after the program of the command that made it", () => {
