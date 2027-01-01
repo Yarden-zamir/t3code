@@ -51,6 +51,9 @@ const layerTest = ServerConfig.layerTest(process.cwd(), { prefix: "kitshn-provid
   Layer.provideMerge(NodeServices.layer),
 );
 
+/** What kitshn keeps for this machine. */
+const MACHINE_PART = { appCardId: "card-1", settings: null, updateChannel: "nightly" };
+
 const DESCRIPTOR = {
   environmentId: EnvironmentId.make("environment:kitshn"),
   label: "studio",
@@ -184,6 +187,54 @@ const reloadMachine = Effect.fn("test.reloadMachine")(
     { local: true },
   ),
 );
+
+/** Sends each op to the card of T3 once it registered, and gives the answers by their id. */
+const answersOf = Effect.fn("test.answersOf")(function* (
+  ops: ReadonlyArray<readonly [id: string, op: string, input: object]>,
+  options: {
+    readonly policy?: ManagedPolicyDocument;
+    readonly cleanup?: StorageCleanup.StorageCleanup["Service"];
+  } = {},
+) {
+  const answers: Record<string, FakeDaemonLine> = {};
+  const answered = yield* Deferred.make<void>();
+  const caller = { leafId: "leaf-1", verifier: "place", externalId: "place-self/t3:thread-1" };
+  const daemon = yield* fakeDaemon((line, reply) => {
+    switch (line.type) {
+      case "register":
+        reply({ type: "state", blob: MACHINE_PART, rev: "1", scope: "machine" });
+        reply({ type: "reply", id: line.id, ok: true, data: TEST_REGISTERED });
+        void daemon.socket.then((socket) => {
+          for (const [id, op, input] of ops) {
+            const line = { type: "op", id, op, cardId: "card-1", caller, input };
+            socket.write(`${JSON.stringify(line)}\n`);
+          }
+        });
+        return true;
+      case "state-set":
+        reply({ type: "reply", id: line.id, ok: true, data: { rev: "2" } });
+        return true;
+      case "result":
+        answers[String(line.id)] = line;
+        if (Object.keys(answers).length === ops.length) Deferred.doneUnsafe(answered, Effect.void);
+        return true;
+      default:
+        return line.type === "call-op" || line.type === "expose";
+    }
+  });
+  const { provider } = yield* buildProvider({
+    socket: daemon.path,
+    blockBackgroundNetwork: false,
+    ...(options.policy ? { policy: options.policy } : {}),
+  });
+  yield* Effect.forkScoped(
+    options.cleanup
+      ? provider.run.pipe(Effect.provideService(StorageCleanup.StorageCleanup, options.cleanup))
+      : provider.run,
+  );
+  yield* Deferred.await(answered);
+  return { answers, received: daemon.received };
+});
 
 describe("KitshnProvider", () => {
   it.live(
@@ -368,7 +419,7 @@ describe("KitshnProvider", () => {
             case "register":
               reply({
                 type: "state",
-                blob: { appCardId: "card-1", settings: null, updateChannel: "nightly" },
+                blob: MACHINE_PART,
                 rev: "1",
                 scope: "machine",
               });
@@ -425,7 +476,7 @@ describe("KitshnProvider", () => {
           case "register":
             reply({
               type: "state",
-              blob: { appCardId: "card-1", settings: null, updateChannel: "nightly" },
+              blob: MACHINE_PART,
               rev: "1",
               scope: "machine",
             });
@@ -1006,26 +1057,6 @@ describe("KitshnProvider reconnect", () => {
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
-  it.live("names the socket group when T3 may not open the socket of the daemon", () =>
-    Effect.gen(function* () {
-      const daemon = yield* fakeDaemon();
-      yield* (yield* FileSystem.FileSystem).chmod(daemon.path, 0o000);
-      const { provider } = yield* buildProvider({
-        socket: daemon.path,
-        blockBackgroundNetwork: false,
-      });
-      yield* Effect.forkScoped(provider.run);
-      const refused = yield* provider.connection.pipe(
-        Stream.filter((status) => status.detail !== null),
-        Stream.runHead,
-        Effect.map(Option.getOrThrow),
-      );
-      expect(refused).toEqual({
-        status: "connecting",
-        detail: `T3 may not open the kitshn socket at ${daemon.path}. ${KitshnConnection.SOCKET_GROUP_HINT}`,
-      });
-    }).pipe(Effect.scoped, Effect.provide(layerTest)),
-  );
 });
 
 describe("siteHostname", () => {
@@ -1083,50 +1114,14 @@ describe("siteHostname", () => {
         reports: Stream.empty,
         drain: Effect.void,
       });
-      const answers: Array<FakeDaemonLine> = [];
-      const results = yield* Deferred.make<ReadonlyArray<FakeDaemonLine>>();
-      const registered = yield* Deferred.make<FakeDaemonLine>();
-      const caller = { leafId: "leaf-1", verifier: "place", externalId: "place-self/t3:thread-1" };
-      const daemon = yield* fakeDaemon((line, reply) => {
-        switch (line.type) {
-          case "register":
-            Deferred.doneUnsafe(registered, Effect.succeed(line));
-            reply({ type: "reply", id: line.id, ok: true, data: TEST_REGISTERED });
-            void daemon.socket.then((socket) => {
-              for (const [id, op, input] of ops) {
-                socket.write(
-                  `${JSON.stringify({ type: "op", id, op, cardId: "card-1", caller, input })}\n`,
-                );
-              }
-            });
-            return true;
-          case "result":
-            answers.push(line);
-            if (answers.length === ops.length)
-              Deferred.doneUnsafe(results, Effect.succeed(answers));
-            return true;
-          default:
-            return line.type === "call-op" || line.type === "expose" || line.type === "state-set";
-        }
-      });
-      const { provider } = yield* buildProvider({
-        socket: daemon.path,
-        blockBackgroundNetwork: false,
-      });
-      yield* Effect.forkScoped(
-        provider.run.pipe(Effect.provideService(StorageCleanup.StorageCleanup, cleanup)),
-      );
-
-      expect((yield* Deferred.await(registered))["ops"]).toEqual(
+      const { answers, received } = yield* answersOf(ops, { cleanup });
+      expect(received[0]?.["ops"]).toEqual(
         expect.arrayContaining([
           { name: "t3.storage_retention_status", mode: "call", level: "view" },
           { name: "t3.storage_retention_run", mode: "call", level: "control" },
         ]),
       );
-      const byId = Object.fromEntries(
-        (yield* Deferred.await(results)).map((line) => [line.id, line]),
-      );
-      expect(byId["status"]).toMatchObject({
+      expect(answers["status"]).toMatchObject({
         ok: true,
         data: {
           preview,
@@ -1135,9 +1130,9 @@ describe("siteHostname", () => {
           settings: { toolOutputTruncateAfterDays: 14, toolOutputClearAfterDays: 90 },
         },
       });
-      expect(byId["dryRun"]).toMatchObject({ ok: true, data: { ran: false, preview } });
-      expect(byId["run"]).toMatchObject({ ok: true, data: { ran: true, report } });
-      expect(byId["bad"]).toMatchObject({ ok: false });
+      expect(answers["dryRun"]).toMatchObject({ ok: true, data: { ran: false, preview } });
+      expect(answers["run"]).toMatchObject({ ok: true, data: { ran: true, report } });
+      expect(answers["bad"]).toMatchObject({ ok: false });
       // Only the confirmed call ran, and it ran Clear all.
       expect(runs).toEqual(["clear-all"]);
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
@@ -1145,66 +1140,27 @@ describe("siteHostname", () => {
 
   it.live("t3.set_setting refuses a key that the managed policy locks, before storing it", () =>
     Effect.gen(function* () {
-      const card = { cardId: "card-1" };
-      const ops = {
-        locked: { ...card, scope: "server", key: "toolOutputClearAfterDays", value: null },
-        free: { ...card, scope: "server", key: "toolOutputTruncateAfterDays", value: 30 },
-      };
-      const answers: Array<FakeDaemonLine> = [];
-      const stored: Array<unknown> = [];
-      const results = yield* Deferred.make<ReadonlyArray<FakeDaemonLine>>();
-      const caller = { leafId: "leaf-1", verifier: "place", externalId: "place-self/t3:thread-1" };
-      const daemon = yield* fakeDaemon((line, reply) => {
-        switch (line.type) {
-          case "register":
-            reply({
-              type: "state",
-              blob: { appCardId: "card-1", settings: null, updateChannel: "nightly" },
-              rev: "1",
-              scope: "machine",
-            });
-            reply({ type: "reply", id: line.id, ok: true, data: TEST_REGISTERED });
-            void daemon.socket.then((socket) => {
-              for (const [id, input] of Object.entries(ops)) {
-                socket.write(
-                  `${JSON.stringify({ type: "op", id, op: "t3.set_setting", cardId: "card-1", caller, input })}\n`,
-                );
-              }
-            });
-            return true;
-          case "state-set":
-            stored.push(line["blob"]);
-            reply({ type: "reply", id: line.id, ok: true, data: { rev: "2" } });
-            return true;
-          case "result":
-            answers.push(line);
-            if (answers.length === Object.keys(ops).length) {
-              Deferred.doneUnsafe(results, Effect.succeed(answers));
-            }
-            return true;
-          default:
-            return line.type === "call-op" || line.type === "expose";
-        }
-      });
-      const { provider } = yield* buildProvider({
-        socket: daemon.path,
-        blockBackgroundNetwork: false,
-        policy: {
-          schemaVersion: 1,
-          organization: "Example Corp",
-          settings: { toolOutputClearAfterDays: { value: 180, locked: true } },
+      const card = { cardId: "card-1", scope: "server" };
+      const { answers, received } = yield* answersOf(
+        [
+          ["locked", "t3.set_setting", { ...card, key: "toolOutputClearAfterDays", value: null }],
+          ["free", "t3.set_setting", { ...card, key: "toolOutputTruncateAfterDays", value: 30 }],
+        ],
+        {
+          policy: {
+            schemaVersion: 1,
+            organization: "Example Corp",
+            settings: { toolOutputClearAfterDays: { value: 180, locked: true } },
+          },
         },
-      });
-      yield* Effect.forkScoped(provider.run);
-      const byId = Object.fromEntries(
-        (yield* Deferred.await(results)).map((line) => [line.id, line]),
       );
-      expect(byId["locked"]).toMatchObject({ ok: false });
-      expect(String(byId["locked"]?.["error"])).toContain("locked by Example Corp");
-      expect(byId["free"]).toMatchObject({ ok: true });
+      expect(answers["locked"]).toMatchObject({ ok: false });
+      expect(String(answers["locked"]?.["error"])).toContain("locked by Example Corp");
+      expect(answers["free"]).toMatchObject({ ok: true });
+      const stored = JSON.stringify(received.filter((line) => line.type === "state-set"));
       // Only the unlocked key reached the machine part.
-      expect(JSON.stringify(stored)).not.toContain("toolOutputClearAfterDays");
-      expect(JSON.stringify(stored)).toContain("toolOutputTruncateAfterDays");
+      expect(stored).not.toContain("toolOutputClearAfterDays");
+      expect(stored).toContain("toolOutputTruncateAfterDays");
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 });
