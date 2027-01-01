@@ -288,7 +288,7 @@ export function DeviceInviteSettingsRow() {
       title="Join with a device invite"
       description={
         message ??
-        'Add this desktop app on the kitshn map with "Add device", then paste the invite link here. Each T3 machine that kitshn shares with it becomes an environment.'
+        'Add this desktop app on the kitshn map under Who > "+ Add member" > "Device", then paste the invite link here. Each T3 machine that kitshn shares with it becomes an environment.'
       }
       control={
         <div className="flex gap-2">

@@ -10,11 +10,6 @@ import {
 } from "@t3tools/client-runtime/environment";
 import { terminalThreadState } from "@t3tools/client-runtime/state/fork-terminal-threads";
 import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-  type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
-import {
   AuthOrchestrationOperateScope,
   AuthTerminalOperateScope,
   AuthTerminalReadScope,
@@ -119,7 +114,8 @@ import { useThreadLinkedPullRequest } from "./pullRequest/useThreadLinkedPullReq
 import { useThreadTerminalActions } from "./terminal/useThreadTerminalActions";
 import { ForkShellTerminal } from "./ForkShellTerminal";
 import { PopoverCreateHandle } from "./ui/popover";
-import { stackedThreadToast, toastManager } from "./ui/toast";
+import { toastManager } from "./ui/toast";
+import { toastFailure, toastResultFailure } from "../lib/forkFailureToast";
 
 const NO_PROJECT_SCRIPTS: never[] = [];
 const NO_ENVIRONMENTS: never[] = [];
@@ -565,7 +561,6 @@ function TerminalThreadNotices(props: {
   const statusLine = useForkThreadStatusLine({
     threadRef,
     thread,
-    latestRunCompletedAt: thread.latestRun?.completedAt ?? null,
     supportsSnooze: capabilities?.threadSnooze === true,
     supportsSettlement: capabilities?.threadSettlement === true,
     canOperate: useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
@@ -591,12 +586,12 @@ function TerminalThreadNotices(props: {
     automaticEnvironment: false,
     autoUpdateEnvironments: NO_ENVIRONMENTS,
   });
-  if (statusLine.line === null && bannerItems.length === 0) return null;
+  if (statusLine === null && bannerItems.length === 0) return null;
   return (
     // The banners take their width from the composer inset, which this screen has no composer to
     // set. Without it they shrink to their icon.
     <div className="flex flex-col gap-1 px-3 pb-2 [--chat-composer-drawer-inset:0px] [--chat-content-max-width:100%]">
-      {statusLine.line}
+      {statusLine}
       <ComposerBannerStack items={bannerItems} />
     </div>
   );
@@ -737,21 +732,6 @@ function useThreadShortcuts(threadRef: ScopedThreadRef, linkedPullRequestUrl: st
 
   return { copyReference, toggleSettled, togglePinned };
 }
-
-function toastFailure(title: string, error: unknown) {
-  toastManager.add(
-    stackedThreadToast({
-      type: "error",
-      title,
-      description: error instanceof Error ? error.message : "An error occurred.",
-    }),
-  );
-}
-
-const toastResultFailure = (title: string) => (result: AtomCommandResult<unknown, unknown>) => {
-  if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
-  toastFailure(title, squashAtomCommandFailure(result));
-};
 
 /** The drawer of a terminal thread. It never takes `term-1`, which is the main terminal. */
 function useTerminalThreadDrawer(threadRef: ScopedThreadRef) {

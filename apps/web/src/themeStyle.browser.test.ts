@@ -14,7 +14,6 @@ vi.mock(import("./state/server"), async () => {
 // The background loader reaches the environment session, which this test does not mock.
 vi.mock(import("./themeBackground"), () => ({ applyThemeBackground: () => {} }));
 
-import { fontSettingOrThemeFont } from "./appearanceFonts";
 import { getActiveThemeFonts } from "./forkThemeStyle";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { applyThemePalette, publishedThemeDefinitions } from "./themePalette";
@@ -79,13 +78,5 @@ describe("theme style fields", () => {
     expect(root.dataset.themeShadow).toBeUndefined();
     expect(root.dataset.canvasPattern).toBeUndefined();
     expect(getActiveThemeFonts()).toEqual({});
-  });
-});
-
-describe("font precedence", () => {
-  it("prefers an explicit setting and falls back to the theme font when empty", () => {
-    expect(fontSettingOrThemeFont("Inter", "Bricolage Grotesque")).toBe("Inter");
-    expect(fontSettingOrThemeFont("  ", "Bricolage Grotesque")).toBe("Bricolage Grotesque");
-    expect(fontSettingOrThemeFont("", undefined)).toBe("");
   });
 });

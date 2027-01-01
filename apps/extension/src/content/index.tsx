@@ -10,16 +10,12 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 
 import {
-  canWatchForEnvironment,
-  endpointUrlForEnvironment,
   type ExtensionPublicState,
   type ExtensionPushMessage,
-  type ExtensionRequest,
-  type MatchBatchResponse,
-  type MatchPageResponse,
   listCacheKey,
   matchCacheKey,
-  type RecentThreadsResponse,
+  sendBg,
+  toggleWatch,
 } from "../shared/messages";
 import { summarizeListBadge } from "../shared/status";
 import {
@@ -77,10 +73,6 @@ let missingBadgeTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingHiddenRefresh = false;
 let lastUrl = window.location.href;
 
-function sendBg<T>(message: ExtensionRequest): Promise<T> {
-  return chrome.runtime.sendMessage<T>(message);
-}
-
 function cacheKeyFor(query: PageDetailContext["query"], state: ExtensionPublicState): string {
   return matchCacheKey(query, state.settings.includeArchived, state.settings.includeSubagents);
 }
@@ -99,7 +91,7 @@ function openExtensionUrl(url: string): void {
 }
 
 async function searchRecentThreads(query: string): Promise<Cards> {
-  const response = await sendBg<RecentThreadsResponse | { readonly ok: false }>({
+  const response = await sendBg({
     type: "recentThreads",
     search: query,
     includeArchived: currentState?.settings.includeArchived ?? false,
@@ -113,12 +105,7 @@ async function handleToggleWatch(
   environmentId: string,
   watch: BrowserExtensionWatchRequest,
 ): Promise<void> {
-  const response = await sendBg<
-    { readonly ok: true } | { readonly ok: false; readonly error?: string }
-  >({ type: "toggleWatch", environmentId, watch });
-  if (!response || !response.ok) {
-    throw new Error(response?.error ?? "Failed to update watch status.");
-  }
+  await toggleWatch(environmentId, watch);
   await refreshCurrentPage();
 }
 
@@ -323,14 +310,10 @@ function RelatedThreadsPanel({
         <div className="flex shrink-0 items-center gap-1">
           {state.configured ? (
             <AskT3Menu
-              compact
+              state={state}
               templateKind={page.templateKind}
-              templates={state.settings.templates}
               context={page.templateContext}
               relatedThreads={threads}
-              openTarget={state.settings.openTarget}
-              endpointUrl={state.primaryEndpointUrl}
-              resolveEndpointUrl={(envId) => endpointUrlForEnvironment(state, envId)}
               newThreadRepo={page.newThreadRepo}
               newThreadPr={page.newThreadPr}
               onSearchRecent={searchRecentThreads}
@@ -383,10 +366,7 @@ function RelatedThreadsPanel({
               <ExtensionThreadCard
                 key={`${card.environmentId}:${card.id}`}
                 card={card}
-                appearance={state.appearance}
-                openTarget={state.settings.openTarget}
-                endpointUrl={endpointUrlForEnvironment(state, card.environmentId)}
-                canWatch={canWatchForEnvironment(state, card.environmentId)}
+                state={state}
                 highlighted={
                   index === 0 &&
                   (card.matchReason === "pr-link" || card.matchReason === "issue-link")
@@ -490,15 +470,11 @@ function renderContextualActions(
     if (mount.host.parentElement !== action.mountTarget) action.mountTarget.appendChild(mount.host);
     renderInMount(mount, state, [threads, action.label, action.context.url], () => (
       <AskT3Menu
-        compact
+        state={state}
         label={action.label}
         templateKind={action.templateKind}
-        templates={state.settings.templates}
         context={action.context}
         relatedThreads={threads}
-        openTarget={state.settings.openTarget}
-        endpointUrl={state.primaryEndpointUrl}
-        resolveEndpointUrl={(envId) => endpointUrlForEnvironment(state, envId)}
         newThreadRepo={action.newThreadRepo}
         newThreadPr={action.newThreadPr}
         onSearchRecent={searchRecentThreads}
@@ -556,10 +532,7 @@ function renderBadges(
     renderInMount(mount, state, [matched], () => (
       <StatusBadge
         threads={matched}
-        appearance={state.appearance}
-        openTarget={state.settings.openTarget}
-        resolveEndpointUrl={(envId) => endpointUrlForEnvironment(state, envId)}
-        canWatchForEnvironment={(envId) => canWatchForEnvironment(state, envId)}
+        state={state}
         onOpenUrl={openExtensionUrl}
         onToggleWatch={handleToggleWatch}
       />
@@ -593,10 +566,7 @@ async function lookUpBadges(
   keys: ReadonlyArray<string>,
   state: ExtensionPublicState,
 ): Promise<void> {
-  const cached = await sendBg<
-    | { readonly ok: true; readonly matches: Readonly<Record<string, Cards>> }
-    | { readonly ok: false }
-  >({ type: "cachedMatches", keys: keys.map(listCacheKey) });
+  const cached = await sendBg({ type: "cachedMatches", keys: keys.map(listCacheKey) });
   if (cached && cached.ok) {
     for (const key of keys) {
       const cards = cached.matches[listCacheKey(key)];
@@ -606,7 +576,7 @@ async function lookUpBadges(
     renderBadges(items, state);
   }
 
-  const response = await sendBg<MatchBatchResponse | { readonly ok: false }>({
+  const response = await sendBg({
     type: "matchBatch",
     items: pending.map((item) => ({ itemKey: item.itemKey, query: item.query })),
     includeArchived: state.settings.includeArchived,
@@ -673,9 +643,7 @@ let refreshSequence = 0;
 
 async function refreshCurrentPage(): Promise<void> {
   const sequence = ++refreshSequence;
-  const stateResp = await sendBg<
-    { readonly ok: true; readonly data: ExtensionPublicState } | { readonly ok: false }
-  >({ type: "getState" });
+  const stateResp = await sendBg({ type: "getState" });
   if (!stateResp || !stateResp.ok) return;
   const state = stateResp.data;
   currentState = state;
@@ -694,17 +662,14 @@ async function refreshCurrentPage(): Promise<void> {
   } else {
     const key = cacheKeyFor(page.query, state);
     if (!pageMatches.has(key)) {
-      const cached = await sendBg<
-        | { readonly ok: true; readonly matches: Readonly<Record<string, Cards>> }
-        | { readonly ok: false }
-      >({ type: "cachedMatches", keys: [key] });
+      const cached = await sendBg({ type: "cachedMatches", keys: [key] });
       const hit = cached && cached.ok ? cached.matches[key] : undefined;
       if (hit) pageMatches.set(key, hit);
     }
     renderPanel(page, state, !pageMatches.has(key));
     renderContextualActions(collectActions(page), pageMatches.get(key) ?? [], state);
 
-    const matchResp = await sendBg<MatchPageResponse | { readonly ok: false }>({
+    const matchResp = await sendBg({
       type: "matchPage",
       query: page.query,
       includeArchived: state.settings.includeArchived,

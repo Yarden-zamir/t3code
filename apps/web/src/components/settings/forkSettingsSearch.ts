@@ -228,13 +228,6 @@ export const APPEARANCE_ITEMS = [
     environmentOnly: true,
   },
   {
-    id: "mobile-new-thread-project",
-    title: "New thread on mobile",
-    to: "/settings/appearance",
-    searchTerms: ["mobile phone android app new thread project picker last scratch no project"],
-    environmentOnly: true,
-  },
-  {
     id: "mobile-message-pins",
     title: "Message pins on mobile",
     to: "/settings/appearance",
@@ -246,13 +239,6 @@ export const APPEARANCE_ITEMS = [
     title: "Sidebar tabs on mobile",
     to: "/settings/appearance",
     searchTerms: ["mobile phone android app sidebar tabs groups thread list home"],
-    environmentOnly: true,
-  },
-  {
-    id: "mobile-warm-recent-chats",
-    title: "Warm recent chats on mobile",
-    to: "/settings/appearance",
-    searchTerms: ["mobile phone android app cache prefetch preload offline recent chats messages"],
     environmentOnly: true,
   },
   {

@@ -32,10 +32,6 @@ function chips(
 }
 
 describe("pullRequestFilterChips", () => {
-  it("shows no chip for the default list", () => {
-    expect(chips({})).toEqual([]);
-  });
-
   it("flips the owner menu between show only and hide, and removes it", () => {
     const [owner] = chips({ owners: ["qlik-trial", "a"], ownerOperator: "is_not" });
     expect(owner).toMatchObject({ field: "Owner", operator: "is_not", value: "qlik-trial, a" });

@@ -1,8 +1,4 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useNavigate } from "@tanstack/react-router";
 
@@ -14,7 +10,7 @@ import { terminalEnvironment } from "../../state/terminal";
 import { environmentThreadShells } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { waitForAtomValue } from "../../state/waitForAtomValue";
-import { stackedThreadToast, toastManager } from "../ui/toast";
+import { toastResultFailure } from "../../lib/forkFailureToast";
 
 const THREAD_SHELL_WAIT_MS = 5_000;
 
@@ -37,15 +33,7 @@ export function useForkMoveTerminalToThread(
       input: { threadId: threadRef.threadId, terminalId, newThreadId: threadId },
     });
     if (result._tag === "Failure") {
-      if (isAtomCommandInterrupted(result)) return;
-      const error = squashAtomCommandFailure(result);
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: "Could not move the terminal",
-          description: error instanceof Error ? error.message : "An error occurred.",
-        }),
-      );
+      toastResultFailure("Could not move the terminal")(result);
       return;
     }
     // The thread route needs the thread, which arrives on the thread stream after the call.

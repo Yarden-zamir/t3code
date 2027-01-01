@@ -2,13 +2,7 @@ import { useMessages } from "gt-react";
 import type { ComponentType } from "react";
 
 import { AppToggleShortcutsSettingsRow } from "./AppToggleShortcutsSettingsRow";
-import {
-  BackForwardButtonsSettingsRow,
-  RememberBackForwardHistorySettingsRow,
-} from "./BackForwardSettingsRows";
 import { BackgroundNetworkSettingsRow } from "./BackgroundNetworkSettings";
-import { BrandingHiddenSettingsRow } from "./BrandingHiddenSettingsRow";
-import { EnvironmentLabelSettingsRow } from "./EnvironmentLabelSettingsRow";
 import {
   FocusLevelHighlightSettingsRow,
   KeyboardFocusLevelsSettingsRow,
@@ -33,36 +27,38 @@ import {
   RestartReconnectWarningGraceSettingsRow,
   SettingsFindSettingsRow,
   TerminalAppShortcutsFirstSettingsRow,
+  BackForwardButtonsSettingsRow,
+  RememberBackForwardHistorySettingsRow,
+  BrandingHiddenSettingsRow,
+  EnvironmentLabelSettingsRow,
+  InstalledAppSettingsRow,
+  KeybindingSyncSettingsRow,
+  PreferOriginRemoteSettingsRow,
+  PreviewLocalServerGroupsSettingsRow,
+  PullRequestFiltersSettingsRow,
+  SidebarTabsSettingsRow,
+  TerminalThreadsSettingsRow,
+  ThreadAddressingSettingsRow,
 } from "./ForkSettingsRows";
 import { RestoreWorktreesSettingsRow, WorktreeArtifactSettingsRows } from "./ForkWorktreeSettings";
 import { GlobalScriptsSettingsRows } from "./GlobalScriptsSettings";
 import { InAppNotificationSettingsRows } from "./InAppNotificationSettingsRows";
-import { InstalledAppSettingsRow } from "./InstalledAppSettingsRow";
 import { AccountsSwitchRow } from "./accounts/AccountsSwitchRow";
-import { KeybindingSyncSettingsRow } from "./KeybindingSyncSettingsRow";
 import { KitshnMcpOAuthAddressSettingsRow } from "./KitshnMcpOAuthAddressSettingsRow";
 import { MachineMapSettingsRows } from "./MachineMapSettingsRows";
 import { NestedSideChatsSettingsRow } from "./NestedSideChatsSettingsRow";
 import {
   MobileMessagePinsSettingsRow,
-  MobileNewThreadProjectSettingsRow,
   MobilePublishedThemesSettingsRow,
   MobileSidebarTabsSettingsRow,
-  MobileWarmRecentChatsSettingsRow,
 } from "./MobileAppSettings";
-import { PreferOriginRemoteSettingsRow } from "./PreferOriginRemoteSettings";
-import { PreviewLocalServerGroupsSettingsRow } from "./PreviewLocalServerGroupsSettingsRow";
-import { PullRequestFiltersSettingsRow } from "./PullRequestFiltersSettingsRow";
 import { PullRequestWatchSettingsRows } from "./PullRequestWatchSettings";
 import { RecoverInterruptedTurnsSettings } from "./RecoverInterruptedTurnsSettings";
 import { useOptionalSettingsScope } from "./SettingsScopeContext";
-import { SidebarTabsSettingsRow } from "./SidebarTabsSettingsRow";
 import { TerminalHistorySettingsRows } from "./TerminalHistorySettingsRows";
 import { TerminalKeyMappingsSettingsRow } from "./TerminalKeyMappingsSettingsRow";
 import { TerminalThreadFontLimitsSettingsRow } from "./TerminalThreadFontLimitsSettingsRow";
-import { TerminalThreadsSettingsRow } from "./TerminalThreadsSettingsRow";
 import { ThreadCardLayoutSettingsRows } from "./ThreadCardLayoutSettings";
-import { ThreadAddressingSettingsRow } from "./ThreadAddressingSettingsRow";
 import { TunnelPairingSettingsRow } from "./TunnelPairingSettingsRow";
 import { UpNextSettingsRows } from "./UpNextSettingsRows";
 import { WebPushSettingsRow } from "./WebPushSettingsRow";
@@ -137,10 +133,8 @@ export const FORK_SETTING_ROWS: Readonly<Record<ForkSettingRowId, ComponentType>
   "machine-map": MachineMapSettingsRows,
   "keybinding-sync": KeybindingSyncSettingsRow,
   "mobile-published-themes": MobilePublishedThemesSettingsRow,
-  "mobile-new-thread-project": MobileNewThreadProjectSettingsRow,
   "mobile-message-pins": MobileMessagePinsSettingsRow,
   "mobile-sidebar-tabs": MobileSidebarTabsSettingsRow,
-  "mobile-warm-recent-chats": MobileWarmRecentChatsSettingsRow,
   "back-forward-buttons": BackForwardButtonsSettingsRow,
   "branding-hidden": BrandingHiddenSettingsRow,
   "remember-back-forward-history": RememberBackForwardHistorySettingsRow,

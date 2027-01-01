@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildProjectScript, shouldShowScriptTerminal } from "./projectScripts";
+import { buildProjectScript } from "./projectScripts";
 
 describe("projectScripts helpers", () => {
   const backgroundInput = {
@@ -36,13 +36,6 @@ describe("projectScripts helpers", () => {
       "globalShortcut",
     );
     expect(buildProjectScript("nav", input)).not.toHaveProperty("globalShortcut");
-  });
-
-  it("shows the terminal drawer unless the script runs in background", () => {
-    const script = buildProjectScript("nav", { ...backgroundInput, runInBackground: false });
-    expect(shouldShowScriptTerminal(script)).toBe(true);
-    expect(shouldShowScriptTerminal({ ...script, runInBackground: false })).toBe(true);
-    expect(shouldShowScriptTerminal({ ...script, runInBackground: true })).toBe(false);
   });
 
   it("stores previewOverlay only with a preview URL and only when it is on", () => {

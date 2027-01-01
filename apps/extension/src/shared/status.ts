@@ -55,7 +55,6 @@ export interface ListBadgeSummary {
   readonly tone: ThreadStatusTone;
   readonly icon: NonNullable<ThreadCardStatus["icon"]> | "idle" | "watching";
   readonly count: number;
-  readonly activePulse: boolean;
 }
 
 const STATUS_PRIORITY: Readonly<Record<BrowserExtensionThreadStatus, number>> = {
@@ -91,35 +90,16 @@ export function summarizeListBadge(
     }
   }
 
+  const count = threads.length;
   const cardStatus = threadCardStatusForExtension(top);
   if (cardStatus !== null && cardStatus.icon !== null) {
-    return {
-      label: cardStatus.label,
-      tone: cardStatus.tone,
-      icon: cardStatus.icon,
-      count: threads.length,
-      activePulse: top.status === "working" || top.status === "preparing",
-    };
+    return { label: cardStatus.label, tone: cardStatus.tone, icon: cardStatus.icon, count };
   }
 
-  const anyWatching = threads.some((thread) => thread.linkedWatchTarget?.watching);
-  if (anyWatching) {
-    return {
-      label: "Watching",
-      tone: "info",
-      icon: "watching",
-      count: threads.length,
-      activePulse: false,
-    };
+  if (threads.some((thread) => thread.linkedWatchTarget?.watching)) {
+    return { label: "Watching", tone: "info", icon: "watching", count };
   }
-
-  return {
-    label: threads.length === 1 ? "T3" : `${threads.length} T3`,
-    tone: "neutral",
-    icon: "idle",
-    count: threads.length,
-    activePulse: false,
-  };
+  return { label: count === 1 ? "T3" : `${count} T3`, tone: "neutral", icon: "idle", count };
 }
 
 export function formatCompactElapsed(isoDate: string | null, nowMs: number): string | null {

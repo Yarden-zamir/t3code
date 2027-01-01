@@ -77,6 +77,24 @@ function readGitHubTitle(doc: Document): string {
     .trim();
 }
 
+function branchPage(url: URL, slug: string, branch: string): PageDetailContext {
+  const repository = slug.toLowerCase();
+  return {
+    site: "github",
+    pageKey: `gh-branch:${repository}@${branch}`,
+    query: { kind: "github-branch", host: "github.com", repository, branch },
+    heading: branch,
+    templateKind: "issue",
+    templateContext: {
+      url: url.href,
+      title: `${repository} (${branch})`,
+      repo: repository,
+      key: branch,
+    },
+    newThreadRepo: repository,
+  };
+}
+
 export function parseGitHubPageFromUrl(url: URL, doc?: Document): PageDetailContext | null {
   if (!isGitHubUrl(url)) return null;
 
@@ -143,56 +161,13 @@ export function parseGitHubPageFromUrl(url: URL, doc?: Document): PageDetailCont
 
   const treeMatch = TREE_PATH_RE.exec(url.pathname);
   if (treeMatch && isRepoSlug(treeMatch[1]!)) {
-    const repository = treeMatch[1]!.toLowerCase();
-    const branch = decodeURIComponent(treeMatch[2]!);
-    return {
-      site: "github",
-      pageKey: `gh-branch:${repository}@${branch}`,
-      query: {
-        kind: "github-branch",
-        host: "github.com",
-        repository,
-        branch,
-      },
-      heading: branch,
-      templateKind: "issue",
-      templateContext: {
-        url: url.href,
-        title: `${repository} (${branch})`,
-        repo: repository,
-        key: branch,
-      },
-      newThreadRepo: repository,
-    };
+    return branchPage(url, treeMatch[1]!, decodeURIComponent(treeMatch[2]!));
   }
 
   const compareMatch = COMPARE_PATH_RE.exec(url.pathname);
   if (compareMatch && isRepoSlug(compareMatch[1]!)) {
-    const repository = compareMatch[1]!.toLowerCase();
-    const rawRange = decodeURIComponent(compareMatch[2]!);
-    const parts = rawRange.split("...");
-    const head = (parts[parts.length - 1] ?? rawRange).split(":").pop()?.trim();
-    if (head) {
-      return {
-        site: "github",
-        pageKey: `gh-branch:${repository}@${head}`,
-        query: {
-          kind: "github-branch",
-          host: "github.com",
-          repository,
-          branch: head,
-        },
-        heading: head,
-        templateKind: "issue",
-        templateContext: {
-          url: url.href,
-          title: `${repository} (${head})`,
-          repo: repository,
-          key: head,
-        },
-        newThreadRepo: repository,
-      };
-    }
+    const head = decodeURIComponent(compareMatch[2]!).split("...").pop()?.split(":").pop()?.trim();
+    if (head) return branchPage(url, compareMatch[1]!, head);
   }
 
   const repoMatch = REPO_ROOT_RE.exec(url.pathname);
@@ -314,34 +289,21 @@ export function collectGitHubListItems(doc: Document): ReadonlyArray<ListSurface
     }
     if (!isGitHubUrl(parsed)) continue;
 
-    const prMatch = PR_PATH_RE.exec(parsed.pathname);
-    if (prMatch && isRepoSlug(prMatch[1]!)) {
+    for (const [kind, prefix, path, pattern] of [
+      ["github-pr", "gh-pr", "pull", PR_PATH_RE],
+      ["github-issue", "gh-issue", "issues", ISSUE_PATH_RE],
+    ] as const) {
+      const [, slug, digits] = pattern.exec(parsed.pathname) ?? [];
       // Skip sub-tabs like /pull/123/files or /pull/123/checks.
-      if (parsed.pathname !== `/${prMatch[1]}/pull/${prMatch[2]}`) continue;
-      const repository = prMatch[1]!.toLowerCase();
-      const number = Number.parseInt(prMatch[2]!, 10);
-      const itemKey = `gh-pr:${repository}#${number}`;
+      if (!slug || !isRepoSlug(slug) || parsed.pathname !== `/${slug}/${path}/${digits}`) continue;
+      const repository = slug.toLowerCase();
+      const number = Number.parseInt(digits!, 10);
+      const itemKey = `${prefix}:${repository}#${number}`;
       if (seen.has(itemKey)) continue;
       seen.add(itemKey);
       items.push({
         itemKey,
-        query: { kind: "github-pr", host: "github.com", repository, number },
-        anchor: link,
-      });
-      continue;
-    }
-
-    const issueMatch = ISSUE_PATH_RE.exec(parsed.pathname);
-    if (issueMatch && isRepoSlug(issueMatch[1]!)) {
-      if (parsed.pathname !== `/${issueMatch[1]}/issues/${issueMatch[2]}`) continue;
-      const repository = issueMatch[1]!.toLowerCase();
-      const number = Number.parseInt(issueMatch[2]!, 10);
-      const itemKey = `gh-issue:${repository}#${number}`;
-      if (seen.has(itemKey)) continue;
-      seen.add(itemKey);
-      items.push({
-        itemKey,
-        query: { kind: "github-issue", host: "github.com", repository, number },
+        query: { kind, host: "github.com", repository, number },
         anchor: link,
       });
     }

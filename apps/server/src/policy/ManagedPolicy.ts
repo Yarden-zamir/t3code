@@ -79,16 +79,20 @@ export function deniedBy(
 
 /**
  * Settings since removed. A policy that locked one off still applies: links and the MCP gateway
- * become limits, and Simlock pools a locked empty list.
+ * become limits, and Simlock pools a locked empty list. Fork: the two settings of the old phone app
+ * restrict nothing now, so they drop out.
  */
 const withRetiredSettings = (document: ManagedPolicyDocument): ManagedPolicyDocument => {
   const {
     linkedEnvironmentsEnabled: links,
     mcpGatewayEnabled: gateway,
     simlockDeviceHostsEnabled: simlock,
+    mobileNewThreadProject: phoneProject,
+    mobileWarmRecentChats: phoneWarm,
     ...settings
   } = document.settings ?? {};
-  if (links === undefined && gateway === undefined && simlock === undefined) return document;
+  const retired = [links, gateway, simlock, phoneProject, phoneWarm];
+  if (retired.every((entry) => entry === undefined)) return document;
   const lockedOff = (entry: typeof links) => entry?.locked === true && entry.value === false;
   const limits = {
     ...(lockedOff(links) ? { linkedEnvironments: false } : {}),

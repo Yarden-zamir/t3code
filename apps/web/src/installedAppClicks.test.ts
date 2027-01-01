@@ -166,14 +166,6 @@ describe("a click on a notification of the installed app", () => {
     expect([went, browser.opened]).toEqual([["A /one/thread"], []]);
   });
 
-  it("opens the path of a push message", async () => {
-    const browser = makeBrowser();
-    const went: string[] = [];
-    (await browser.open("A", went)).listen();
-    await browser.worker.click({ url: "/one/thread", push: true });
-    expect(went).toEqual(["A /one/thread"]);
-  });
-
   it("tries the next window when the first one left the app, and is bounded in time", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const browser = makeBrowser();

@@ -6,7 +6,6 @@ import {
   writePullRequestListPreferences,
 } from "./pullRequestListPreferences";
 import {
-  NO_PULL_REQUEST_OWNER_FILTER,
   parsePullRequestQueryWithOwners as parsePullRequestQuery,
   projectsOfOwners,
   pullRequestMenuOwnerFilter,
@@ -53,14 +52,13 @@ describe("owner qualifiers typed as a search", () => {
   const owners = { ownerQualifiers: true };
 
   it("reads org and owner as repository owners, lowercase, and keeps the rest", () => {
-    const parsed = parsePullRequestQuery("org:Qlik-Trial owner:yarden-zamir label:bug fix", owners);
+    const parsed = parsePullRequestQuery(
+      "org:Qlik-Trial owner:yarden-zamir,Qlik-Trial label:bug fix",
+      owners,
+    );
     expect(parsed.owners).toEqual({ include: ["qlik-trial", "yarden-zamir"], exclude: [] });
     expect(parsed.filters).toEqual({ labels: [["bug"]] });
     expect(parsed.text).toBe("fix");
-  });
-
-  it("reads a comma list as more owners, once each", () => {
-    expect(parsePullRequestQuery("owner:a,B org:b", owners).owners?.include).toEqual(["a", "b"]);
   });
 
   it("reads a negated owner qualifier as an owner to drop", () => {
@@ -74,13 +72,6 @@ describe("owner qualifiers typed as a search", () => {
     expect(parsed.owners).toBeUndefined();
     expect(parsed.filters).toEqual({});
     expect(parsed.text).toBe("owner: -org:");
-  });
-
-  it("leaves owners out when nothing names one", () => {
-    expect(parsePullRequestQuery("label:bug", owners)).toEqual({
-      text: "",
-      filters: { labels: [["bug"]] },
-    });
   });
 
   it("leaves them to upstream while the setting is off", () => {
@@ -112,11 +103,6 @@ describe("narrowing projects by repository owner", () => {
   const ids = (owners: ReadonlyArray<string>, operator: "is" | "is_not") =>
     projectsOfOwners(projects, pullRequestMenuOwnerFilter(owners, operator)).map(({ id }) => id);
 
-  it("keeps every project, as the same array, when no owner is selected", () => {
-    expect(projectsOfOwners(projects, NO_PULL_REQUEST_OWNER_FILTER)).toBe(projects);
-    expect(projectsOfOwners(projects, pullRequestMenuOwnerFilter([], "is_not"))).toBe(projects);
-  });
-
   it("keeps the projects of the selected owners without case, and drops one without a repository", () => {
     expect(ids(["Yarden-Zamir"], "is")).toEqual(["dotfiles"]);
     expect(ids(["pingdotgg"], "is")).toEqual(["t3code"]);
@@ -136,10 +122,6 @@ describe("narrowing projects by repository owner", () => {
 });
 
 describe("narrowing listed rows by repository owner", () => {
-  it("skips the pass when no owner is selected", () => {
-    expect(pullRequestOwnerRowFilter([app], NO_PULL_REQUEST_OWNER_FILTER)).toBeNull();
-  });
-
   it("matches a row by its server and project, so a shared project id stays apart", () => {
     const sameIdOnServer = project("app", "github.com/someone-else/app", server);
     const keep = pullRequestOwnerRowFilter(

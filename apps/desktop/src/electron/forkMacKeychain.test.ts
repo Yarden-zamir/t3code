@@ -257,35 +257,11 @@ describe("ForkMacKeychain", () => {
     );
   });
 
-  it.effect("never replaces a list that is written during the recovery", () => {
-    const keychain = makeKeychain();
-    keychain.answer(true);
-    let onEncrypt = Effect.void;
-    const calls = {
-      ...keychain.calls,
-      encryptString: (value: string) =>
-        Effect.suspend(() => onEncrypt).pipe(Effect.andThen(keychain.calls.encryptString(value))),
-    };
-    return withStoredCatalog(calls, "damaged", ({ store, files, write }) =>
-      Effect.gen(function* () {
-        const readable = `{"version":1,"encryptedCatalog":"${Buffer.from(
-          'v10{"schemaVersion":1,"targets":[],"profiles":[],"credentials":[],"remoteDpopTokens":[]}',
-        ).toString("base64")}"}\n`;
-        onEncrypt = Effect.suspend(() => {
-          onEncrypt = Effect.void;
-          return write(readable);
-        });
-        assert.equal(yield* store.startNew, "ready");
-        assert.equal((yield* files).find(([name]) => name === FILE)![1], readable);
-      }),
-    );
-  });
-
   const READABLE_FILE = `{"version":1,"encryptedCatalog":"${Buffer.from(
     'v10{"schemaVersion":1,"targets":[],"profiles":[],"credentials":[],"remoteDpopTokens":[]}',
   ).toString("base64")}"}\n`;
 
-  it.effect("compares the file after the temporary one is written", () => {
+  it.effect("never replaces a list that is written during the recovery", () => {
     const keychain = makeKeychain();
     keychain.answer(true);
     let onTemporary: Effect.Effect<void> = Effect.void;

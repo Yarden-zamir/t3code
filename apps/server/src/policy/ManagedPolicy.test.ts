@@ -575,7 +575,13 @@ it.layer(layerPolicy)("ManagedPolicy.load", (it) => {
         const forkBaseline = yield* ManagedPolicy.load(
           path.join(baselinePath, "../current.fork.json"),
         );
-        const settings = { ...document.settings, ...forkBaseline.document?.settings };
+        const forkSettings = forkBaseline.document?.settings ?? {};
+        // The old phone app's settings are gone, and the policy keeps its other locks.
+        assert.notProperty(forkSettings, "mobileNewThreadProject");
+        assert.notProperty(forkSettings, "mobileWarmRecentChats");
+        const open = { ...DEFAULT_SERVER_SETTINGS, terminalThreads: true };
+        assert.isFalse(forkBaseline.settings.applyLocks(open).terminalThreads);
+        const settings = { ...document.settings, ...forkSettings };
         const limits = document.limits ?? {};
         const updates = limits.updates ?? {};
         const providers = limits.providers ?? {};

@@ -1,12 +1,9 @@
-import type {
-  BrowserExtensionOpenTarget,
-  BrowserExtensionTemplates,
-  BrowserExtensionThreadCard,
-} from "@t3tools/contracts/forkExtension";
+import type { BrowserExtensionThreadCard } from "@t3tools/contracts/forkExtension";
 import { Popover, PopoverPopup, PopoverTrigger } from "@t3web/components/ui/popover";
 import { PlusIcon, SearchIcon, SendIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { endpointUrlForEnvironment, type ExtensionPublicState } from "../shared/messages";
 import {
   buildNewThreadUrl,
   buildOpenThreadUrl,
@@ -18,14 +15,10 @@ import { EXTENSION_POPUP_CLASS, Hint } from "./Hint";
 
 export interface AskT3Props {
   readonly label?: string;
-  readonly compact?: boolean;
+  readonly state: ExtensionPublicState;
   readonly templateKind: TemplateKind;
-  readonly templates: BrowserExtensionTemplates;
   readonly context: TemplateContext;
   readonly relatedThreads: ReadonlyArray<BrowserExtensionThreadCard>;
-  readonly openTarget: BrowserExtensionOpenTarget;
-  readonly endpointUrl: string | null;
-  readonly resolveEndpointUrl?: ((environmentId: string) => string | null) | undefined;
   readonly newThreadRepo?: string | null | undefined;
   readonly newThreadPr?: string | null | undefined;
   readonly onSearchRecent: (query: string) => Promise<ReadonlyArray<BrowserExtensionThreadCard>>;
@@ -34,19 +27,16 @@ export interface AskT3Props {
 
 /** The Ask T3 choices: a new thread, related threads and searchable recent threads. */
 export function AskT3Picker({
+  state,
   templateKind,
-  templates,
   context,
   relatedThreads,
-  openTarget,
-  endpointUrl,
-  resolveEndpointUrl,
   newThreadRepo,
   newThreadPr,
   onSearchRecent,
   onOpenUrl,
   onPicked,
-}: Omit<AskT3Props, "label" | "compact"> & { readonly onPicked?: () => void }) {
+}: Omit<AskT3Props, "label"> & { readonly onPicked?: () => void }) {
   const [search, setSearch] = useState("");
   const [recentThreads, setRecentThreads] = useState<ReadonlyArray<BrowserExtensionThreadCard>>([]);
   const [loading, setLoading] = useState(false);
@@ -72,6 +62,7 @@ export function AskT3Picker({
     };
   }, [search, onSearchRecent]);
 
+  const { openTarget, templates } = state.settings;
   const prompt = renderPromptTemplate(templates[templateKind], context);
 
   const openExistingThread = (thread: BrowserExtensionThreadCard) => {
@@ -80,7 +71,7 @@ export function AskT3Picker({
         environmentId: thread.environmentId,
         threadId: thread.id,
         openTarget,
-        endpointUrl: resolveEndpointUrl ? resolveEndpointUrl(thread.environmentId) : endpointUrl,
+        endpointUrl: endpointUrlForEnvironment(state, thread.environmentId),
         prompt,
       }),
     );
@@ -92,7 +83,7 @@ export function AskT3Picker({
       buildNewThreadUrl({
         prompt,
         openTarget,
-        endpointUrl,
+        endpointUrl: state.primaryEndpointUrl,
         repo: newThreadRepo,
         pr: newThreadPr,
       }),
@@ -103,6 +94,21 @@ export function AskT3Picker({
   const relatedKeys = new Set(relatedThreads.map((t) => `${t.environmentId}:${t.id}`));
   const filteredRecent = recentThreads.filter(
     (t) => !relatedKeys.has(`${t.environmentId}:${t.id}`),
+  );
+
+  const threadChoice = (thread: BrowserExtensionThreadCard) => (
+    <button
+      key={`${thread.environmentId}:${thread.id}`}
+      type="button"
+      onClick={() => openExistingThread(thread)}
+      className="flex w-full flex-col rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted"
+    >
+      <span className="truncate text-xs font-medium text-foreground">{thread.title}</span>
+      <span className="truncate text-[11px] text-muted-foreground">
+        {thread.projectTitle}
+        {thread.branch ? ` · ${thread.branch}` : ""}
+      </span>
+    </button>
   );
 
   return (
@@ -138,20 +144,7 @@ export function AskT3Picker({
             <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
               Related threads
             </div>
-            {relatedThreads.map((thread) => (
-              <button
-                key={`${thread.environmentId}:${thread.id}`}
-                type="button"
-                onClick={() => openExistingThread(thread)}
-                className="flex w-full flex-col rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted"
-              >
-                <span className="truncate text-xs font-medium text-foreground">{thread.title}</span>
-                <span className="truncate text-[11px] text-muted-foreground">
-                  {thread.projectTitle}
-                  {thread.branch ? ` · ${thread.branch}` : ""}
-                </span>
-              </button>
-            ))}
+            {relatedThreads.map(threadChoice)}
           </div>
         ) : null}
 
@@ -164,20 +157,7 @@ export function AskT3Picker({
           ) : filteredRecent.length === 0 ? (
             <p className="px-2 py-2 text-xs text-muted-foreground">No threads found.</p>
           ) : (
-            filteredRecent.map((thread) => (
-              <button
-                key={`${thread.environmentId}:${thread.id}`}
-                type="button"
-                onClick={() => openExistingThread(thread)}
-                className="flex w-full flex-col rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted"
-              >
-                <span className="truncate text-xs font-medium text-foreground">{thread.title}</span>
-                <span className="truncate text-[11px] text-muted-foreground">
-                  {thread.projectTitle}
-                  {thread.branch ? ` · ${thread.branch}` : ""}
-                </span>
-              </button>
-            ))
+            filteredRecent.map(threadChoice)
           )}
         </div>
       </div>
@@ -185,7 +165,7 @@ export function AskT3Picker({
   );
 }
 
-export function AskT3Menu({ label = "Ask T3", compact = false, ...pickerProps }: AskT3Props) {
+export function AskT3Menu({ label = "Ask T3", ...pickerProps }: AskT3Props) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -195,13 +175,11 @@ export function AskT3Menu({ label = "Ask T3", compact = false, ...pickerProps }:
           render={
             <button
               type="button"
-              className={`inline-flex items-center gap-1 rounded-md border border-border bg-card font-medium text-foreground shadow-xs transition-colors hover:bg-muted ${
-                compact ? "px-1.5 py-0.5 text-[11px]" : "px-2.5 py-1 text-xs"
-              }`}
+              className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-1.5 py-0.5 text-[11px] font-medium text-foreground shadow-xs transition-colors hover:bg-muted"
             />
           }
         >
-          <SendIcon aria-hidden className={compact ? "size-3" : "size-3.5"} />
+          <SendIcon aria-hidden className="size-3" />
           <span>{label}</span>
         </PopoverTrigger>
       </Hint>
