@@ -7,7 +7,9 @@ import {
   useComposerDraftStore,
 } from "../../composerDraftStore";
 import { draftMoved, readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
-import { watchDeparture } from "../../lib/forkSendDestination";
+import { useStableCallback } from "../../hooks/useStableCallback";
+import { isRebalanced, takeMovedSend, watchDeparture } from "../../lib/forkSendDestination";
+import { reportMessageStayed } from "./forkMessageStayed";
 import {
   countPreparingComposerImages,
   usePreparingComposerImageStore,
@@ -17,7 +19,7 @@ import {
  * Fork: whether a send from this draft has nothing to send. Such a send must not wait: a waiting
  * send holds the draft's send lock, and the message typed meanwhile would be refused.
  */
-export function isEmptyDraft(draftId: DraftId | null, editorPrompt: string): boolean {
+function isEmptyDraft(draftId: DraftId | null, editorPrompt: string): boolean {
   return (
     draftId !== null &&
     editorPrompt.trim().length === 0 &&
@@ -50,12 +52,7 @@ export function endWithDraft<T, Moved>(
   const { promise: ended, resolve: end } = Promise.withResolvers<Moved | false>();
   const check = () => {
     const draft = readDraft();
-    // Auto balance moves a draft within its project and names the machine; the send follows it.
-    const balanced =
-      draft &&
-      draft.logicalProjectKey === sentFrom.logicalProjectKey &&
-      draft.loadBalancedEnvironmentId === draft.environmentId;
-    if (!draft || (draftMoved(sentFrom, draft) && !balanced)) end(moved);
+    if (!draft || (draftMoved(sentFrom, draft) && !isRebalanced(sentFrom, draft))) end(moved);
     else if (isEmptyDraft(draftId, "")) end(false);
   };
   // Another machine or folder that still opens: the message must not leave before it did.
@@ -84,4 +81,34 @@ export function waitForDraftDefault(draftId: DraftId) {
       threadKeys: new Set([...threadKeys].filter((key) => key !== threadKey)),
     })),
   );
+}
+
+/**
+ * Fork: the send of a composer. An empty draft skips the waits. When auto balance moved the draft
+ * while its images were prepared, the send starts again in the render for the new machine.
+ */
+export function useDraftSend<
+  Args extends [unknown?, unknown?, unknown?, directAnnotation?: unknown, ...unknown[]],
+>(
+  send: (...args: Args) => Promise<void>,
+  sendWithRouting: (...args: Args) => Promise<void>,
+  composer: {
+    readonly draftId: DraftId | null;
+    readonly promptRef: { readonly current: string };
+    readonly currentRouteThreadKeyRef: { readonly current: string | null };
+  },
+) {
+  const { draftId, promptRef, currentRouteThreadKeyRef } = composer;
+  const sendLatest = useStableCallback(sendWithRouting);
+  return async (...args: Args): Promise<void> => {
+    if (!args[3] && isEmptyDraft(draftId, promptRef.current)) return send(...args);
+    await sendWithRouting(...args);
+    if (!takeMovedSend(draftId)) return;
+    const draft = draftId && useComposerDraftStore.getState().getDraftSession(draftId);
+    if (!draft) return;
+    const threadKey = scopedThreadKey(scopeThreadRef(draft.environmentId, draft.threadId));
+    // The draft closed, or the page shows another one: its text must not go in this message.
+    if (currentRouteThreadKeyRef.current !== threadKey) return reportMessageStayed();
+    return sendLatest(...args);
+  };
 }
