@@ -12,8 +12,6 @@ import {
   type WebPushTestResult,
   WebPushSubscription,
 } from "@t3tools/contracts/webPush";
-import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
-import { fromJsonStringPretty, fromLenientJson } from "@t3tools/shared/schemaJson";
 import {
   generateVapidJwk,
   pushThreadNotificationTag,
@@ -23,18 +21,14 @@ import {
 } from "@t3tools/shared/webPush";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Path from "effect/Path";
-import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import * as Semaphore from "effect/Semaphore";
 import type * as Scope from "effect/Scope";
 
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
-import * as ServerConfig from "../../config.ts";
 import { makeAttentionWatcher } from "../pushAttention.ts";
+import { makeSavedList } from "../savedList.ts";
 
 const KEY_SECRET_NAME = "web-push-vapid-jwk";
 
@@ -43,9 +37,6 @@ const SavedSubscription = Schema.Struct({
   origin: TrimmedNonEmptyString,
 });
 type SavedSubscription = typeof SavedSubscription.Type;
-const SavedState = Schema.Struct({ subscriptions: Schema.Array(SavedSubscription) });
-const decodeSavedState = Schema.decodeUnknownEffect(fromLenientJson(SavedState));
-const encodeSavedState = Schema.encodeEffect(fromJsonStringPretty(SavedState));
 
 function messageFor(
   environmentId: EnvironmentId,
@@ -75,53 +66,21 @@ export class WebPush extends Context.Service<
 >()("t3/fork/webPush/WebPush") {}
 
 const make = Effect.gen(function* () {
-  const config = yield* ServerConfig.ServerConfig;
-  const fileSystem = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
   const secrets = yield* ServerSecretStore.ServerSecretStore;
-  const statePath = path.join(config.stateDir, "web-push.json");
-
-  // A broken file must not stop the server. It starts with no subscription and logs why.
-  const savedOnDisk = yield* fileSystem.readFileString(statePath).pipe(
-    Effect.flatMap(decodeSavedState),
-    Effect.map((saved) => saved.subscriptions),
-    Effect.catch((cause) =>
-      fileSystem.exists(statePath).pipe(
-        Effect.orElseSucceed(() => false),
-        Effect.flatMap((exists) =>
-          exists
-            ? Effect.logWarning("Web Push state file is unreadable; starting empty.", {
-                path: statePath,
-                cause: String(cause),
-              })
-            : Effect.void,
+  const subscriptions = yield* makeSavedList({
+    name: "Web Push",
+    file: "web-push.json",
+    field: "subscriptions",
+    item: SavedSubscription,
+  });
+  const updateSubscriptions = (change: Parameters<typeof subscriptions.update>[0]) =>
+    subscriptions
+      .update(change)
+      .pipe(
+        Effect.mapError(
+          (cause) => new WebPushError({ operation: "save-subscriptions", detail: String(cause) }),
         ),
-        Effect.as([]),
-      ),
-    ),
-  );
-  const subscriptions = yield* Ref.make<ReadonlyArray<SavedSubscription>>(savedOnDisk);
-  const writes = yield* Semaphore.make(1);
-
-  const updateSubscriptions = (
-    update: (current: ReadonlyArray<SavedSubscription>) => ReadonlyArray<SavedSubscription>,
-  ) =>
-    writes.withPermits(1)(
-      Effect.gen(function* () {
-        const next = update(yield* Ref.get(subscriptions));
-        yield* encodeSavedState({ subscriptions: next }).pipe(
-          Effect.flatMap((contents) =>
-            writeFileStringAtomically({ filePath: statePath, contents }),
-          ),
-          Effect.mapError(
-            (cause) => new WebPushError({ operation: "save-subscriptions", detail: String(cause) }),
-          ),
-          Effect.provideService(FileSystem.FileSystem, fileSystem),
-          Effect.provideService(Path.Path, path),
-        );
-        yield* Ref.set(subscriptions, next);
-      }),
-    );
+      );
 
   const readKeyText = Effect.gen(function* () {
     const saved = yield* secrets.get(KEY_SECRET_NAME);
@@ -178,9 +137,9 @@ const make = Effect.gen(function* () {
 
   const start = yield* makeAttentionWatcher({
     name: "Web Push",
-    hasTargets: Ref.get(subscriptions).pipe(Effect.map((targets) => targets.length > 0)),
+    hasTargets: subscriptions.get.pipe(Effect.map((targets) => targets.length > 0)),
     notify: (notice) =>
-      Ref.get(subscriptions).pipe(
+      subscriptions.get.pipe(
         Effect.flatMap((targets) =>
           deliverToAll(targets, messageFor(notice.environmentId, notice.thread, notice.title)),
         ),
@@ -191,9 +150,7 @@ const make = Effect.gen(function* () {
     publicKey: key.pipe(Effect.map((loaded) => loaded.publicKey)),
     subscribe: Effect.fn("WebPush.subscribe")(function* (input) {
       const entry = { ...input.subscription, origin: input.origin };
-      const current = (yield* Ref.get(subscriptions)).find(
-        (saved) => saved.endpoint === entry.endpoint,
-      );
+      const current = (yield* subscriptions.get).find((saved) => saved.endpoint === entry.endpoint);
       // Each page load subscribes again. Write only a change.
       if (
         current?.p256dh === entry.p256dh &&
@@ -208,7 +165,7 @@ const make = Effect.gen(function* () {
       ]);
     }),
     test: Effect.fn("WebPush.test")(function* (endpoint) {
-      const target = (yield* Ref.get(subscriptions)).find((entry) => entry.endpoint === endpoint);
+      const target = (yield* subscriptions.get).find((entry) => entry.endpoint === endpoint);
       if (target === undefined) return { result: "unknown-subscription" as const };
       const result = yield* deliver(target, {
         title: "T3 Code",

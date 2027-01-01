@@ -1,41 +1,20 @@
-import type { TerminalSummary } from "@t3tools/contracts/terminal";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Ref from "effect/Ref";
 
 import { ProjectStoreV2 } from "../../orchestration-v2/ProjectStore.ts";
 import * as TerminalManager from "../../terminal/Manager.ts";
 import { TerminalPort, TerminalPortError } from "./port.ts";
+import { followTerminalSummaries, terminalKeyOf } from "../terminalSummaries.ts";
 
-const keyOf = (terminal: { readonly threadId: string; readonly terminalId: string }) =>
-  `${terminal.threadId}\u0000${terminal.terminalId}`;
-
-/** Fork: the terminal manager behind `TerminalPort`. */
 export const layer = Layer.effect(
   TerminalPort,
   Effect.gen(function* () {
     const manager = yield* TerminalManager.TerminalManager;
     const projects = yield* ProjectStoreV2;
-    const summaries = yield* Ref.make<ReadonlyMap<string, TerminalSummary>>(new Map());
-    // The metadata stream starts with a snapshot of every terminal, then sends each change.
-    const unsubscribe = yield* manager.subscribeMetadata((event) =>
-      Ref.update(summaries, (current) => {
-        const next = new Map(current);
-        if (event.type === "snapshot") {
-          next.clear();
-          for (const terminal of event.terminals) next.set(keyOf(terminal), terminal);
-        } else if (event.type === "upsert") {
-          next.set(keyOf(event.terminal), event.terminal);
-        } else {
-          next.delete(keyOf(event));
-        }
-        return next;
-      }),
-    );
-    yield* Effect.addFinalizer(() => Effect.sync(unsubscribe));
+    const summaries = yield* followTerminalSummaries(manager);
     const summaryOf = (input: { threadId: string; terminalId: string }) =>
-      Ref.get(summaries).pipe(Effect.map((current) => current.get(keyOf(input))));
+      summaries.pipe(Effect.map((current) => current.get(terminalKeyOf(input))));
 
     return TerminalPort.of({
       workspaceRootOf: Effect.fn("TerminalPort.workspaceRootOf")(function (projectId) {

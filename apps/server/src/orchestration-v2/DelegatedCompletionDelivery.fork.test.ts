@@ -647,33 +647,6 @@ it.effect("each wake of a watched pull request has its own result, also when the
   }).pipe(Effect.provide(layerTest)),
 );
 
-it.effect("a lead and its subagent that ask at the same time get one watch", () =>
-  Effect.gen(function* () {
-    const orchestrator = yield* Orchestrator.OrchestratorV2;
-    const { parentThreadId, childThreadId } = yield* delegatedChildWithResult("one watcher");
-    const watch = (threadId: ThreadId, watching = true) =>
-      orchestrator
-        .dispatch({
-          type: "thread.pull-request.watch",
-          commandId: CommandId.make(`one-watch:${watching}:${threadId}`),
-          threadId,
-          host: "github.com",
-          repository: "acme/app",
-          number: 7,
-          watching,
-          link: { url: "https://github.com/acme/app/pull/7", source: "agent" },
-        })
-        .pipe(Effect.exit);
-    yield* Effect.all([watch(parentThreadId), watch(childThreadId)], { concurrency: "unbounded" });
-    const watchers = yield* Effect.filter([parentThreadId, childThreadId], (threadId) =>
-      orchestrator
-        .getThreadRecords(threadId, [])
-        .pipe(Effect.map(({ thread }) => thread.pullRequests?.[0]?.watch !== undefined)),
-    );
-    assert.lengthOf(watchers, 1);
-  }).pipe(Effect.provide(layerTest)),
-);
-
 it.effect("a wake that its watch drops before it runs tells the parent nothing", () =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;

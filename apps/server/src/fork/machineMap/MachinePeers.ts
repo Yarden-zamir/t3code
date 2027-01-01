@@ -85,7 +85,7 @@ const dispatcherFor = (socketPath: string) => {
  * calls undici with the dispatcher itself, so no `Fetch` or `RequestInit` from the fiber context can
  * replace it: in the desktop server, the context-based setup sent `http://link/...` to DNS.
  */
-export const socketClient = (socketPath: string) =>
+const socketClient = (socketPath: string) =>
   HttpClient.make((request, url, signal) =>
     Effect.tryPromise({
       try: () =>

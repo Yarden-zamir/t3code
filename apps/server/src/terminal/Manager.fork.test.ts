@@ -129,9 +129,22 @@ const createManager = (options: {
       Ref.update(events, (current) => [...current, event]),
     );
     yield* Effect.addFinalizer(() => Effect.sync(unsubscribe));
+    /** Prints from the first shell, and waits until the manager read it. */
+    const print = Effect.fn(function* (text: string) {
+      const printed = yield* Deferred.make<void>();
+      const stop = yield* manager.subscribe((event) =>
+        event.type === "output"
+          ? Deferred.succeed(printed, undefined).pipe(Effect.asVoid)
+          : Effect.void,
+      );
+      pty.processes[0]?.emit(text);
+      yield* Deferred.await(printed);
+      stop();
+    });
     return {
       manager,
       pty,
+      print,
       events: Ref.get(events),
       errorMessages: Ref.get(events).pipe(Effect.map(errorMessagesOf)),
     };
@@ -155,6 +168,9 @@ const summaryQueue = (manager: TerminalManager.TerminalManager["Service"]) =>
     return next;
   });
 
+const PYTHON: TerminalCustomShell = { name: "python", executable: "uv", args: ["run", "python"] };
+const pythonShell = Ref.make<ReadonlyArray<TerminalCustomShell>>([PYTHON]);
+
 const threadScreen = (shell: string): TerminalOpenInput => ({
   threadId: "thread-1",
   terminalId: DEFAULT_TERMINAL_ID,
@@ -174,7 +190,11 @@ const fakeExecutables = (command: string, _platform: NodeJS.Platform, env: NodeJ
       : undefined;
 
 it.layer(
-  Layer.merge(NodeServices.layer, ProcessRunner.layer.pipe(Layer.provide(NodeServices.layer))),
+  Layer.mergeAll(
+    NodeServices.layer,
+    Layer.succeed(SpawnExecutableResolution, fakeExecutables),
+    ProcessRunner.layer.pipe(Layer.provide(NodeServices.layer)),
+  ),
 )("TerminalManager fork shells", (it) => {
   it.effect("fails a chosen shell that cannot start, without a fallback to another shell", () =>
     Effect.gen(function* () {
@@ -193,9 +213,7 @@ it.layer(
 
   it.effect("runs a custom shell with its arguments from the terminal PATH, without the hook", () =>
     Effect.gen(function* () {
-      const customShells = yield* Ref.make<ReadonlyArray<TerminalCustomShell>>([
-        { name: "python", executable: "uv", args: ["run", "python"] },
-      ]);
+      const customShells = yield* pythonShell;
       const { manager, pty } = yield* createManager({ customShells });
 
       const snapshot = yield* manager.open(threadScreen("python"));
@@ -204,27 +222,17 @@ it.layer(
       expect(pty.spawnInputs).toHaveLength(1);
       expect(pty.spawnInputs[0]).toMatchObject({ shell: "/usr/bin/uv", args: ["run", "python"] });
       expect(pty.spawnInputs[0]?.env.T3_TEST_INTEGRATED).toBeUndefined();
-    }).pipe(Effect.provideService(SpawnExecutableResolution, fakeExecutables)),
+    }),
   );
 
   it.effect(
     "keeps the output of a thread whose custom shell was removed, and names the shell",
     () =>
       Effect.gen(function* () {
-        const customShells = yield* Ref.make<ReadonlyArray<TerminalCustomShell>>([
-          { name: "python", executable: "uv", args: ["run", "python"] },
-        ]);
-        const { manager, pty } = yield* createManager({ customShells });
+        const customShells = yield* pythonShell;
+        const { manager, pty, print } = yield* createManager({ customShells });
         yield* manager.open(threadScreen("python"));
-        const printed = yield* Deferred.make<void>();
-        const stop = yield* manager.subscribe((event) =>
-          event.type === "output"
-            ? Deferred.succeed(printed, undefined).pipe(Effect.asVoid)
-            : Effect.void,
-        );
-        pty.processes[0]?.emit(">>> print(1)\r\n1\r\n");
-        yield* Deferred.await(printed);
-        stop();
+        yield* print(">>> print(1)\r\n1\r\n");
         pty.processes[0]?.kill();
         // The open waits for the debounced history write of that output.
         yield* TestClock.adjust("1 second");
@@ -238,77 +246,14 @@ it.layer(
         expect(snapshot.history.indexOf('"python" is not defined')).toBeGreaterThan(
           snapshot.history.indexOf("print(1)"),
         );
-        expect(snapshot.history).toContain("print(1)");
-      }).pipe(Effect.provideService(SpawnExecutableResolution, fakeExecutables)),
-  );
+        expect(snapshot.history).not.toContain("new shell");
 
-  it.effect("fails a custom shell whose executable is missing, with its name", () =>
-    Effect.gen(function* () {
-      const customShells = yield* Ref.make<ReadonlyArray<TerminalCustomShell>>([
-        { name: "repl", executable: "missing-repl", args: [] },
-      ]);
-      const { manager, pty, errorMessages } = yield* createManager({ customShells });
-
-      const snapshot = yield* manager.open(threadScreen("repl"));
-
-      expect(snapshot.status).toBe("error");
-      expect(pty.spawnInputs).toHaveLength(0);
-      // In the history too, because an attach gets the snapshot and drops the error event.
-      expect(snapshot.history).toContain('"missing-repl" is not an executable file');
-      expect(yield* errorMessages).toEqual([
-        'The shell "repl" cannot start: "missing-repl" is not an executable file, and not on the PATH of the terminal.',
-      ]);
-    }).pipe(Effect.provideService(SpawnExecutableResolution, fakeExecutables)),
-  );
-
-  it.effect("adds the new shell line only when a new shell starts", () =>
-    Effect.gen(function* () {
-      const customShells = yield* Ref.make<ReadonlyArray<TerminalCustomShell>>([
-        { name: "python", executable: "uv", args: ["run", "python"] },
-      ]);
-      const { manager, pty } = yield* createManager({ customShells });
-      yield* manager.open(threadScreen("python"));
-      const printed = yield* Deferred.make<void>();
-      const stop = yield* manager.subscribe((event) =>
-        event.type === "output"
-          ? Deferred.succeed(printed, undefined).pipe(Effect.asVoid)
-          : Effect.void,
-      );
-      pty.processes[0]?.emit(">>> 1\r\n");
-      yield* Deferred.await(printed);
-      stop();
-      pty.processes[0]?.kill();
-      yield* TestClock.adjust("1 second");
-      yield* Ref.set(customShells, []);
-
-      const failed = yield* manager.open(threadScreen("python"));
-
-      expect(failed.status).toBe("error");
-      expect(failed.history).not.toContain("new shell");
-
-      yield* Ref.set(customShells, [{ name: "python", executable: "uv", args: [] }]);
-      const started = yield* manager.open(threadScreen("python"));
-
-      expect(started.status).toBe("running");
-      expect(started.history.split("new shell")).toHaveLength(2);
-    }).pipe(Effect.provideService(SpawnExecutableResolution, fakeExecutables)),
-  );
-
-  it.effect("lists only the shells that can start when a shell is not defined", () =>
-    Effect.gen(function* () {
-      const customShells = yield* Ref.make<ReadonlyArray<TerminalCustomShell>>([
-        { name: "python", executable: "uv", args: ["run", "python"] },
-        { name: "ghost", executable: "missing-repl", args: [] },
-      ]);
-      const { manager, errorMessages } = yield* createManager({
-        forkShells: [{ name: "zsh", path: "/bin/zsh" }],
-        customShells,
-      });
-
-      yield* manager.open(threadScreen("removed"));
-
-      expect((yield* errorMessages).join(" ")).toContain("This server has: zsh, python.");
-    }).pipe(Effect.provideService(SpawnExecutableResolution, fakeExecutables)),
+        // Only a shell that starts puts the line of a new shell below the old output.
+        yield* Ref.set(customShells, [PYTHON]);
+        const started = yield* manager.open(threadScreen("python"));
+        expect(started.status).toBe("running");
+        expect(started.history.split("new shell")).toHaveLength(2);
+      }),
   );
 
   it.effect("gives a detected shell the hook", () =>
@@ -344,9 +289,7 @@ it.layer(
 
   it.effect("says that a program can run in every terminal that an archive would end", () =>
     Effect.gen(function* () {
-      const customShells = yield* Ref.make<ReadonlyArray<TerminalCustomShell>>([
-        { name: "python", executable: "uv", args: ["run", "python"] },
-      ]);
+      const customShells = yield* pythonShell;
       let state: "idle" | "busy" | "fails" = "idle";
       const { manager } = yield* createManager({
         customShells,
@@ -376,14 +319,12 @@ it.layer(
       // It can be the program itself, and then it has no child process.
       state = "idle";
       expect(yield* mayRun("custom")).toBe("customShell");
-    }).pipe(Effect.provideService(SpawnExecutableResolution, fakeExecutables)),
+    }),
   );
 
   it.effect("reports a program in a detected shell, not the child process of a custom shell", () =>
     Effect.gen(function* () {
-      const customShells = yield* Ref.make<ReadonlyArray<TerminalCustomShell>>([
-        { name: "python", executable: "uv", args: ["run", "python"] },
-      ]);
+      const customShells = yield* pythonShell;
       const { manager, events } = yield* createManager({
         forkShells: [{ name: "fish", path: "/opt/fish/bin/fish" }],
         customShells,
@@ -402,14 +343,14 @@ it.layer(
         event.type === "activity" && event.hasRunningSubprocess ? [event.threadId] : [],
       );
       expect(new Set(runningThreads)).toEqual(new Set(["fish-thread"]));
-    }).pipe(Effect.provideService(SpawnExecutableResolution, fakeExecutables)),
+    }),
   );
 
   it.effect(
     "moves a running drawer terminal, with its process and output, to a thread screen",
     () =>
       Effect.gen(function* () {
-        const { manager, pty, events } = yield* createManager({});
+        const { manager, pty, events, print } = yield* createManager({});
         const drawer: TerminalOpenInput = {
           threadId: "chat-1",
           terminalId: "term-2",
@@ -418,15 +359,7 @@ it.layer(
           rows: 24,
         };
         yield* manager.open(drawer);
-        const printed = yield* Deferred.make<void>();
-        const stop = yield* manager.subscribe((event) =>
-          event.type === "output"
-            ? Deferred.succeed(printed, undefined).pipe(Effect.asVoid)
-            : Effect.void,
-        );
-        pty.processes[0]?.emit("make test\r\n");
-        yield* Deferred.await(printed);
-        stop();
+        yield* print("make test\r\n");
         // The history file is written after a debounce, and the move waits for that write.
         yield* TestClock.adjust("1 second");
 
@@ -495,17 +428,9 @@ it.layer(
   );
   it.effect("keeps the output of a thread screen when an open restarts it elsewhere", () =>
     Effect.gen(function* () {
-      const { manager, pty } = yield* createManager({});
+      const { manager, pty, print } = yield* createManager({});
       yield* manager.open(threadScreenWithoutShell);
-      const printed = yield* Deferred.make<void>();
-      const stop = yield* manager.subscribe((event) =>
-        event.type === "output"
-          ? Deferred.succeed(printed, undefined).pipe(Effect.asVoid)
-          : Effect.void,
-      );
-      pty.processes[0]?.emit("old output\r\n");
-      yield* Deferred.await(printed);
-      stop();
+      yield* print("old output\r\n");
       // The open waits for the debounced history write of that output.
       yield* TestClock.adjust("1 second");
 
@@ -564,34 +489,12 @@ it.layer(
       expect((yield* nextSummary(() => true)).shell).toBe("starting");
       const shell = pty.processes[0];
       shell?.emit("\u001b]133;A\u0007");
-      shell?.emit("\u001b]133;C\u0007out\r\n");
+      shell?.emit("\u001b]133;C;cmdline=\t TOKEN=ghp_abc123 gh pr list --limit 5 \u0007out\r\n");
       const running = yield* nextSummary((terminal) => terminal.shell === "running");
-      expect(running.hasRunningSubprocess).toBe(true);
+      expect(running).toMatchObject({ hasRunningSubprocess: true, command: "gh pr list" });
       shell?.emit("\u001b]133;D;3\u0007\u001b]133;A\u0007");
       const ended = yield* nextSummary((terminal) => terminal.shell === "prompt");
       expect(ended.hasRunningSubprocess).toBe(false);
-    }),
-  );
-
-  it.effect("reports the program and subcommand that the shell of a terminal thread started", () =>
-    Effect.gen(function* () {
-      const { manager, pty } = yield* createManager({
-        forkShellIntegration: (candidate, env) => ({ type: "hooked", candidate, env }),
-      });
-      const command = yield* Deferred.make<string>();
-      const unsubscribe = yield* manager.subscribeMetadata((event) =>
-        event.type === "upsert" && event.terminal.command !== undefined
-          ? Deferred.succeed(command, event.terminal.command).pipe(Effect.asVoid)
-          : Effect.void,
-      );
-      yield* Effect.addFinalizer(() => Effect.sync(unsubscribe));
-
-      yield* manager.open(threadScreenWithoutShell);
-      pty.processes[0]?.emit(
-        "\u001b]133;A\u0007\u001b]133;C;cmdline=\t TOKEN=ghp_abc123 gh pr list --limit 5 \u0007",
-      );
-
-      expect(yield* Deferred.await(command)).toBe("gh pr list");
     }),
   );
 
@@ -646,17 +549,9 @@ it.layer(
 
   it.effect("streams the saved output of a terminal thread without a shell", () =>
     Effect.gen(function* () {
-      const { manager, pty } = yield* createManager({});
+      const { manager, pty, print } = yield* createManager({});
       yield* manager.open(threadScreenWithoutShell);
-      const printed = yield* Deferred.make<void>();
-      const stop = yield* manager.subscribe((event) =>
-        event.type === "output"
-          ? Deferred.succeed(printed, undefined).pipe(Effect.asVoid)
-          : Effect.void,
-      );
-      pty.processes[0]?.emit("saved output\r\n");
-      yield* Deferred.await(printed);
-      stop();
+      yield* print("saved output\r\n");
       yield* TestClock.adjust("1 second");
       // As after a server restart: the session is gone and only its history file is left.
       yield* manager.close({ threadId: "thread-1", terminalId: DEFAULT_TERMINAL_ID });

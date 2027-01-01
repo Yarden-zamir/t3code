@@ -44,6 +44,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
 import { relinkLaunchers } from "./forkLaunchers.ts";
 import { type ForkUpdateChannel, newerForkRelease } from "./forkReleases.ts";
+import { followTerminalSummaries } from "./terminalSummaries.ts";
 
 // Each check reads the GitHub release index once. Unauthenticated, GitHub
 // allows 60 requests an hour for each address.
@@ -156,30 +157,13 @@ const make = Effect.gen(function* () {
   // Terminals that run a program. The restart kills a program in a terminal thread, and nothing
   // wakes it again, so such a program holds the update up to TERMINAL_HOLD_MAX. A multiplexer
   // would keep the program through a restart.
-  const busyTerminals = yield* Ref.make<ReadonlyMap<string, TerminalSummary>>(new Map());
-  const keyOf = (terminal: { threadId: string; terminalId: string }) =>
-    `${terminal.threadId}\u0000${terminal.terminalId}`;
-  const unsubscribeTerminals = yield* terminals.subscribeMetadata((event) =>
-    Ref.update(busyTerminals, (current) => {
-      const next = new Map(current);
-      if (event.type === "snapshot") {
-        next.clear();
-        for (const terminal of event.terminals) next.set(keyOf(terminal), terminal);
-      } else if (event.type === "upsert") {
-        next.set(keyOf(event.terminal), event.terminal);
-      } else {
-        next.delete(keyOf(event));
-      }
-      return next;
-    }),
-  );
-  yield* Effect.addFinalizer(() => Effect.sync(unsubscribeTerminals));
+  const terminalSummaries = yield* followTerminalSummaries(terminals);
 
   // A background shell blocks: the restart kills it and recovery wakes the thread. Limit: a shell
   // that never ends, such as a dev server, blocks auto-update. Revisit if updates stall on those.
   // Other tasks do not block. Pull request watches survive a restart, and the restart continuation
   // resumes native subagents and awaited monitors. They run for hours, so waiting holds updates.
-  const busyPrograms = Ref.get(busyTerminals).pipe(
+  const busyPrograms = terminalSummaries.pipe(
     Effect.map((running) =>
       [...running.values()].filter(
         (terminal) => terminal.hasRunningSubprocess && terminal.status === "running",

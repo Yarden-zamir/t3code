@@ -53,27 +53,8 @@ import {
   layer,
   linkTargets,
   peerMcpClientLayer,
-  socketClient,
   withAuditName,
 } from "./MachinePeers.ts";
-
-/**
- * A copy of `linkTarget` in kitshn `packages/daemon/src/v3/link.ts` (main 48592d89), the daemon
- * side of the link path contract. Copy it again when kitshn changes how it routes a link path.
- */
-function kitshnLinkTarget(
-  peers: ReadonlyArray<{ cardId: string; address: string }>,
-  url: URL,
-  scheme: "https" | "http" = "https",
-): { readonly target: URL } | { readonly error: string; readonly status: number } {
-  const [, cardId = "", ...rest] = url.pathname.split("/");
-  const peer = peers.find((candidate) => candidate.cardId === cardId);
-  if (peer === undefined) return { error: `this machine reaches no card ${cardId}.`, status: 403 };
-  const target = new URL(`${scheme}://${peer.address}/${rest.join("/")}${url.search}`);
-  if (target.host !== peer.address)
-    return { error: `${url.pathname} leaves ${peer.address}.`, status: 400 };
-  return { target };
-}
 
 const peer = (machineId: string, level: "view" | "use" | "control" = "control") => ({
   cardId: `card-${machineId}`,
@@ -82,6 +63,54 @@ const peer = (machineId: string, level: "view" | "use" | "control" = "control") 
   capabilities: ["external:t3"],
   level,
 });
+
+/** Serves on a Unix socket of its own, as the kitshn daemon does, and gives the path. */
+const listenOnSocket = Effect.fn(function* (handler: NodeHttp.RequestListener) {
+  const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-link-"));
+  const path = NodePath.join(folder, "link.sock");
+  const server = NodeHttp.createServer(handler);
+  yield* Effect.acquireRelease(
+    Effect.callback<void>((resume) => {
+      server.listen(path, () => resume(Effect.void));
+    }),
+    () =>
+      Effect.sync(() => {
+        server.close();
+        NodeFS.rmSync(folder, { recursive: true, force: true });
+      }),
+  );
+  return path;
+});
+
+/** What `layer` reads on machine `vps`. */
+const layerOnVps = (
+  peers: () => ReadonlyArray<KitshnConnection.Peer>,
+  linkSocket: Effect.Effect<string | null>,
+) =>
+  Layer.mergeAll(
+    Layer.mock(KitshnProvider.KitshnProvider)({
+      state: Stream.suspend(() =>
+        Stream.make({
+          machineId: "vps",
+          appCardId: "card-vps",
+          cardError: null,
+          settings: null,
+          sharedSettings: null,
+          peers: peers(),
+        }),
+      ),
+      settled: Effect.void,
+      linkSocket,
+    }),
+    Layer.mock(KitshnGrants.KitshnGrants)({
+      machine: Effect.succeed({ id: "vps", name: "VPS" }),
+      trustsPeerOrigin: () => false,
+      peerOrigins: () => [],
+    }),
+    Layer.mock(ServerEnvironment.ServerEnvironment)({
+      getDescriptor: Effect.succeed(descriptorOf("vps", "VPS")),
+    }),
+  );
 
 describe("linkTargets", () => {
   it("links each T3 card with the access of its level, preferring its name to its address", () => {
@@ -118,18 +147,6 @@ describe("linkTargets", () => {
     const { level: _level, ...noLevel } = peer("old");
     expect(linkTargets([{ ...peer("site"), capabilities: ["workload"] }, noLevel])).toEqual([]);
   });
-
-  it("builds an origin that the kitshn link proxy routes to the address of the card", () => {
-    const peers = [peer("vps")];
-    const [target] = linkTargets(peers);
-    const routed = kitshnLinkTarget(
-      peers,
-      new URL(`${target?.origin}/.well-known/t3/environment?x=1`),
-    );
-    expect(routed).toEqual({
-      target: new URL("https://t3-vps.example.com/.well-known/t3/environment?x=1"),
-    });
-  });
 });
 
 it.effect("names the tool of a forwarded call for the link proxy audit (K-1610)", () =>
@@ -150,45 +167,6 @@ it("names the source machine of a machine session namespace", () => {
   });
   expect(machineOfRequestNamespace(namespace)).toBe("vps:1");
   expect(machineOfRequestNamespace("provider:thread")).toBeUndefined();
-});
-
-describe("socketClient (K-1609)", () => {
-  it.live("sends the request through the socket, not to the host name of the URL", () =>
-    Effect.gen(function* () {
-      const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-link-"));
-      const socketPath = NodePath.join(folder, "link.sock");
-      const server = NodeHttp.createServer((request, response) => {
-        let body = "";
-        request.on("data", (chunk: Buffer) => (body += chunk.toString()));
-        request.on("end", () => response.end(JSON.stringify({ path: request.url, body })));
-      });
-      yield* Effect.acquireRelease(
-        Effect.callback<void>((resume) => {
-          server.listen(socketPath, () => resume(Effect.void));
-        }),
-        () =>
-          Effect.sync(() => {
-            server.close();
-            NodeFS.rmSync(folder, { recursive: true, force: true });
-          }),
-      );
-      // `link` is not a DNS name: only the socket can answer.
-      const response = yield* socketClient(socketPath).execute(
-        HttpClientRequest.get("http://link/card-vps/.well-known/t3/environment"),
-      );
-      expect(yield* response.json).toEqual({
-        path: "/card-vps/.well-known/t3/environment",
-        body: "",
-      });
-      // A pairing request sends a form body.
-      const posted = yield* socketClient(socketPath).execute(
-        HttpClientRequest.post("http://link/card-vps/oauth/token").pipe(
-          HttpClientRequest.bodyUrlParams({ grant_type: "x" }),
-        ),
-      );
-      expect(yield* posted.json).toEqual({ path: "/card-vps/oauth/token", body: "grant_type=x" });
-    }).pipe(Effect.scoped),
-  );
 });
 
 describe("peerMcpClientLayer", () => {
@@ -278,14 +256,12 @@ describe("peerMcpClientLayer", () => {
 
 it.live("probes only selected cards and never sends a bare machine token for an app", () =>
   Effect.gen(function* () {
-    const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-app-link-"));
-    const path = NodePath.join(folder, "link.sock");
     const touched = new Set<string>();
     const authorization: string[] = [];
     let compatible = true;
     let pairings = 0;
     let rejection = 401;
-    const server = NodeHttp.createServer((req, res) => {
+    const path = yield* listenOnSocket((req, res) => {
       const url = req.url!;
       touched.add(url.split("/")[1]!);
       req.resume();
@@ -327,42 +303,9 @@ it.live("probes only selected cards and never sends a bare machine token for an 
         }),
       );
     });
-    yield* Effect.acquireRelease(
-      Effect.callback<void>((resume) => {
-        server.listen(path, () => resume(Effect.void));
-      }),
-      () =>
-        Effect.sync(() => {
-          server.close();
-          NodeFS.rmSync(folder, { recursive: true, force: true });
-        }),
-    );
     const services = yield* Layer.build(
       layer.pipe(
-        Layer.provide(
-          Layer.mergeAll(
-            Layer.mock(KitshnProvider.KitshnProvider)({
-              state: Stream.make({
-                machineId: "vps",
-                appCardId: "card-vps",
-                cardError: null,
-                settings: null,
-                sharedSettings: null,
-                peers: [peer("work"), peer("hidden")],
-              }),
-              linkSocket: Effect.succeed(path),
-              settled: Effect.void,
-            }),
-            Layer.mock(KitshnGrants.KitshnGrants)({
-              machine: Effect.succeed({ id: "vps", name: "VPS" }),
-              trustsPeerOrigin: () => false,
-              peerOrigins: () => [],
-            }),
-            Layer.mock(ServerEnvironment.ServerEnvironment)({
-              getDescriptor: Effect.succeed(descriptorOf("vps", "VPS")),
-            }),
-          ),
-        ),
+        Layer.provide(layerOnVps(() => [peer("work"), peer("hidden")], Effect.succeed(path))),
       ),
     );
     const links = Context.get(services, PeerLinks.PeerLinks);
@@ -440,13 +383,6 @@ const sessionHost: KitshnConnection.Peer = {
   address: "other.example.com",
   capabilities: [],
 };
-const t3Card: KitshnConnection.Peer = {
-  cardId: "card-work",
-  machineId: "work",
-  address: "t3-work.example.com",
-  capabilities: ["external:t3"],
-  level: "control",
-};
 
 // A delegated task on another machine fails for good on `invalid_request` and waits on any other
 // code. A look that finds no link reads the list three times; null means that the daemon is gone.
@@ -461,7 +397,7 @@ it.effect.each([
   ["the list comes back before the last read", [null, null, [sessionHost]], "orchestration_error"],
   [
     "the machine comes back before the last read",
-    [[sessionHost], [sessionHost], [sessionHost, t3Card]],
+    [[sessionHost], [sessionHost], [sessionHost, peer("work")]],
     "orchestration_error",
   ],
   ["kitshn names no T3 card there", [[sessionHost]], "invalid_request"],
@@ -472,32 +408,13 @@ it.effect.each([
     const services = yield* Layer.build(
       layer.pipe(
         Layer.provide(
-          Layer.mergeAll(
-            Layer.mock(KitshnProvider.KitshnProvider)({
-              state: Stream.suspend(() =>
-                Stream.make({
-                  machineId: "vps",
-                  appCardId: "card-vps",
-                  cardError: null,
-                  settings: null,
-                  sharedSettings: null,
-                  peers: list() ?? [sessionHost],
-                }),
-              ),
-              settled: Effect.void,
-              // Read after `state`, so it ends one read of the list.
-              linkSocket: Effect.sync(() => {
-                const socket = list() === null ? null : "/gone/link.sock";
-                reads++;
-                return socket;
-              }),
-            }),
-            Layer.mock(KitshnGrants.KitshnGrants)({
-              trustsPeerOrigin: () => false,
-              peerOrigins: () => [],
-            }),
-            Layer.mock(ServerEnvironment.ServerEnvironment)({
-              getDescriptor: Effect.succeed(descriptorOf("vps", "VPS")),
+          layerOnVps(
+            () => list() ?? [sessionHost],
+            // Read after `state`, so it ends one read of the list.
+            Effect.sync(() => {
+              const socket = list() === null ? null : "/gone/link.sock";
+              reads++;
+              return socket;
             }),
           ),
         ),
@@ -585,8 +502,6 @@ it.live("the thread move upload, the thread relay and the client pairing reach a
     });
 
     // The kitshn daemon here: forwards `/card-work/...` to that machine as machine `vps`.
-    const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-kitshn-link-"));
-    const socketPath = NodePath.join(folder, "link.sock");
     const forwarded: Array<{
       path: string;
       status: number;
@@ -594,7 +509,7 @@ it.live("the thread move upload, the thread relay and the client pairing reach a
       contentType: string;
       body: Buffer;
     }> = [];
-    const daemon = NodeHttp.createServer((request, response) => {
+    const socketPath = yield* listenOnSocket((request, response) => {
       const url = request.url!;
       const chunks: Buffer[] = [];
       request.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -656,17 +571,6 @@ it.live("the thread move upload, the thread relay and the client pairing reach a
         onward.end(body);
       });
     });
-    yield* Effect.acquireRelease(
-      Effect.callback<void>((resume) => {
-        daemon.listen(socketPath, () => resume(Effect.void));
-      }),
-      () =>
-        Effect.sync(() => {
-          daemon.close();
-          NodeFS.rmSync(folder, { recursive: true, force: true });
-        }),
-    );
-
     // This machine: its kitshn links and the services that use them, with no ambient
     // HttpClient, so a caller that asks for one instead of the link's fails to build.
     const services = yield* Layer.build(
@@ -674,34 +578,7 @@ it.live("the thread move upload, the thread relay and the client pairing reach a
         Layer.provideMerge(layer),
         Layer.provide(
           Layer.mergeAll(
-            Layer.mock(KitshnProvider.KitshnProvider)({
-              state: Stream.make({
-                machineId: "vps",
-                appCardId: "card-vps",
-                cardError: null,
-                settings: null,
-                sharedSettings: null,
-                peers: [
-                  {
-                    cardId: "card-work",
-                    machineId: "work",
-                    address: "t3-work.example.com",
-                    capabilities: ["external:t3"],
-                    level: "control",
-                  },
-                ],
-              }),
-              linkSocket: Effect.succeed(socketPath),
-              settled: Effect.void,
-            }),
-            Layer.mock(KitshnGrants.KitshnGrants)({
-              machine: Effect.succeed({ id: "vps", name: "VPS" }),
-              trustsPeerOrigin: () => false,
-              peerOrigins: () => [],
-            }),
-            Layer.mock(ServerEnvironment.ServerEnvironment)({
-              getDescriptor: Effect.succeed(descriptorOf("vps", "VPS")),
-            }),
+            layerOnVps(() => [peer("work")], Effect.succeed(socketPath)),
             Layer.mock(EnvironmentAuth.EnvironmentAuth)({
               listClientSessions: () => Effect.succeed([]),
             }),

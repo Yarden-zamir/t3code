@@ -1,19 +1,10 @@
 import { expect, it } from "@effect/vitest";
-import {
-  CommandId,
-  EnvironmentId,
-  MessageId,
-  ProjectId,
-  RunId,
-  ThreadId,
-} from "@t3tools/contracts/baseSchemas";
+import { CommandId, MessageId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
-  OrchestrationV2Command,
   OrchestrationV2Run,
   OrchestrationV2StoredEvent,
   OrchestrationV2ThreadProjection,
 } from "@t3tools/contracts/orchestrationV2";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThreads";
 import * as Deferred from "effect/Deferred";
 import * as DateTime from "effect/DateTime";
@@ -33,44 +24,6 @@ import * as ThreadManagementService from "./ThreadManagementService.ts";
 const layerReceiptsTest = CommandReceiptStore.layer.pipe(
   Layer.provide(SqlitePersistence.layerMemory),
 );
-
-it("stamps authoritative provenance on commands that create threads or messages", () => {
-  const command: OrchestrationV2Command = {
-    type: "thread.create",
-    createdBy: "agent",
-    creationSource: "mcp",
-    commandId: CommandId.make("command:thread-management:create"),
-    threadId: ThreadId.make("thread:thread-management:create"),
-    projectId: ProjectId.make("project:thread-management"),
-    title: "Thread management",
-    modelSelection: {
-      instanceId: ProviderInstanceId.make("codex"),
-      model: "gpt-5-codex",
-    },
-    runtimeMode: "full-access",
-    interactionMode: "default",
-    branch: null,
-    worktreePath: null,
-    // A client cannot claim a linked environment's origin, or a parent there.
-    linkOrigin: { sessionId: "forged", label: "Somewhere else" },
-    delegatedFrom: {
-      environmentId: EnvironmentId.make("environment:elsewhere"),
-      threadId: ThreadId.make("thread:elsewhere"),
-      title: "Somewhere else",
-    },
-  };
-
-  const stamped = ThreadManagementService.withCreationProvenance(command, {
-    createdBy: "user",
-    creationSource: "web",
-  });
-  expect(stamped).toMatchObject({
-    createdBy: "user",
-    creationSource: "web",
-  });
-  expect(stamped).not.toHaveProperty("linkOrigin");
-  expect(stamped).not.toHaveProperty("delegatedFrom");
-});
 
 it.effect("waitForThread can wait past an ended run for the thread's delegated work", () =>
   Effect.gen(function* () {

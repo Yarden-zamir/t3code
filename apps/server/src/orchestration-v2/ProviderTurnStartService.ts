@@ -386,11 +386,6 @@ interface StartFailure {
   readonly code?: string;
 }
 
-const squashError = (cause: Cause.Cause<unknown>): Error => {
-  const error = Cause.squash(cause);
-  return error instanceof Error ? error : new Error(String(error));
-};
-
 /**
  * Claude refuses these before it reads the prompt: replacing a process running background work,
  * launch arguments whose appended system prompt or settings cannot be read, or MCP registration
@@ -509,7 +504,7 @@ const RESUME_PROMPT = "Continue where you left off.";
 const START_GAVE_UP_MESSAGE =
   "T3 Code could not start this turn. Send the message again; if it keeps failing, check the server logs.";
 
-const startFailureMessage = (error: Error): string => {
+export const startFailureMessage = (error: Error): string => {
   const nestedCause = "cause" in error ? error.cause : undefined;
   return (
     knownProviderFailureMessage(error) ??
@@ -1605,9 +1600,9 @@ export const layer: Layer.Layer<
               title: failed.title,
               failure: makeProviderFailure({
                 cause: failed.error,
-                code: failed.code,
                 message: failed.message ?? startFailureMessage(failed.error),
                 class: "provider_error",
+                code: failed.code,
               }),
             },
           });
@@ -4701,33 +4696,6 @@ export const layer: Layer.Layer<
       },
       (effect, input) =>
         effect.pipe(
-          // A final failure that start() did not settle would leave the run starting and block
-          // its queue. Settle it; start() returns early once the run is no longer starting.
-          Effect.catchCauseIf(
-            (cause) => input.willRetry !== true && !Cause.hasInterruptsOnly(cause),
-            (cause) =>
-              makeNativeFork(providerSessions.holdForTurnStart).pipe(
-                Effect.flatMap((nativeFork) =>
-                  start(
-                    {
-                      ...input,
-                      startFailure: {
-                        signal: "provider-turn-start-failure",
-                        title: "Provider turn failed to start",
-                        error: squashError(cause),
-                      },
-                    },
-                    () => {},
-                    undefined,
-                    undefined,
-                    nativeFork,
-                  ),
-                ),
-                Effect.scoped,
-                Effect.ignoreCause({ log: true }),
-                Effect.andThen(Effect.failCause(cause)),
-              ),
-          ),
           Effect.mapError((cause) =>
             isProviderTurnStartError(cause)
               ? cause

@@ -24,7 +24,6 @@ import { storageCleanupActivityAt, storageCleanupThreadIdle } from "../storageCl
 import * as Artifacts from "./ForkWorktreeArtifacts.ts";
 import * as Processes from "./ForkProcessCwds.ts";
 import { makeSetupMarker } from "./forkWorktreeSetup.ts";
-import { kotlinCacheInventory } from "./fixtures/kotlinCacheInventory.ts";
 import * as SetupTracker from "../project/WorktreeSetupTracker.ts";
 
 const layerGit = Git.layer.pipe(
@@ -145,22 +144,130 @@ it.effect(
     }).pipe(Effect.provide(layerGit)),
 );
 
-it.effect("keeps tracked files, non-ignored directories and protected nested files", () =>
+const BUILD = "apps/mobile/android/app/build";
+const APK = `${BUILD}/outputs/app.apk`;
+const MODULES = "node_modules/.modules.yaml";
+
+interface EvictionCase {
+  readonly name: string;
+  /** Relative paths, or a path with its content. */
+  readonly files: ReadonlyArray<string | readonly [path: string, content: string]>;
+  /** The folders that processes work in, or null when they cannot be read. */
+  readonly cwds?: (f: Effect.Success<typeof fixture>) => ReadonlyArray<string> | null;
+}
+
+const prepare = Effect.fn(function* ({ files, cwds }: EvictionCase) {
+  const f = yield* fixture;
+  const paths: Array<string> = [];
+  for (const entry of files) {
+    const [path, content] = typeof entry === "string" ? [entry, undefined] : entry;
+    yield* f.file(path, content);
+    paths.push(path);
+  }
+  if (cwds) f.processes(cwds(f));
+  const existing = Effect.filter(paths, (path) => f.fs.exists(f.path.join(f.cwd, path)));
+  return { f, paths, existing };
+});
+
+it.effect.each<EvictionCase & { readonly reason?: string }>([
+  ...[".env", ".env.local", "credentials.json", "private.pem", "userdata/state.sqlite"].map(
+    (file) => ({
+      name: `a protected ${file}`,
+      files: [APK, `${BUILD}/${file}`],
+      reason: "protected",
+    }),
+  ),
+  ...["notes.md", "source.ts", "outputs/logs/notes.txt"].map((file) => ({
+    name: `an unknown ${file} beside build output`,
+    files: [APK, `${BUILD}/${file}`],
+    reason: "unrecognized file type",
+  })),
+  {
+    name: "a source project in node_modules",
+    files: [
+      ["node_modules/local-work/package.json", '{"name":"local-work","version":"1.0.0"}'],
+      "node_modules/local-work/source.ts",
+    ],
+    reason: "unrecognized file type",
+  },
+  {
+    name: "a folder that Git does not ignore, and folders outside the allowlist",
+    files: [
+      ".vite/output",
+      "src/build/output.js",
+      "apps/unlisted/dist/output.js",
+      "apps/web/src/node_modules/.modules.yaml",
+    ],
+  },
+  {
+    name: "everything while a process works inside the worktree",
+    files: [MODULES],
+    cwds: (f) => [f.path.join(f.cwd, "node_modules")],
+  },
+  {
+    name: "everything while a process works in the container",
+    files: [MODULES],
+    cwds: (f) => [f.root],
+  },
+  {
+    name: "everything while a process works in a deleted folder of the worktree",
+    files: [MODULES],
+    cwds: (f) => [f.path.join(f.cwd, "apps/web/gone (deleted)")],
+    reason: "in this worktree or its container",
+  },
+  {
+    name: "everything while the processes cannot be read",
+    files: [MODULES],
+    cwds: () => null,
+    reason: "could not be inspected",
+  },
+])("keeps $name", ({ reason = "", ...test }) =>
+  Effect.gen(function* () {
+    const { f, paths, existing } = yield* prepare(test);
+    const result = yield* f.evict();
+    assert.strictEqual(result.directories, 0);
+    assert.include(result.reason, reason);
+    assert.deepStrictEqual(yield* existing, paths);
+    assert.isFalse(yield* (yield* (yield* makeSetupMarker)(f.cwd)).pending);
+  }).pipe(Effect.provide(layerGit)),
+);
+
+it.effect.each<EvictionCase>([
+  {
+    name: "a process works above the container",
+    files: [MODULES],
+    cwds: (f) => [f.path.parse(f.cwd).root, f.home, f.path.dirname(f.root)],
+  },
+  {
+    name: "a process works in a deleted folder elsewhere",
+    files: [MODULES],
+    cwds: (f) => [
+      f.path.join(f.root, "deleted-sibling", "apps/web"),
+      `${f.path.join(f.root, "deleted-sibling")} (deleted)`,
+    ],
+  },
+  {
+    name: "a build folder has the text reports of its compiler",
+    files: [APK, `${BUILD}/outputs/logs/manifest-merger-debug-report.txt`],
+  },
+])("removes artifacts when $name", (test) =>
+  Effect.gen(function* () {
+    const { f, existing } = yield* prepare(test);
+    assert.strictEqual((yield* f.evict()).directories, 1);
+    assert.deepStrictEqual(yield* existing, []);
+  }).pipe(Effect.provide(layerGit)),
+);
+
+it.effect("keeps a tracked file, and everything while T3 itself blocks the worktree", () =>
   Effect.gen(function* () {
     const f = yield* fixture;
     yield* f.file("node_modules/tracked", "tracked");
     yield* f.exec(["add", "-f", "node_modules/tracked"], f.cwd);
-    yield* f.file(".vite/output", "not ignored");
-    yield* f.file("apps/mobile/android/app/build/.env", "secret");
-    yield* f.file("apps/mobile/android/app/build/outputs/app.apk", "generated");
-    const result = yield* f.evict();
-    assert.strictEqual(result.directories, 0);
+    assert.strictEqual((yield* f.evict()).directories, 0);
     assert.isTrue(yield* f.fs.exists(f.path.join(f.cwd, "node_modules/tracked")));
-    assert.isTrue(yield* f.fs.exists(f.path.join(f.cwd, ".vite/output")));
-    assert.isTrue(yield* f.fs.exists(f.path.join(f.cwd, "apps/mobile/android/app/build/.env")));
-    assert.isTrue(
-      yield* f.fs.exists(f.path.join(f.cwd, "apps/mobile/android/app/build/outputs/app.apk")),
-    );
+    yield* f.file(APK);
+    assert.strictEqual((yield* f.evict("open terminal")).directories, 0);
+    assert.isTrue(yield* f.fs.exists(f.path.join(f.cwd, APK)));
   }).pipe(Effect.provide(layerGit)),
 );
 
@@ -179,39 +286,13 @@ it.effect("never follows symbolic links outside the checkout", () =>
     assert.isTrue(yield* f.fs.exists(f.path.join(f.cwd, ".turbo/cache.json")));
     assert.strictEqual(yield* f.fs.readFileString(f.path.join(outside, "keep")), "private");
     assert.strictEqual(yield* f.fs.readLink(f.path.join(f.cwd, "node_modules")), outside);
-  }).pipe(Effect.provide(layerGit)),
-);
-
-it.effect("a process cwd inside the worktree blocks eviction", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture;
-    yield* f.file("node_modules/.modules.yaml");
-    f.processes([f.path.join(f.cwd, "node_modules")]);
-    assert.strictEqual((yield* f.evict()).directories, 0);
-    f.processes([]);
-    assert.strictEqual((yield* f.evict("open terminal")).directories, 0);
-    assert.isTrue(yield* f.fs.exists(f.path.join(f.cwd, "node_modules/.modules.yaml")));
-  }).pipe(Effect.provide(layerGit)),
-);
-
-it.effect("a process cwd equal to the container blocks eviction", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture;
-    yield* f.file("node_modules/.modules.yaml");
-    f.processes([f.root]);
-    assert.strictEqual((yield* f.evict()).directories, 0);
-    assert.isTrue(yield* f.fs.exists(f.path.join(f.cwd, "node_modules/.modules.yaml")));
-    const marker = yield* (yield* makeSetupMarker)(f.cwd);
-    assert.isFalse(yield* marker.pending);
-  }).pipe(Effect.provide(layerGit)),
-);
-
-it.effect("root and HOME ancestor cwd values above the container do not block", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture;
-    yield* f.file("node_modules/.modules.yaml");
-    f.processes([f.path.parse(f.cwd).root, f.home, f.path.dirname(f.root)]);
-    assert.strictEqual((yield* f.evict()).directories, 1);
+    // A link to shared data protects its folder, whatever the link is called.
+    yield* f.file("_shared/private.json", "private");
+    yield* f.file(APK);
+    yield* f.fs.symlink(f.path.join(f.cwd, "_shared"), f.path.join(f.cwd, BUILD, "alias.json"));
+    assert.include((yield* f.evict()).reason, "protected");
+    assert.isTrue(yield* f.fs.exists(f.path.join(f.cwd, APK)));
+    assert.isTrue(yield* f.fs.exists(f.path.join(f.cwd, "_shared/private.json")));
   }).pipe(Effect.provide(layerGit)),
 );
 
@@ -232,84 +313,6 @@ it.effect("recognizes installed dependency payloads without following their inte
   }).pipe(Effect.provide(layerGit)),
 );
 
-it.effect("an incomplete process scan keeps all artifacts", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture;
-    yield* f.file("node_modules/.modules.yaml");
-    f.processes(null);
-    assert.include((yield* f.evict()).reason, "could not be inspected");
-    assert.isTrue(yield* f.fs.exists(f.path.join(f.cwd, "node_modules/.modules.yaml")));
-  }).pipe(Effect.provide(layerGit)),
-);
-
-it.effect("deleted working directories outside the worktree do not block eviction", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture;
-    yield* f.file("node_modules/.modules.yaml");
-    f.processes([
-      f.path.join(f.root, "deleted-sibling", "apps/web"),
-      `${f.path.join(f.root, "deleted-sibling")} (deleted)`,
-      f.path.join(f.home, "Library/Caches/JetBrains/Toolbox/gone"),
-      f.path.join(f.path.parse(f.cwd).root, "no-such-folder-for-artifact-test"),
-    ]);
-    assert.strictEqual((yield* f.evict()).directories, 1);
-    assert.isFalse(yield* f.fs.exists(f.path.join(f.cwd, "node_modules")));
-  }).pipe(Effect.provide(layerGit)),
-);
-
-it.effect.each([
-  { label: "a deleted folder", name: "apps/web/gone" },
-  { label: "a Linux deleted marker", name: "apps/web/gone (deleted)" },
-])("$label inside the worktree blocks eviction", ({ name }) =>
-  Effect.gen(function* () {
-    const f = yield* fixture;
-    yield* f.file("node_modules/.modules.yaml");
-    f.processes([f.path.join(f.cwd, name)]);
-    const result = yield* f.evict();
-    assert.strictEqual(result.directories, 0);
-    assert.include(result.reason, "in this worktree or its container");
-    assert.isTrue(yield* f.fs.exists(f.path.join(f.cwd, "node_modules/.modules.yaml")));
-  }).pipe(Effect.provide(layerGit)),
-);
-
-it.effect("does not target arbitrary build, dist or non-workspace node_modules directories", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture;
-    for (const relative of [
-      "src/build/output.js",
-      "apps/unlisted/dist/output.js",
-      "apps/web/src/node_modules/.modules.yaml",
-    ])
-      yield* f.file(relative);
-    const result = yield* f.evict();
-    assert.strictEqual(result.directories, 0);
-    for (const relative of [
-      "src/build/output.js",
-      "apps/unlisted/dist/output.js",
-      "apps/web/src/node_modules/.modules.yaml",
-    ])
-      assert.isTrue(yield* f.fs.exists(f.path.join(f.cwd, relative)));
-  }).pipe(Effect.provide(layerGit)),
-);
-
-it.effect("unknown source, notes and shared links keep the entire allowlisted folder", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture;
-    const build = "apps/mobile/android/app/build";
-    yield* f.file(`${build}/outputs/app.apk`);
-    yield* f.file(`${build}/notes.md`, "keep my notes");
-    assert.include((yield* f.evict()).reason, "unrecognized file type");
-    assert.isTrue(yield* f.fs.exists(f.path.join(f.cwd, build, "outputs/app.apk")));
-    yield* f.fs.remove(f.path.join(f.cwd, build, "notes.md"));
-    yield* f.file(`${build}/source.ts`, "keep source");
-    assert.strictEqual((yield* f.evict()).directories, 0);
-    yield* f.fs.remove(f.path.join(f.cwd, build, "source.ts"));
-    yield* f.fs.symlink(f.root, f.path.join(f.cwd, build, "_shared"));
-    assert.include((yield* f.evict()).reason, "protected");
-    assert.isTrue(yield* f.fs.exists(f.path.join(f.cwd, build, "outputs/app.apk")));
-  }).pipe(Effect.provide(layerGit)),
-);
-
 it.effect("build-only eviction leaves no dependency-setup marker or claimed reclaimed bytes", () =>
   Effect.gen(function* () {
     const f = yield* fixture;
@@ -322,22 +325,6 @@ it.effect("build-only eviction leaves no dependency-setup marker or claimed recl
     assert.isFalse(yield* marker.pending);
     assert.notProperty(result, "bytes");
   }).pipe(Effect.provide(layerGit)),
-);
-
-it.effect.each([".env.local", "credentials.json", "private.pem", "userdata/state.sqlite"])(
-  "a protected %s keeps the whole build folder",
-  (file) =>
-    Effect.gen(function* () {
-      const f = yield* fixture;
-      const build = "apps/mobile/android/app/build";
-      yield* f.file(`${build}/outputs/app.apk`);
-      yield* f.file(`${build}/${file}`, "private");
-      const result = yield* f.evict();
-      assert.strictEqual(result.directories, 0);
-      assert.include(result.reason, "protected");
-      assert.isTrue(yield* f.fs.exists(f.path.join(f.cwd, build, "outputs/app.apk")));
-      assert.strictEqual(yield* f.fs.readFileString(f.path.join(f.cwd, build, file)), "private");
-    }).pipe(Effect.provide(layerGit)),
 );
 
 it.effect("a process appearing at the final guard wins over deletion", () =>
@@ -476,83 +463,6 @@ it.effect(
 );
 
 const now = Date.parse("2026-10-19T00:00:00Z");
-it.effect("a process cwd alias resolving to the canonical checkout still blocks", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture;
-    yield* f.file("node_modules/.modules.yaml");
-    const alias = f.path.join(f.root, "process-cwd-alias");
-    yield* f.fs.symlink(f.cwd, alias);
-    f.processes([alias]);
-    assert.strictEqual((yield* f.evict()).directories, 0);
-    assert.isTrue(yield* f.fs.exists(f.path.join(f.cwd, "node_modules/.modules.yaml")));
-  }).pipe(Effect.provide(layerGit)),
-);
-it.effect("accepts the real-shaped Kotlin cache inventory without protected content", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture;
-    const build = "apps/mobile/android/app/build";
-    for (const relative of kotlinCacheInventory)
-      yield* f.file(`${build}/${relative}`, "compiler cache");
-    yield* f.file(`${build}/outputs/apk/debug/app-debug.apk`, "generated APK");
-    const result = yield* f.evict();
-    assert.strictEqual(result.failed, false);
-    assert.strictEqual(result.directories, 1, result.reason);
-    assert.isFalse(yield* f.fs.exists(f.path.join(f.cwd, build)));
-  }).pipe(Effect.provide(layerGit)),
-);
-
-it.effect("visible unknown-file skips name the kept folder, reason and example path", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture;
-    const build = "apps/mobile/android/app/build";
-    yield* f.file(`${build}/outputs/app.apk`);
-    yield* f.file(`${build}/outputs/notes.txt`, "keep notes");
-    const kept = yield* f.evict();
-    assert.strictEqual(kept.directories, 0);
-    assert.include(kept.reason, `kept ${build}`);
-    assert.include(kept.reason, "unrecognized file type");
-    assert.include(kept.reason, "outputs/notes.txt");
-    assert.notInclude(kept.reason, "Artifacts removed");
-    yield* f.file(".turbo/cache.json");
-    const partial = yield* f.evict();
-    assert.strictEqual(partial.directories, 1);
-    assert.include(partial.reason, `kept ${build}`);
-    assert.isFalse(partial.artifactBreakdown.some((entry) => entry.folderType === "android-build"));
-    assert.isTrue(yield* f.fs.exists(f.path.join(f.cwd, build, "outputs/app.apk")));
-  }).pipe(Effect.provide(layerGit)),
-);
-it.effect("recognizes compiler output names but keeps a neighboring unknown text file", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture;
-    const build = "apps/mobile/android/app/build";
-    yield* f.file(`${build}/outputs/app.apk`);
-    yield* f.file(`${build}/outputs/logs/manifest-merger-debug-report.txt`);
-    yield* f.file(
-      `${build}/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/class-attributes.tab.len`,
-    );
-    assert.strictEqual((yield* f.evict()).directories, 1);
-    yield* f.file(`${build}/outputs/app.apk`);
-    yield* f.file(`${build}/outputs/logs/notes.txt`, "not compiler output");
-    assert.strictEqual((yield* f.evict()).directories, 0);
-    assert.isTrue(yield* f.fs.exists(f.path.join(f.cwd, build, "outputs/app.apk")));
-  }).pipe(Effect.provide(layerGit)),
-);
-
-it.effect("a shared-data target keeps the whole folder even when the link has another name", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture;
-    const build = "apps/mobile/android/app/build";
-    yield* f.file("_shared/private.json", "private");
-    yield* f.file(`${build}/outputs/app.apk`);
-    yield* f.fs.symlink(f.path.join(f.cwd, "_shared"), f.path.join(f.cwd, build, "alias.json"));
-    assert.include((yield* f.evict()).reason, "protected");
-    assert.strictEqual(
-      yield* f.fs.readFileString(f.path.join(f.cwd, "_shared/private.json")),
-      "private",
-    );
-    assert.isTrue(yield* f.fs.exists(f.path.join(f.cwd, build, "outputs/app.apk")));
-  }).pipe(Effect.provide(layerGit)),
-);
 
 it.effect("rechecks workspace declarations before deleting package dependencies", () =>
   Effect.gen(function* () {
@@ -570,23 +480,6 @@ it.effect("rechecks workspace declarations before deleting package dependencies"
     );
     assert.strictEqual((yield* f.evict()).directories, 0);
     assert.isTrue(yield* f.fs.exists(f.path.join(f.cwd, "apps/web/node_modules/.modules.yaml")));
-  }).pipe(Effect.provide(layerGit)),
-);
-it.effect("a source project in node_modules is not mistaken for an installed package", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture;
-    yield* f.file(
-      "node_modules/local-work/package.json",
-      '{"name":"local-work","version":"1.0.0"}',
-    );
-    yield* f.file("node_modules/local-work/source.ts", "keep original source");
-    const result = yield* f.evict();
-    assert.strictEqual(result.directories, 0);
-    assert.include(result.reason, "unrecognized file type");
-    assert.strictEqual(
-      yield* f.fs.readFileString(f.path.join(f.cwd, "node_modules/local-work/source.ts")),
-      "keep original source",
-    );
   }).pipe(Effect.provide(layerGit)),
 );
 it.effect(

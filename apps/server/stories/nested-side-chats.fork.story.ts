@@ -1,5 +1,6 @@
 import { assert, describe, it, vi } from "@effect/vitest";
 
+import type { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -45,6 +46,8 @@ describe("Fork spec: side chats in side chats", () => {
       const parent = Thread.ref("nested-parent");
       const side = Thread.ref("nested-side");
       const nested = Thread.ref("nested-nested");
+      const fork = Thread.fork(side, nested, { sideChat: true });
+      let cutRunId: RunId | undefined;
       return nestedStory(
         Story.runningTurn(parent, "parent work"),
         Story.emit(Provider.assistantMessage(parent, "PARENT_FACT_17")),
@@ -58,6 +61,22 @@ describe("Fork spec: side chats in side chats", () => {
         // Its digest would hold only the side chat's own rows, not its parent's.
         Story.when(Thread.fork(side, nested, { sideChat: true })),
         Story.rejected("OrchestratorDispatchError", /has no completed turn yet/),
+        // A turn that was cut counts neither, also when the request names it.
+        Story.emit(Provider.turnInterrupted(side)),
+        Story.projection(side, (p) => {
+          cutRunId = p.runs[0]!.id;
+        }),
+        Story.when({
+          ...fork,
+          build: (ctx: CommandContext, target: ThreadId, source: ThreadId) =>
+            Effect.map(fork.build(ctx, target, source), (command) => ({
+              ...command,
+              sourcePoint: { type: "run", runId: cutRunId },
+            })),
+        } as CommandBuilder),
+        Story.rejected("OrchestratorDispatchError", /has no completed turn yet/),
+        Story.when(Thread.send(side, "side question again")),
+        Story.turnStarts(side, /side question again/),
         Story.emit(Provider.turnCompleted(side)),
 
         Story.when(Thread.fork(side, nested, { sideChat: true })),

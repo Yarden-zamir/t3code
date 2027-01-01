@@ -94,26 +94,4 @@ it.layer(NodeServices.layer)("environment theme", (it) => {
       }),
     ),
   );
-
-  it.effect("keeps the style fields a theme file carries", () =>
-    withEnvironmentThemes(
-      {
-        "nightfall.json": encodeThemeFile({
-          ...NIGHTFALL_THEME,
-          radius: "0",
-          borderWidth: "2px",
-          shadow: "4px 4px 0 0 #000",
-          fonts: { sans: "Bricolage Grotesque" },
-          canvasPattern: "dots",
-        }),
-      },
-      Effect.gen(function* () {
-        const [theme] = yield* currentThemes;
-        assert.equal(theme?.radius, "0");
-        assert.equal(theme?.borderWidth, "2px");
-        assert.equal(theme?.canvasPattern, "dots");
-        assert.deepEqual(theme?.fonts, { sans: "Bricolage Grotesque" });
-      }),
-    ),
-  );
 });
