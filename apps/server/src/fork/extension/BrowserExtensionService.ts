@@ -160,6 +160,13 @@ export class BrowserExtensionService extends Context.Service<
   }
 >()("t3/fork/extension/BrowserExtensionService") {}
 
+/** The extension shows only this message. */
+const orUnavailable = (message: string) =>
+  Effect.mapError(
+    // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field
+    () => new BrowserExtensionError({ code: "unavailable", message }),
+  );
+
 const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const fs = yield* FileSystem.FileSystem;
@@ -206,27 +213,13 @@ const make = Effect.gen(function* () {
     clients: ReadonlyMap<AuthSessionId, SavedExtensionClient>,
   ) {
     const encoded = yield* encodeSavedState({ clients: [...clients.values()] }).pipe(
-      Effect.mapError(
-        () =>
-          // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the extension shows only this message
-          new BrowserExtensionError({
-            code: "unavailable",
-            message: "Failed to encode browser extension state.",
-          }),
-      ),
+      orUnavailable("Failed to encode browser extension state."),
     );
     yield* writeFileStringAtomically({ filePath: statePath, contents: `${encoded}\n` }).pipe(
       Effect.provideService(FileSystem.FileSystem, fs),
       Effect.provideService(Path.Path, path),
       Effect.provideService(HostProcess.Platform, platform),
-      Effect.mapError(
-        () =>
-          // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the extension shows only this message
-          new BrowserExtensionError({
-            code: "unavailable",
-            message: "Failed to persist browser extension state.",
-          }),
-      ),
+      orUnavailable("Failed to persist browser extension state."),
     );
   });
 
@@ -268,16 +261,7 @@ const make = Effect.gen(function* () {
   const getAppearanceImpl = Effect.fn("BrowserExtensionService.getAppearance")(function* () {
     const [descriptor, settings, themes, instances, unavailable] = yield* Effect.all([
       environment.getDescriptor,
-      settingsService.getSettings.pipe(
-        Effect.mapError(
-          () =>
-            // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the extension shows only this message
-            new BrowserExtensionError({
-              code: "unavailable",
-              message: "Failed to read server settings.",
-            }),
-        ),
-      ),
+      settingsService.getSettings.pipe(orUnavailable("Failed to read server settings.")),
       themeService.current,
       providerRegistry.listInstances,
       providerRegistry.listUnavailable,
@@ -388,38 +372,15 @@ const make = Effect.gen(function* () {
     const nowMs = yield* Clock.currentTimeMillis;
     const [descriptor, activeSnapshot, archivedSnapshot, projects] = yield* Effect.all([
       environment.getDescriptor,
-      orchestrator.getShellSnapshot({ location: "active" }).pipe(
-        Effect.mapError(
-          () =>
-            // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the extension shows only this message
-            new BrowserExtensionError({
-              code: "unavailable",
-              message: "Failed to read active thread metadata.",
-            }),
-        ),
-      ),
+      orchestrator
+        .getShellSnapshot({ location: "active" })
+        .pipe(orUnavailable("Failed to read active thread metadata.")),
       includeArchived
-        ? orchestrator.getShellSnapshot({ location: "archive" }).pipe(
-            Effect.mapError(
-              () =>
-                // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the extension shows only this message
-                new BrowserExtensionError({
-                  code: "unavailable",
-                  message: "Failed to read archived thread metadata.",
-                }),
-            ),
-          )
+        ? orchestrator
+            .getShellSnapshot({ location: "archive" })
+            .pipe(orUnavailable("Failed to read archived thread metadata."))
         : Effect.succeed(null),
-      projectStore.listShells().pipe(
-        Effect.mapError(
-          () =>
-            // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the extension shows only this message
-            new BrowserExtensionError({
-              code: "unavailable",
-              message: "Failed to read projects.",
-            }),
-        ),
-      ),
+      projectStore.listShells().pipe(orUnavailable("Failed to read projects.")),
     ]);
 
     const projectEntries = yield* Effect.forEach(
@@ -486,6 +447,23 @@ const make = Effect.gen(function* () {
         return ready ? ready.value : yield* buildSnapshotContext(includeArchived);
       }),
     );
+  });
+
+  /** What each thread lookup of the extension starts from. */
+  const lookupContext = Effect.fnUntraced(function* (input: {
+    readonly includeArchived?: boolean | undefined;
+    readonly includeSubagents?: boolean | undefined;
+  }) {
+    const includeArchived = input.includeArchived ?? false;
+    const { environment, threads, projects } = yield* loadSnapshotContext(includeArchived);
+    return {
+      environment,
+      threads,
+      projects,
+      includeArchived,
+      includeSubagents: input.includeSubagents ?? false,
+      nowMs: yield* Clock.currentTimeMillis,
+    };
   });
 
   const upsertAttachedClient = Effect.fn("BrowserExtensionService.upsertAttachedClient")(function* (
@@ -561,46 +539,26 @@ const make = Effect.gen(function* () {
   const matchThreads: BrowserExtensionService["Service"]["matchThreads"] = Effect.fn(
     "BrowserExtensionService.matchThreads",
   )(function* (input) {
-    const includeArchived = input.includeArchived ?? false;
-    const includeSubagents = input.includeSubagents ?? false;
     const limit = input.limit ?? 50;
-    const [ctx, nowMs] = yield* Effect.all([
-      loadSnapshotContext(includeArchived),
-      Clock.currentTimeMillis,
-    ]);
+    const ctx = yield* lookupContext(input);
     return matchThreadsForQuery({
       query: input.query,
-      threads: ctx.threads,
-      projects: ctx.projects,
-      environment: ctx.environment,
-      includeArchived,
-      includeSubagents,
+      ...ctx,
       limit,
-      nowMs,
     });
   });
 
   const matchBatch: BrowserExtensionService["Service"]["matchBatch"] = Effect.fn(
     "BrowserExtensionService.matchBatch",
   )(function* (input) {
-    const includeArchived = input.includeArchived ?? false;
-    const includeSubagents = input.includeSubagents ?? false;
     const limitPerItem = input.limitPerItem ?? 6;
-    const [ctx, nowMs] = yield* Effect.all([
-      loadSnapshotContext(includeArchived),
-      Clock.currentTimeMillis,
-    ]);
+    const ctx = yield* lookupContext(input);
     const matches: Record<string, ReadonlyArray<BrowserExtensionThreadCard>> = {};
     for (const item of input.items) {
       const cards = matchThreadsForQuery({
         query: item.query,
-        threads: ctx.threads,
-        projects: ctx.projects,
-        environment: ctx.environment,
-        includeArchived,
-        includeSubagents,
+        ...ctx,
         limit: limitPerItem,
-        nowMs,
       });
       if (cards.length > 0) {
         matches[item.itemKey] = cards;
@@ -612,38 +570,21 @@ const make = Effect.gen(function* () {
   const recentThreads: BrowserExtensionService["Service"]["recentThreads"] = Effect.fn(
     "BrowserExtensionService.recentThreads",
   )(function* (input) {
-    const includeArchived = input.includeArchived ?? false;
-    const includeSubagents = input.includeSubagents ?? false;
     const limit = Math.max(1, Math.min(100, input.limit ?? 30));
-    const [ctx, nowMs] = yield* Effect.all([
-      loadSnapshotContext(includeArchived),
-      Clock.currentTimeMillis,
-    ]);
+    const ctx = yield* lookupContext(input);
     return listRecentThreadCards({
       search: input.search ?? "",
-      threads: ctx.threads,
-      projects: ctx.projects,
-      environment: ctx.environment,
-      includeArchived,
-      includeSubagents,
+      ...ctx,
       limit,
-      nowMs,
     });
   });
 
   const setWatching: BrowserExtensionService["Service"]["setWatching"] = Effect.fn(
     "BrowserExtensionService.setWatching",
   )(function* (input) {
-    const thread = yield* orchestrator.getThreadShell(input.threadId).pipe(
-      Effect.mapError(
-        () =>
-          // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the extension shows only this message
-          new BrowserExtensionError({
-            code: "unavailable",
-            message: "Failed to read thread.",
-          }),
-      ),
-    );
+    const thread = yield* orchestrator
+      .getThreadShell(input.threadId)
+      .pipe(orUnavailable("Failed to read thread."));
     if (!thread || thread.deletedAt !== null) {
       return yield* new BrowserExtensionError({
         code: "not_found",
@@ -710,16 +651,7 @@ const make = Effect.gen(function* () {
         key: issueKey,
         watching: input.watching,
       })
-      .pipe(
-        Effect.mapError(
-          () =>
-            // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the extension shows only this message
-            new BrowserExtensionError({
-              code: "unavailable",
-              message: "Failed to update issue watch state.",
-            }),
-        ),
-      );
+      .pipe(orUnavailable("Failed to update issue watch state."));
     if (result === null) {
       return yield* new BrowserExtensionError({
         code: "not_linked",
@@ -732,16 +664,9 @@ const make = Effect.gen(function* () {
   const listAttached: BrowserExtensionService["Service"]["listAttached"] = Effect.fn(
     "BrowserExtensionService.listAttached",
   )(function* (currentSessionId) {
-    const activeSessions = yield* auth.listClientSessions(currentSessionId).pipe(
-      Effect.mapError(
-        () =>
-          // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the extension shows only this message
-          new BrowserExtensionError({
-            code: "unavailable",
-            message: "Failed to list authorized client sessions.",
-          }),
-      ),
-    );
+    const activeSessions = yield* auth
+      .listClientSessions(currentSessionId)
+      .pipe(orUnavailable("Failed to list authorized client sessions."));
     const activeById = new Map(activeSessions.map((session) => [session.sessionId, session]));
     const saved = yield* Ref.get(clientsRef);
 

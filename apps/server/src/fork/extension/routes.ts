@@ -108,11 +108,18 @@ const makeWithExtensionAuth = (
     }),
   );
 
-const readJsonBody = Effect.fnUntraced(function* (request: HttpServerRequest.HttpServerRequest) {
-  return yield* request.json.pipe(
+const readBody = Effect.fnUntraced(function* <A, E>(
+  request: HttpServerRequest.HttpServerRequest,
+  decode: (body: unknown) => Effect.Effect<A, E>,
+  invalid: string,
+) {
+  const body = yield* request.json.pipe(
     Effect.mapError(() =>
       jsonError(400, { error: "invalid_json", message: "Request body must be valid JSON." }),
     ),
+  );
+  return yield* decode(body).pipe(
+    Effect.mapError(() => jsonError(400, { error: "invalid_request", message: invalid })),
   );
 });
 
@@ -144,12 +151,7 @@ export const layer = HttpRouter.use((router) =>
       "/api/extension/threads/match",
       withExtensionAuth(AuthExtensionReadScope, (request, _session, service) =>
         Effect.gen(function* () {
-          const raw = yield* readJsonBody(request);
-          const payload = yield* decodeMatchRequest(raw).pipe(
-            Effect.mapError(() =>
-              jsonError(400, { error: "invalid_request", message: "Invalid match request." }),
-            ),
-          );
+          const payload = yield* readBody(request, decodeMatchRequest, "Invalid match request.");
           const threads = yield* service.matchThreads(payload);
           return HttpServerResponse.jsonUnsafe({ threads });
         }),
@@ -161,14 +163,10 @@ export const layer = HttpRouter.use((router) =>
       "/api/extension/threads/match-batch",
       withExtensionAuth(AuthExtensionReadScope, (request, _session, service) =>
         Effect.gen(function* () {
-          const raw = yield* readJsonBody(request);
-          const payload = yield* decodeMatchBatchRequest(raw).pipe(
-            Effect.mapError(() =>
-              jsonError(400, {
-                error: "invalid_request",
-                message: "Invalid batch match request.",
-              }),
-            ),
+          const payload = yield* readBody(
+            request,
+            decodeMatchBatchRequest,
+            "Invalid batch match request.",
           );
           const matches = yield* service.matchBatch(payload);
           return HttpServerResponse.jsonUnsafe({ matches });
@@ -200,12 +198,7 @@ export const layer = HttpRouter.use((router) =>
       "/api/extension/watch",
       withExtensionAuth(AuthExtensionWatchScope, (request, _session, service) =>
         Effect.gen(function* () {
-          const raw = yield* readJsonBody(request);
-          const payload = yield* decodeWatchRequest(raw).pipe(
-            Effect.mapError(() =>
-              jsonError(400, { error: "invalid_request", message: "Invalid watch request." }),
-            ),
-          );
+          const payload = yield* readBody(request, decodeWatchRequest, "Invalid watch request.");
           const result = yield* service.setWatching(payload);
           return HttpServerResponse.jsonUnsafe(result);
         }),
@@ -217,12 +210,7 @@ export const layer = HttpRouter.use((router) =>
       "/api/extension/settings",
       withExtensionAuth(AuthExtensionSettingsScope, (request, session, service) =>
         Effect.gen(function* () {
-          const raw = yield* readJsonBody(request);
-          const patch = yield* decodeSettingsPatch(raw).pipe(
-            Effect.mapError(() =>
-              jsonError(400, { error: "invalid_request", message: "Invalid settings patch." }),
-            ),
-          );
+          const patch = yield* readBody(request, decodeSettingsPatch, "Invalid settings patch.");
           const updated = yield* service.updateSettings(
             session.sessionId,
             patch,

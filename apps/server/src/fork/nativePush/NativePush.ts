@@ -9,7 +9,6 @@ import {
   type NativePushTestResult,
 } from "@t3tools/contracts/nativePush";
 import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
-import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import {
   decodeFcmServiceAccount,
   ENCRYPTED_PUSH_KIND,
@@ -20,22 +19,18 @@ import {
   isPushKey,
   sendFcmData,
 } from "@t3tools/shared/fcmPush";
-import { fromJsonStringPretty, fromLenientJson } from "@t3tools/shared/schemaJson";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import * as Semaphore from "effect/Semaphore";
 import type * as Scope from "effect/Scope";
 
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
-import * as ServerConfig from "../../config.ts";
 import { type AttentionNotice, makeAttentionWatcher } from "../pushAttention.ts";
+import { makeSavedList } from "../savedList.ts";
 
 export const SERVICE_ACCOUNT_SECRET_NAME = "fcm-service-account";
 
@@ -50,9 +45,6 @@ const SavedDevice = Schema.Struct({
   key: TrimmedNonEmptyString,
 });
 type SavedDevice = typeof SavedDevice.Type;
-const SavedState = Schema.Struct({ devices: Schema.Array(SavedDevice) });
-const decodeSavedState = Schema.decodeUnknownEffect(fromLenientJson(SavedState));
-const encodeSavedState = Schema.encodeEffect(fromJsonStringPretty(SavedState));
 
 const truncate = (text: string, characters: number) => {
   const all = Array.from(text);
@@ -93,53 +85,21 @@ export class NativePush extends Context.Service<
 >()("t3/fork/nativePush/NativePush") {}
 
 const make = Effect.gen(function* () {
-  const config = yield* ServerConfig.ServerConfig;
-  const fileSystem = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
   const secrets = yield* ServerSecretStore.ServerSecretStore;
-  const statePath = path.join(config.stateDir, "native-push.json");
-
-  // A broken file must not stop the server. It starts with no device and logs why.
-  const savedOnDisk = yield* fileSystem.readFileString(statePath).pipe(
-    Effect.flatMap(decodeSavedState),
-    Effect.map((saved) => saved.devices),
-    Effect.catch((cause) =>
-      fileSystem.exists(statePath).pipe(
-        Effect.orElseSucceed(() => false),
-        Effect.flatMap((exists) =>
-          exists
-            ? Effect.logWarning("Native push state file is unreadable; starting empty.", {
-                path: statePath,
-                cause: String(cause),
-              })
-            : Effect.void,
+  const devices = yield* makeSavedList({
+    name: "Native push",
+    file: "native-push.json",
+    field: "devices",
+    item: SavedDevice,
+  });
+  const updateDevices = (change: Parameters<typeof devices.update>[0]) =>
+    devices
+      .update(change)
+      .pipe(
+        Effect.mapError(
+          (cause) => new NativePushError({ operation: "save-devices", detail: String(cause) }),
         ),
-        Effect.as([]),
-      ),
-    ),
-  );
-  const devices = yield* Ref.make<ReadonlyArray<SavedDevice>>(savedOnDisk);
-  const writes = yield* Semaphore.make(1);
-
-  const updateDevices = (
-    update: (current: ReadonlyArray<SavedDevice>) => ReadonlyArray<SavedDevice>,
-  ) =>
-    writes.withPermits(1)(
-      Effect.gen(function* () {
-        const next = update(yield* Ref.get(devices));
-        yield* encodeSavedState({ devices: next }).pipe(
-          Effect.flatMap((contents) =>
-            writeFileStringAtomically({ filePath: statePath, contents }),
-          ),
-          Effect.mapError(
-            (cause) => new NativePushError({ operation: "save-devices", detail: String(cause) }),
-          ),
-          Effect.provideService(FileSystem.FileSystem, fileSystem),
-          Effect.provideService(Path.Path, path),
-        );
-        yield* Ref.set(devices, next);
-      }),
-    );
+      );
   const removeDevice = (deviceId: string) =>
     updateDevices((current) => current.filter((entry) => entry.deviceId !== deviceId));
 
@@ -232,11 +192,11 @@ const make = Effect.gen(function* () {
 
   const start = yield* makeAttentionWatcher({
     name: "Native push",
-    hasTargets: Ref.get(devices).pipe(Effect.map((targets) => targets.length > 0)),
+    hasTargets: devices.get.pipe(Effect.map((targets) => targets.length > 0)),
     notify: Effect.fn("NativePush.notify")(function* (notice) {
       const nowMs = yield* Clock.currentTimeMillis;
       yield* Effect.forEach(
-        yield* Ref.get(devices),
+        yield* devices.get,
         (device) =>
           deliver(device, nativePushData(notice, device.deviceId, nowMs)).pipe(
             Effect.catch((error) =>
@@ -257,7 +217,7 @@ const make = Effect.gen(function* () {
         });
       }
       const entry = { deviceId: input.deviceId, token: input.token, key: input.key };
-      const current = (yield* Ref.get(devices)).find((saved) => saved.deviceId === entry.deviceId);
+      const current = (yield* devices.get).find((saved) => saved.deviceId === entry.deviceId);
       // Each connection registers again. Write only a change.
       if (current?.token === entry.token && current.key === entry.key) return;
       yield* updateDevices((saved) => [
@@ -269,12 +229,12 @@ const make = Effect.gen(function* () {
       ]);
     }),
     unregister: Effect.fn("NativePush.unregister")(function* (deviceId) {
-      if ((yield* Ref.get(devices)).some((entry) => entry.deviceId === deviceId)) {
+      if ((yield* devices.get).some((entry) => entry.deviceId === deviceId)) {
         yield* removeDevice(deviceId);
       }
     }),
     test: Effect.fn("NativePush.test")(function* (deviceId) {
-      const target = (yield* Ref.get(devices)).find((entry) => entry.deviceId === deviceId);
+      const target = (yield* devices.get).find((entry) => entry.deviceId === deviceId);
       if (target === undefined) return { result: "unknown-device" as const };
       const nowMs = yield* Clock.currentTimeMillis;
       const result = yield* deliver(target, {

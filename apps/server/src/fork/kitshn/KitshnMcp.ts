@@ -25,6 +25,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import * as Struct from "effect/Struct";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 
 import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
@@ -497,34 +498,22 @@ const make = Effect.gen(function* () {
       }
       const accessExpires = Math.min(expires, now + ACCESS_TTL);
       const access_token = ACCESS_PREFIX + (yield* secret);
-      const {
-        entryPlaceId,
-        cardId,
-        connectionId,
-        initiatorId,
-        issuer,
-        clientId,
-        clientName,
-        memberId,
-        op,
-        cardIds,
-        endsAt,
-        manage,
-      } = row;
       yield* update(row, {
+        ...Struct.pick(row, [
+          "entryPlaceId",
+          "cardId",
+          "connectionId",
+          "initiatorId",
+          "issuer",
+          "clientId",
+          "clientName",
+          "memberId",
+          "op",
+          "cardIds",
+          "endsAt",
+          "manage",
+        ]),
         _tag: "active",
-        entryPlaceId,
-        cardId,
-        connectionId,
-        initiatorId,
-        issuer,
-        clientId,
-        clientName,
-        memberId,
-        op,
-        cardIds,
-        endsAt,
-        manage,
         expires,
         sessionId,
         accessExpires,

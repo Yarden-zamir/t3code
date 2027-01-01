@@ -658,8 +658,6 @@ export function listRecentThreadCards(
       ]
         .join("\n")
         .toLowerCase();
-    return needle.length > 0 && !haystack().includes(needle)
-      ? null
-      : unwatched("recent", 100);
+    return needle.length > 0 && !haystack().includes(needle) ? null : unwatched("recent", 100);
   });
 }
