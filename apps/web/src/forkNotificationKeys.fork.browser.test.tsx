@@ -6,13 +6,18 @@ import * as Atom from "effect/reactivity/Atom";
 import { createPortal } from "react-dom";
 import { expect, it, onTestFinished } from "vite-plus/test";
 
+import { page, userEvent } from "vite-plus/test/browser";
+
+import "./index.css";
+
 import { act, render } from "../test/render";
 import { useCommandPaletteStore } from "./commandPaletteStore";
 import {
   attachFocusLevelKeys,
   useFocusLevelShortcuts,
 } from "./components/focusLevels/useFocusLevelShortcuts";
-import { NotificationButton, showKeysOn } from "./forkNotificationKeys";
+import { ToastProvider, toastManager } from "./components/ui/toast";
+import { NotificationButton, notificationCommands, showKeysOn } from "./forkNotificationKeys";
 import { __setClientSettingsForTests } from "./hooks/useSettings";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { primaryServerKeybindingsAtom } from "./state/server";
@@ -152,4 +157,50 @@ it("works over the command palette and closes it, as a click does", async () => 
   expect(press(terminal, "ArrowUp")).toBe(true);
   expect(clicks).toEqual(["newest"]);
   expect(useCommandPaletteStore.getState().open).toBe(false);
+});
+
+it("rests while another message covers the notification, until it goes or the stack opens", async () => {
+  function App() {
+    useFocusLevelShortcuts();
+    return <textarea aria-label="Composer" />;
+  }
+  await render(
+    <ToastProvider>
+      <App />
+    </ToastProvider>,
+  );
+  const clicks: string[] = [];
+  const ids: string[] = [];
+  onTestFinished(async () => {
+    await act(async () => ids.forEach((id) => toastManager.close(id)));
+    showKeysOn(null);
+  });
+  const add = (options: Parameters<typeof toastManager.add>[0]) =>
+    act(async () => void ids.push(toastManager.add({ timeout: 0, ...options })));
+  await add({
+    title: "Thread completed",
+    data: {
+      actionRender: <NotificationButton command="notification.open" notificationId="one" />,
+    },
+    actionProps: { children: "Open thread", onClick: () => clicks.push("one") },
+  });
+  await act(async () => showKeysOn({ id: "one", offersNext: false }));
+  const composer = document.querySelector("textarea")!;
+  composer.focus();
+  await expect.poll(notificationCommands).toEqual(["notification.open"]);
+
+  await add({ title: "Message link copied" });
+  await expect.poll(notificationCommands).toEqual([]);
+  expect(press(composer, "ArrowUp")).toBe(false);
+  expect(clicks).toEqual([]);
+
+  await userEvent.hover(page.getByText("Message link copied"));
+  await expect.poll(notificationCommands).toEqual(["notification.open"]);
+  await userEvent.hover(composer);
+  await expect.poll(notificationCommands).toEqual([]);
+
+  await act(async () => toastManager.close(ids[1]!));
+  await expect.poll(notificationCommands).toEqual(["notification.open"]);
+  expect(press(composer, "ArrowUp")).toBe(true);
+  expect(clicks).toEqual(["one"]);
 });

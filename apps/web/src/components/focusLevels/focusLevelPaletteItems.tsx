@@ -17,7 +17,7 @@ import {
   SquareTerminalIcon,
   TextCursorInputIcon,
 } from "lucide-react";
-import { notificationCommands } from "../../forkNotificationKeys";
+import { useNotificationCommands } from "../../forkNotificationKeys";
 import { getClientSettings } from "../../hooks/useSettings";
 import type { CommandPaletteActionItem } from "../CommandPalette.logic";
 import { type FocusLevel, focusLevel } from "./focusLevels";
@@ -70,13 +70,15 @@ function afterPaletteCloses(run: () => void): Promise<void> {
  * and its shell is the composer (`focusLevels.ts`), so the composer item names the terminal. It
  * has no Mark unread either (`readForkThreadMenuState`).
  */
-export function focusLevelPaletteItems(
+export function useFocusLevelPaletteItems(
   iconClassName: string,
   {
     messageLinks = false,
     terminalThread = false,
   }: { readonly messageLinks?: boolean; readonly terminalThread?: boolean } = {},
 ): CommandPaletteActionItem[] {
+  // An open palette follows a notification that comes or goes.
+  const offeredByNotification = useNotificationCommands();
   return [
     // A Settings page with `settingsFind` on registers the command.
     ...(hasRegisteredFocusLevelCommand("settings.find")
@@ -143,7 +145,7 @@ export function focusLevelPaletteItems(
       }),
     ),
     // Only what the newest notification offers now.
-    ...notificationCommands().map((command) => ({
+    ...offeredByNotification.map((command) => ({
       kind: "action" as const,
       value: `action:${command}`,
       searchTerms: ["notification", "thread", "up next", NOTIFICATION_TITLES[command]],

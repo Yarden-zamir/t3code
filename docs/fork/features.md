@@ -830,7 +830,7 @@ Choose what the notifications inside the app do.
 - **Setting:** client settings in Settings > General > Notifications: `inAppNotificationSeconds` (5), `inAppNotificationCompletions` (on: finished threads notify), `inAppNotificationAttentionStays` (off: one that needs you stays open) and `inAppNotificationClosesOnOpen` (off: opening the thread closes it).
 - Projects and machines that the sidebar hides send none. At most three show at a time.
 - With [Up next](#up-next), **Make this next** puts the thread next and keeps your current chat open.
-- **Keys:** `mod+alt+up` opens the thread of the newest notification and `mod+alt+down` makes it next, also while you type or a terminal has the focus. Its buttons show the keys. Commands `notification.open` and `notification.makeNext`.
+- **Keys:** `mod+alt+up` opens the thread of the newest notification and `mod+alt+down` makes it next, also while you type or a terminal has the focus. Its buttons show the keys, and the keys work only while the buttons can be seen: another message can cover them. Commands `notification.open` and `notification.makeNext`.
 
 ### Web Push
 

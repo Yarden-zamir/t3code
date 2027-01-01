@@ -13,7 +13,8 @@ import { eventDocument } from "./lib/ownerWindow";
 
 /**
  * Fork: the keys of the in-app thread notification. Only the buttons of the newest one name a
- * command, and a key clicks the button that names it, so a key and a click are one path.
+ * command, and a key clicks the button that names it, so a key and a click are one path. A key
+ * works only while its button can be seen: another message can cover the notification.
  */
 type NotificationCommand = Extract<ForkKeybindingCommand, `notification.${string}`>;
 
@@ -22,10 +23,12 @@ interface Newest {
   readonly offersNext: boolean;
 }
 
-const useNewest = create<Newest | { readonly id: null; readonly offersNext: false }>(() => ({
-  id: null,
-  offersNext: false,
-}));
+const useNewest = create<{
+  readonly id: string | null;
+  readonly offersNext: boolean;
+  /** The notification whose buttons can be seen now. */
+  readonly seenId: string | null;
+}>(() => ({ id: null, offersNext: false, seenId: null }));
 
 /** Moves the keys to the newest notification. Null while none shows. */
 export function showKeysOn(newest: Newest | null): void {
@@ -38,12 +41,40 @@ const NONE: readonly NotificationCommand[] = [];
 const OPEN: readonly NotificationCommand[] = ["notification.open"];
 const BOTH: readonly NotificationCommand[] = ["notification.open", "notification.makeNext"];
 
-const commandsOf = ({ id, offersNext }: { id: string | null; offersNext: boolean }) =>
-  id === null ? NONE : offersNext ? BOTH : OPEN;
+const commandsOf = ({ id, offersNext, seenId }: ReturnType<typeof useNewest.getState>) =>
+  id === null || id !== seenId ? NONE : offersNext ? BOTH : OPEN;
 
 /** What the keys can do now. */
 export const notificationCommands = () => commandsOf(useNewest.getState());
 export const useNotificationCommands = () => useNewest(commandsOf);
+
+/**
+ * Reports whether the buttons of a notification can be seen. The toast stack hides the content of
+ * the toasts behind the first one until it opens, and tells this only in the page.
+ */
+function watchSeen(mark: HTMLElement, id: string): () => void {
+  const toast = mark.closest('[data-slot="toast-viewport"] > *') ?? mark;
+  const report = (isSeen: boolean) => {
+    const { seenId } = useNewest.getState();
+    if (isSeen ? seenId !== id : seenId === id) useNewest.setState({ seenId: isSeen ? id : null });
+  };
+  const look = () =>
+    report(!toast.hasAttribute("data-limited") && getComputedStyle(mark).pointerEvents !== "none");
+  const observer = new MutationObserver(look);
+  observer.observe(toast, {
+    subtree: true,
+    attributeFilter: ["class", "data-expanded", "data-limited"],
+  });
+  look();
+  return () => {
+    observer.disconnect();
+    report(false);
+  };
+}
+
+function SeenMark({ notificationId }: { readonly notificationId: string }) {
+  return <span hidden ref={(mark) => (mark ? watchSeen(mark, notificationId) : undefined)} />;
+}
 
 /** The button of a notification, with its key while the notification is the newest one. */
 export function NotificationButton({
@@ -68,12 +99,16 @@ export function NotificationButton({
     >
       {children}
       {hasKey ? <ShortcutHint command={command} /> : null}
+      {hasKey && command === "notification.open" ? (
+        <SeenMark notificationId={notificationId} />
+      ) : null}
     </button>
   );
 }
 
-/** Clicks the button in the window of the key. False when the notification does not show there. */
+/** Clicks the button in the window of the key. False when the button cannot be seen there. */
 function click(command: NotificationCommand, view: Document): boolean {
+  if (!notificationCommands().includes(command)) return false;
   const button = view.querySelector<HTMLElement>(
     `[data-slot="toast-viewport"] [data-keybinding-command="${command}"]`,
   );
