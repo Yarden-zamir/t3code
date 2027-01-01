@@ -236,6 +236,33 @@ describe("Fork spec: continue on another instance at a usage limit", () => {
     );
   });
 
+  it.effect("stops trying a day after the first refusal without a reset time", () => {
+    const { story, first, second, sweep } = setup("rollover-give-up");
+    const t1 = Thread.ref("give-up");
+    const secondRefuses = [sweep, unloads(t1, first), resumesOn(t1, second), limited(t1)].flat();
+    const fiveHoursLater = [
+      Story.advance("5 hours"),
+      sweep,
+      resumesOn(t1, first),
+      limited(t1),
+      secondRefuses,
+    ].flat();
+    return story(
+      Story.runningTurn(t1, "long work"),
+      limited(t1),
+      secondRefuses,
+      ...[1, 2, 3, 4].map(() => fiveHoursLater),
+      Story.advance("5 hours"),
+      sweep,
+      Story.advance("20 hours"),
+      sweep,
+      Story.runs(
+        t1,
+        Array.from({ length: 10 }, () => "failed" as const),
+      ),
+    );
+  });
+
   it.effect("leaves a thread to upstream while no other instance has room", () => {
     const { story, first, sweep, providersReport } = setup("rollover-upstream", {
       autoResume: true,
