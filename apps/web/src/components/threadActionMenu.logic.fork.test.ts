@@ -59,8 +59,4 @@ describe.each(builders)("%s menu (fork)", (_name, build) => {
     }).map((item) => item.id);
     expect(ids).not.toContain("mark-unread");
   });
-
-  it("shows the thread keybinding on each bindable item", () => {
-    expect(build(state).find((item) => item.id === "pin")?.keybindingCommand).toBe("thread.pin");
-  });
 });

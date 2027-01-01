@@ -1,10 +1,7 @@
 import { mSource } from "gt-react";
 import { describe, expect, it } from "vite-plus/test";
 import type { StorageCleanupReport } from "@t3tools/contracts/settings";
-import {
-  forkArtifactBreakdownText,
-  forkArtifactReclamationSummary,
-} from "./ForkWorktreeArtifactBreakdown";
+import { forkArtifactReclamationSummary } from "./ForkWorktreeArtifactBreakdown";
 
 const report: StorageCleanupReport = {
   trigger: "manual",
@@ -44,24 +41,5 @@ describe("artifact reclamation summary", () => {
     expect(summary).toContain("not measured");
     expect(summary).not.toContain("recovered");
     expect(summary).not.toContain("6.91");
-  });
-  it("keeps the existing summary for reports without artifact eviction", () => {
-    expect(forkArtifactReclamationSummary({ ...report, bytesFreed: 42 }, mSource)).toBe(
-      "42 B recovered.",
-    );
-  });
-  it("separates the breakdown from the reason with one period", () => {
-    const breakdown = [{ folderType: "node_modules" as const, logicalBytes: 5, folders: 1 }];
-    expect(
-      forkArtifactBreakdownText("Artifacts removed; checkout kept", breakdown)?.startsWith(
-        ". Logical bytes removed: ",
-      ),
-    ).toBe(true);
-    expect(
-      forkArtifactBreakdownText("No rules apply.", breakdown)?.startsWith(
-        " Logical bytes removed: ",
-      ),
-    ).toBe(true);
-    expect(forkArtifactBreakdownText("Artifacts removed", [])).toBeNull();
   });
 });

@@ -4,6 +4,7 @@ import { createSidebarSortingStrategy } from "./Sidebar.drag";
 import {
   sidebarListItemId,
   sidebarMarkerId,
+  sidebarSectionHasCards,
   type SidebarListItem,
   type SidebarListMarker,
   type SidebarSection,
@@ -32,10 +33,10 @@ function layout(
       item.kind === "marker" &&
       (item.marker === "pinned-header" || item.marker === "pinned-divider");
     const height =
-      item.kind === "group"
+      item.kind === "group" || (item.kind === "thread" && item.group !== undefined)
         ? 36 * scale
         : item.kind === "thread"
-          ? (item.section === "pinned" || item.section === "active" ? cardHeight : 36) * scale
+          ? (sidebarSectionHasCards(item.section) ? cardHeight : 36) * scale
           : boundary
             ? 24 * scale
             : (item.marker.endsWith("placeholder") ? 0 : 32) * scale;
@@ -110,5 +111,33 @@ describe("sidebar drag projection", () => {
         sidebarMarkerId("settled-header"),
       ),
     ).toEqual(preview(input, "a", "a").get(sidebarMarkerId("settled-header")));
+  });
+
+  it("sizes an unmeasured Waiting row as a card", () => {
+    const items = [
+      pinnedHeader,
+      thread("p", "pinned"),
+      divider,
+      thread("a1", "active"),
+      marker("waiting-header"),
+      thread("x", "waiting"),
+      settledHeader,
+      marker("settled-placeholder"),
+    ];
+    const strategy = createSidebarSortingStrategy({
+      items,
+      settledOrder: [],
+      settledExpanded: false,
+    });
+    const args = layout(items, "p", "a1");
+    // Scrolled out of view: the Waiting row has no measured rect.
+    const rects = args.rects.map((rect, index) => (items[index] === items[5] ? undefined : rect));
+    const settledIndex = items.indexOf(settledHeader);
+    expect(strategy({ ...args, rects: rects as typeof args.rects, index: settledIndex })).toEqual({
+      x: 0,
+      y: 0,
+      scaleX: 1,
+      scaleY: 1,
+    });
   });
 });

@@ -212,6 +212,19 @@ const settled = async () => {
   for (const _turn of Array.from({ length: 10 })) await Promise.resolve();
 };
 
+/** Four threads ask. Only three show at a time, so the first one waits, like in a muted tab. */
+async function waiting(app: ReturnType<typeof setup>) {
+  app.setThreads(...NAMES.map((name) => thread(name)));
+  app.start();
+  for (let asking = 1; asking <= NAMES.length; asking += 1) {
+    app.setThreads(
+      ...NAMES.map((name, at) => thread(name, at < asking ? `request-${name}` : null)),
+    );
+    await vi.waitFor(() => expect(app.shown()).toContain(NAMES[asking - 1]));
+  }
+  expect(app.shown()).toEqual(["b", "c", "d"]);
+}
+
 describe("notifications that wait", () => {
   it.each([
     ["was answered on another device", null, ["b", "c"]],
@@ -219,16 +232,7 @@ describe("notifications that wait", () => {
     ["still waits", "request-a", ["b", "c", "a"]],
   ] as const)("an approval that %s", async (_name, request, shown) => {
     using app = setup();
-    app.setThreads(...NAMES.map((name) => thread(name)));
-    app.start();
-    // Only three show at a time, so the first one waits, like in a tab that is muted.
-    for (let asking = 1; asking <= NAMES.length; asking += 1) {
-      app.setThreads(
-        ...NAMES.map((name, at) => thread(name, at < asking ? `request-${name}` : null)),
-      );
-      await vi.waitFor(() => expect(app.shown()).toContain(NAMES[asking - 1]));
-    }
-    expect(app.shown()).toEqual(["b", "c", "d"]);
+    await waiting(app);
     app.setThreads(
       ...NAMES.map((name) => thread(name, name === "a" ? request : `request-${name}`)),
     );
@@ -241,18 +245,6 @@ describe("notifications that wait", () => {
 });
 
 describe("what a waiting notification says", () => {
-  /** Four threads ask, so the first one waits. */
-  async function waiting(app: ReturnType<typeof setup>) {
-    app.setThreads(...NAMES.map((name) => thread(name)));
-    app.start();
-    for (let asking = 1; asking <= NAMES.length; asking += 1) {
-      app.setThreads(
-        ...NAMES.map((name, at) => thread(name, at < asking ? `request-${name}` : null)),
-      );
-      await vi.waitFor(() => expect(app.shown()).toContain(NAMES[asking - 1]));
-    }
-    expect(app.shown()).toEqual(["b", "c", "d"]);
-  }
   const asking = (first: ReturnType<typeof thread>) => [
     first,
     ...NAMES.slice(1).map((name) => thread(name, `request-${name}`)),

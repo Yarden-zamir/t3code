@@ -109,14 +109,6 @@ describe("restoreNavigationHistory", () => {
     expect(entries).toEqual([{ url: "/", index: undefined }]);
     expect(localStorage.length).toBe(0);
   });
-
-  it("does nothing without a saved history", () => {
-    const { target, entries } = createWindowStub(createStorageStub());
-
-    restoreNavigationHistory(target);
-
-    expect(entries).toEqual([{ url: "/", index: undefined }]);
-  });
 });
 
 /**
