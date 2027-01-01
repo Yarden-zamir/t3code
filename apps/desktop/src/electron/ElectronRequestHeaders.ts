@@ -13,7 +13,7 @@ import * as Schema from "effect/Schema";
 import {
   type MainWindowRequestHeaderPolicy,
   REMOTE_REQUEST_URL_PATTERNS,
-  stripDesktopOriginHeaders,
+  rewriteMainWindowRequestHeaders,
 } from "../window/RemoteRequestHeaders.ts";
 
 // The main window uses the default session. The renderer cannot set headers
@@ -75,10 +75,12 @@ function install(webRequest: Electron.WebRequest, appOrigin: string): void {
   installedOn.add(webRequest);
   webRequest.onBeforeSendHeaders({ urls: REMOTE_REQUEST_URL_PATTERNS }, (details, callback) => {
     const headers = requestHeadersForUrl(rules, details.url);
-    const stripped =
-      mainWindowPolicy === null ? undefined : stripDesktopOriginHeaders(mainWindowPolicy, details);
+    const rewritten =
+      mainWindowPolicy === null
+        ? undefined
+        : rewriteMainWindowRequestHeaders(mainWindowPolicy, details);
     if (headers.length === 0) {
-      callback(stripped === undefined ? {} : { requestHeaders: stripped });
+      callback(rewritten === undefined ? {} : { requestHeaders: rewritten });
       return;
     }
     const answer = preflightAnswer({
@@ -89,7 +91,7 @@ function install(webRequest: Electron.WebRequest, appOrigin: string): void {
       rules,
     });
     if (answer !== null) answeredPreflights.set(details.id, answer);
-    const requestHeaders = { ...(stripped ?? details.requestHeaders) };
+    const requestHeaders = { ...(rewritten ?? details.requestHeaders) };
     for (const { name, value } of headers) requestHeaders[name] = value;
     callback({ requestHeaders });
   });

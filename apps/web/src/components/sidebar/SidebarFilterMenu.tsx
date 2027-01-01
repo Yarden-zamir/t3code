@@ -273,7 +273,7 @@ function SidebarFilterValues(props: {
               if (!projectRows.canPin(group) || !projectRows.isPinShortcut(event)) return;
               event.preventDefault();
               event.stopPropagation();
-              projectRows.togglePin(group);
+              if (!event.repeat) projectRows.togglePin(group);
             }}
             onContextMenu={(event) => {
               if (group === null || projectRows === undefined) return;

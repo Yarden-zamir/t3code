@@ -464,6 +464,28 @@ const make = Effect.gen(function* () {
   // `unknown_link` fails a delegated task for good, so only a list from kitshn may say it.
   const linksUnknown = linkError("unreachable", LINKS_UNKNOWN);
 
+  const listLinks = Effect.gen(function* () {
+    const looked = yield* looks(true);
+    const linked = yield* Effect.forEach(looked.links, (link) =>
+      toPeerLink(link.environmentId, link.target).pipe(
+        Effect.map((peerLink): PeerLinkSummary => ({
+          ...peerLink,
+          status: link.answered ? "reachable" : "unreachable",
+        })),
+      ),
+    );
+    const unanswered = yield* Effect.forEach(looked.unanswered, (target) =>
+      toPeerLink(unansweredEnvironmentId(target.machine.id), target).pipe(
+        Effect.map((peerLink): PeerLinkSummary => ({
+          ...peerLink,
+          lastError: notAnswered(target),
+          status: "unreachable",
+        })),
+      ),
+    );
+    return [...linked, ...unanswered];
+  }).pipe(Effect.withSpan("MachinePeers.listLinks"));
+
   const peerLinks = PeerLinks.PeerLinks.of({
     link: Effect.fn("MachinePeers.link")(function () {
       return manualRefused;
@@ -474,27 +496,14 @@ const make = Effect.gen(function* () {
     unlink: Effect.fn("MachinePeers.unlink")(function () {
       return manualRefused;
     }),
-    list: Effect.gen(function* () {
-      const looked = yield* looks(true);
-      const linked = yield* Effect.forEach(looked.links, (link) =>
-        toPeerLink(link.environmentId, link.target).pipe(
-          Effect.map((peerLink): PeerLinkSummary => ({
-            ...peerLink,
-            status: link.answered ? "reachable" : "unreachable",
-          })),
+    list: listLinks,
+    summary: Effect.fn("MachinePeers.linkSummary")(function (environmentId) {
+      return listLinks.pipe(
+        Effect.map((links) =>
+          Option.fromUndefinedOr(links.find((link) => link.environmentId === environmentId)),
         ),
       );
-      const unanswered = yield* Effect.forEach(looked.unanswered, (target) =>
-        toPeerLink(unansweredEnvironmentId(target.machine.id), target).pipe(
-          Effect.map((peerLink): PeerLinkSummary => ({
-            ...peerLink,
-            lastError: notAnswered(target),
-            status: "unreachable",
-          })),
-        ),
-      );
-      return [...linked, ...unanswered];
-    }).pipe(Effect.withSpan("MachinePeers.listLinks")),
+    }),
     // Known identities only: a machine not seen yet is asked once, as `findLink` does.
     names: looks(false).pipe(
       Effect.flatMap(({ links }) =>

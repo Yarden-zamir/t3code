@@ -29,6 +29,9 @@ export const layer = Layer.succeed(
       return refused(MANUAL_LINK_REFUSAL);
     }),
     list: refused(LINKS_FROM_KITSHN),
+    summary: Effect.fn("PeerLinks.summary")(function () {
+      return refused(LINKS_FROM_KITSHN);
+    }),
     names: refused(LINKS_FROM_KITSHN),
     get: Effect.fn("PeerLinks.get")(function () {
       return refused(MANUAL_LINK_REFUSAL);

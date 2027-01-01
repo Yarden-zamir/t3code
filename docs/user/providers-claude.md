@@ -10,7 +10,7 @@ On web and desktop, accounts that you put in one group show as one entry in the 
 
 For a router preset, or an account that shares nothing, use a separate `CLAUDE_CONFIG_DIR`: add a Claude instance with **Add provider** in **Settings → Providers** and point **Config folder** to its own folder (leave empty for the default directory). Always use `CLAUDE_CONFIG_DIR` rather than `HOME` so system keychain paths stay intact.
 
-- Existing threads can only switch between Claude instances sharing the same config directory, or the same `projects` folder in it. **Add account** shares that folder.
+- Existing threads can switch between Claude instances. The Claude session resumes when both instances use the same config directory or link to the same `projects` folder. **Add account** shares that folder. Otherwise a new session starts with the thread's history handed over.
 - Put API keys and endpoint overrides in **Environment variables** (not **Launch arguments**).
 - Paths in `--settings` and `--append-system-prompt-file` expand `~` to the server's home directory; other relative paths resolve from the thread's workspace.
 
