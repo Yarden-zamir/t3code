@@ -124,7 +124,6 @@ import * as LaunchNotices from "./mcp/LaunchNotices.ts";
 import * as McpHttpServer from "./mcp/McpHttpServer.ts";
 import * as WorktreeMcpService from "./mcp/WorktreeMcpService.ts";
 import * as ForkWorktreeRecreate from "./fork/ForkWorktreeRecreate.ts";
-import * as PeerForwarding from "./peer/PeerForwarding.ts";
 import * as CaptainClaims from "./peer/CaptainClaims.ts";
 import * as RemoteDelegation from "./peer/RemoteDelegation.ts";
 import * as PeerClientPairing from "./peer/PeerClientPairing.ts";

@@ -186,6 +186,7 @@ const make = Effect.gen(function* () {
     // Compare with the title the first rename stored; the thread may have been renamed since.
     if (
       dispatched.replayed === true &&
+      command.type === "thread.metadata.update" &&
       command.title !== undefined &&
       metadataEvent?.event.type === "thread.metadata-updated" &&
       metadataEvent.event.payload.title !== command.title

@@ -1172,7 +1172,7 @@ importers:
         version: 1.0.0-alpha.nightly.137.gd4793c40b8b8
       nitro-ui-renderer:
         specifier: 0.6.1
-        version: 0.6.1(patch_hash=fd76b1c32280b9f77eacc41dd1925e1d620640e211047f6c47b40234955c1810)(@types/react@19.3.0)
+        version: 0.6.1(patch_hash=819d6a93ac281a5289cf77a9a578a74b6b599dca010350fba24499deb51b7946)(@types/react@19.3.0)
 
   apps/mobile-nitro/Modules/T3Clerk:
     dependencies:

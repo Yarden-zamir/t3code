@@ -854,7 +854,7 @@ export const Thread = {
       }),
   }),
 
-  archive: (threadId: ThreadId): CommandBuilder => ({
+  archive: (threadId: ThreadId, options: OnlyIfIdle = {}): CommandBuilder => ({
     _tag: "CommandBuilder",
     label: "thread.archive",
     threadId,

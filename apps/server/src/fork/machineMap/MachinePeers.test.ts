@@ -30,7 +30,9 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
 import * as AuthHttp from "../../auth/http.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
+import { RecentEvents } from "../../orchestration-v2/RecentEvents.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
+import * as ThreadViewers from "../../orchestration-v2/ThreadViewers.ts";
 import * as OrchestrationEventStore from "../../persistence/OrchestrationEventStore.ts";
 import { sendBundle } from "../../peer/handoff/ThreadHandoff.ts";
 import * as PeerHttp from "../../peer/http.ts";
@@ -485,7 +487,9 @@ it.live("the thread move upload, the thread relay and the client pairing reach a
           Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({
             eventLogId: "machine-peers-test",
             holdsCursor: () => true,
+            recent: new RecentEvents(0),
           }),
+          ThreadViewers.layer,
         ),
       ),
       Layer.provide(theirGrants),

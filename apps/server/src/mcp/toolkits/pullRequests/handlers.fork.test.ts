@@ -22,6 +22,7 @@ import {
   pullRequestServiceTestLayer,
 } from "../../../../testkit/PullRequestFixtures.ts";
 import { CodexProviderCapabilities } from "../../../orchestration-v2/Adapters/CodexAdapterSupport.ts";
+import * as AgentPullRequestEnds from "../../../orchestration-v2/AgentPullRequestEnds.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../../../orchestration-v2/ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "../../../orchestration-v2/ProviderAdapterRegistry.ts";
@@ -219,7 +220,13 @@ it.effect.each([
       const toolkit = yield* PullRequestsToolkit.pipe(
         Effect.provide(
           McpToolAccess.HandlersLayer.layer(PullRequestsHandlers.layer).pipe(
-            Layer.provide(Layer.merge(PullRequestSyncReactor.layer, PullRequestWatchService.layer)),
+            Layer.provide(
+              Layer.mergeAll(
+                PullRequestSyncReactor.layer,
+                PullRequestWatchService.layer,
+                AgentPullRequestEnds.layer,
+              ),
+            ),
             Layer.provide(layerDependencies),
           ),
         ),

@@ -190,7 +190,7 @@ const layer = McpClientOAuth.layer.pipe(
 
 it.effect("signs a server in, hands sessions its token and refreshes it before it expires", () =>
   Effect.gen(function* () {
-    const mock = yield* oauthServer();
+    const mock = yield* oauthServer({ challengeScope: "mcp", offlineAccess: true });
     const oauth = yield* McpClientOAuth.McpClientOAuth;
     const server: ResolvedMcpServer = {
       name: "logs",

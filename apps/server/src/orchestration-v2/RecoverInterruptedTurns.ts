@@ -13,12 +13,14 @@ import {
   type ProjectId,
   type ThreadId,
 } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
+import {
+  isNativeMaintenanceCommand,
+  type OrchestrationV2Run,
+} from "@t3tools/contracts/orchestrationV2";
 import type { ServerSettings } from "@t3tools/contracts/settings";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
-import { isNativeMaintenanceCommand } from "./CommandPolicy.ts";
 import type { ProjectionRuntimeRecoveryState } from "./ProjectionStore.ts";
 import {
   isRestartContinuationSource,

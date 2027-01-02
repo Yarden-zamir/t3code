@@ -633,7 +633,6 @@ export function createEnvironmentThreadShellAtoms(input: {
     thread: OrchestrationV2ThreadShell,
     subagentRequests: ReadonlyMap<ThreadId, PendingSubagentRequest>,
     connectionPhase: EnvironmentConnectionPhase | undefined,
-    get: Atom.AtomContext,
     remoteWork?: ReadonlySet<string>,
     sideChatWork?: ReadonlySet<ThreadId>,
   ): EnvironmentThreadShell => {

@@ -8327,7 +8327,6 @@
   "afc05571f465a89b": ["Não foi possível iniciar o backend do WSL: ", { "i": 1, "v": "v" }],
   "2b382086196fdd96": "Distro padrão",
   "dd2ebe5b11195240": "Mudanças na exposição na rede reiniciam o backend e precisam ser controladas onde o processo do servidor é iniciado.",
-  "a7f525695195f5b3": "Renomear…",
   "40335d08877bc746": "Aplicando…",
   "84fc63fcbcce915e": "Desativar o Tailscale HTTPS?",
   "ffc4349140138783": "O T3 Code vai reiniciar o backend local sem o Tailscale Serve.",

@@ -7841,7 +7841,6 @@
   "afc05571f465a89b": ["WSL backend couldn't start: ", { "i": 1, "v": "v" }],
   "2b382086196fdd96": "Default distro",
   "dd2ebe5b11195240": "Network exposure changes restart the backend and must be controlled where the server process is launched.",
-  "a7f525695195f5b3": "Rename…",
   "40335d08877bc746": "Applying…",
   "84fc63fcbcce915e": "Disable Tailscale HTTPS?",
   "ffc4349140138783": "T3 Code will restart the local backend without Tailscale Serve.",

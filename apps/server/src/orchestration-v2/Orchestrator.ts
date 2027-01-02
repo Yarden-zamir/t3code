@@ -24051,7 +24051,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       // Fork: a wake and a new watch hold the lock of every lead. The intake lock comes first, so a
       // move to a captain cannot change the leads in between.
       const needsLeads =
-        command.type === "thread.pull-request.watch" ? command.watching : command.wake !== undefined;
+        command.type === "thread.pull-request.watch"
+          ? command.watching
+          : command.wake !== undefined;
       const result = yield* needsLeads
         ? messageIntake.withLock(
             command.threadId,

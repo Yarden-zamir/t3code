@@ -8418,7 +8418,6 @@
   "afc05571f465a89b": ["Le backend WSL n’a pas pu démarrer : ", { "i": 1, "v": "v" }],
   "2b382086196fdd96": "Distribution par défaut",
   "dd2ebe5b11195240": "Les changements d’exposition réseau redémarrent le backend et doivent être gérés là où le processus serveur est lancé.",
-  "a7f525695195f5b3": "Renommer…",
   "40335d08877bc746": "Application…",
   "84fc63fcbcce915e": "Désactiver Tailscale HTTPS ?",
   "ffc4349140138783": "T3 Code va redémarrer le backend local sans Tailscale Serve.",

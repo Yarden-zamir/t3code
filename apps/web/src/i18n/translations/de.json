@@ -8607,7 +8607,6 @@
   "afc05571f465a89b": ["Das WSL-Backend konnte nicht starten: ", { "i": 1, "v": "v" }],
   "2b382086196fdd96": "Standard-Distribution",
   "dd2ebe5b11195240": "Änderungen an der Netzwerkfreigabe starten das Backend neu und müssen dort gesteuert werden, wo der Serverprozess gestartet wird.",
-  "a7f525695195f5b3": "Umbenennen…",
   "40335d08877bc746": "Wird angewendet…",
   "84fc63fcbcce915e": "Tailscale HTTPS deaktivieren?",
   "ffc4349140138783": "T3 Code startet das lokale Backend ohne Tailscale Serve neu.",

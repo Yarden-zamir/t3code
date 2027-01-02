@@ -494,7 +494,6 @@ export function evaluatePullRequestWatch(
   const activeAt = (remark: PullRequestComment) =>
     editIsNews(remark) ? (remark.editedAt ?? remark.createdAt) : remark.createdAt;
   const startedAt = Date.parse(watch.startedAt);
-  const activeAt = (remark: PullRequestComment) => remark.editedAt ?? remark.createdAt;
   // Hosts can stamp remarks to the second, so remarks at the boundary time are told apart by ID.
   // remarksThrough starts at the watch's whole second; a stamp with milliseconds is exact, so one
   // before the start is old.

@@ -9052,7 +9052,6 @@
   "afc05571f465a89b": ["Backend WSL nie mógł wystartować: ", { "i": 1, "v": "v" }],
   "2b382086196fdd96": "Domyślna dystrybucja",
   "dd2ebe5b11195240": "Zmiany ekspozycji sieciowej uruchamiają backend ponownie i muszą być kontrolowane tam, gdzie startuje proces serwera.",
-  "a7f525695195f5b3": "Zmień nazwę…",
   "40335d08877bc746": "Zastosowywanie…",
   "84fc63fcbcce915e": "Wyłączyć Tailscale HTTPS?",
   "ffc4349140138783": "T3 Code uruchomi ponownie lokalny backend bez Tailscale Serve.",

@@ -5188,7 +5188,9 @@ export default function ChatView(props: ChatViewProps) {
                     activeProjectName={activeProject?.title}
                     activeProjectScripts={activeProject ? activeProjectScripts : undefined}
                     preferredScriptId={
-                      activeProject ? (lastInvokedScriptByProjectId[activeProject.id] ?? null) : null
+                      activeProject
+                        ? (lastInvokedScriptByProjectId[activeProject.id] ?? null)
+                        : null
                     }
                     keybindings={keybindings}
                     availableEditors={availableEditors}

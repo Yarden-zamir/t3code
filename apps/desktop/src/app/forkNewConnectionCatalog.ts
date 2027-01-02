@@ -14,6 +14,7 @@ import * as CatalogStore from "./DesktopConnectionCatalogStore.ts";
 const CatalogJson = Schema.fromJsonString(ConnectionCatalogDocument);
 const decodeCatalog = Schema.decodeEffect(CatalogJson);
 const encodeCatalog = Schema.encodeEffect(CatalogJson);
+const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
 
 type Service = CatalogStore.DesktopConnectionCatalogStore["Service"];
 type Protection = CatalogStore.DesktopConnectionCatalogStoreProtectionError;
@@ -59,10 +60,15 @@ export const withRecovery = Effect.fn("desktop.fork.withRecovery")(function* (
   const get: Service["get"] = Effect.gen(function* () {
     const catalog = yield* store.get;
     if (Option.isSome(catalog)) return catalog;
-    const isStored = yield* file.fileSystem
-      .exists(catalogPath)
-      .pipe(Effect.orElseSucceed(() => true));
-    if (!isStored || !(yield* encryptionAvailable)) return catalog;
+    // A file that is not even JSON, such as the NULs that power loss leaves, holds no list to
+    // recover. It reads as empty, and the next save keeps a copy of it.
+    const holdsList = yield* readFile.pipe(
+      Effect.map(
+        (contents) => Option.isSome(contents) && Option.isSome(decodeJson(contents.value)),
+      ),
+      Effect.orElseSucceed(() => true),
+    );
+    if (!holdsList || !(yield* encryptionAvailable)) return catalog;
     return yield* new CatalogStore.DesktopConnectionCatalogStoreDecodeError({
       resource: "encryptedCatalog",
       catalogPath,
@@ -75,7 +81,6 @@ export const withRecovery = Effect.fn("desktop.fork.withRecovery")(function* (
     ),
     Effect.as(true),
     Effect.catchTags({
-      DesktopConnectionCatalogStoreDocumentDecodeError: () => Effect.succeed(false),
       DesktopConnectionCatalogStoreDecodeError: () => Effect.succeed(false),
       SchemaError: () => Effect.succeed(false),
     }),

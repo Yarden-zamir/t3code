@@ -413,6 +413,7 @@ export function ThreadRightPanelView(props: {
         hostRef: threadRef,
         openToolDiff: panel.onOpenToolDiffStable,
         runShellCommand: () => {},
+        focusComposer: () => {},
       }}
       terminal={{
         ...props.terminal,

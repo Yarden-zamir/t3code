@@ -181,34 +181,32 @@ const make = Effect.gen(function* () {
 
   const detectFolder: VcsDriverRegistry["Service"]["detect"] = Effect.fn(
     "VcsDriverRegistry.detect",
-  )(
-    function* (input) {
-      const requestedKind = yield* projectConfig.resolveKind(input);
-      const kind = normalizeDetectionKind(requestedKind);
-      // Submit must never join a speculative probe, which can be cancelled at any time.
-      if (yield* VcsProcess.CheckpointPreparation) {
-        return yield* detectWithDriver(kind, yield* get(kind), input.cwd);
+  )(function* (input) {
+    const requestedKind = yield* projectConfig.resolveKind(input);
+    const kind = normalizeDetectionKind(requestedKind);
+    // Submit must never join a speculative probe, which can be cancelled at any time.
+    if (yield* VcsProcess.CheckpointPreparation) {
+      return yield* detectWithDriver(kind, yield* get(kind), input.cwd);
+    }
+    // Share cached Git probes across explicit checkpoint checks ("git") and project auto-detection.
+    const key = detectionCacheKey(input.cwd, kind);
+    const cached = yield* Cache.get(detectionCache, key);
+    if (cached === null) return null;
+    if (cached.handle === null) {
+      if (yield* hasNoGitEntry(input.cwd)) return null;
+    } else {
+      const disk = yield* readDiskState(input.cwd, cached.handle.repository);
+      if (
+        disk?.repositoryOnDisk &&
+        disk.gitEntries.length === cached.gitEntries.length &&
+        disk.gitEntries.every((exists, index) => exists === cached.gitEntries[index])
+      ) {
+        return cached.handle;
       }
-      // Share cached Git probes across explicit checkpoint checks ("git") and project auto-detection.
-      const key = detectionCacheKey(input.cwd, kind);
-      const cached = yield* Cache.get(detectionCache, key);
-      if (cached === null) return null;
-      if (cached.handle === null) {
-        if (yield* hasNoGitEntry(input.cwd)) return null;
-      } else {
-        const disk = yield* readDiskState(input.cwd, cached.handle.repository);
-        if (
-          disk?.repositoryOnDisk &&
-          disk.gitEntries.length === cached.gitEntries.length &&
-          disk.gitEntries.every((exists, index) => exists === cached.gitEntries[index])
-        ) {
-          return cached.handle;
-        }
-      }
-      yield* Cache.invalidate(detectionCache, key);
-      return (yield* Cache.get(detectionCache, key))?.handle ?? null;
-    },
-  );
+    }
+    yield* Cache.invalidate(detectionCache, key);
+    return (yield* Cache.get(detectionCache, key))?.handle ?? null;
+  });
 
   const detect = onPhysicalFolder(fileSystem, detectFolder);
 

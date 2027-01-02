@@ -434,6 +434,7 @@ describe("snapshot destination ownership", () => {
       defaultProjectRef: null,
       defaultProjectFallbackReady: true,
       handleNewThread: async () => null,
+      handleNewTerminalThread: async () => null,
       routeDraftId: null,
       routeThreadRef: mainThread,
     });
