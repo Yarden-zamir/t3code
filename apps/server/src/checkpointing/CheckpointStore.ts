@@ -173,7 +173,9 @@ export const make = Effect.gen(function* () {
   const isGitRepository: CheckpointStore["Service"]["isGitRepository"] = Effect.fn(
     "CheckpointStore.isGitRepository",
   )(function* (cwd) {
-    return (yield* vcsRegistry.detect({ cwd, requestedKind: "git" }, "strict")) !== null;
+    return (
+      (yield* vcsRegistry.detect({ cwd, requestedKind: "git", failUnreadable: true })) !== null
+    );
   });
 
   const captureCheckpoint: CheckpointStore["Service"]["captureCheckpoint"] = Effect.fn(

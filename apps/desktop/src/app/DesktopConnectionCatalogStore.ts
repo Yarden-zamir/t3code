@@ -14,10 +14,10 @@ import {
   type ConnectionCatalogDocument as RuntimeConnectionCatalogDocumentType,
 } from "@t3tools/client-runtime/platform";
 import type { PersistedSavedEnvironmentRecord } from "@t3tools/contracts/ipc";
+import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { fromLenientJson } from "@t3tools/shared/schemaJson";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
-import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
 import * as FileSystem from "effect/FileSystem";
@@ -55,10 +55,7 @@ const decodeRuntimeConnectionCatalogDocumentJson = Schema.decodeEffect(
 );
 
 const DesktopConnectionCatalogStoreWriteOperation = Schema.Literals([
-  "create-temporary-file-name",
   "encode-document",
-  "create-directory",
-  "write-temporary-file",
   "replace-catalog-file",
   "preserve-undecryptable-catalog",
   "keep-unreadable-catalog",
@@ -114,7 +111,7 @@ export class DesktopConnectionCatalogStoreReadError extends Schema.TaggedError<D
   }
 }
 
-export class DesktopConnectionCatalogStoreDocumentDecodeError extends Schema.TaggedError<DesktopConnectionCatalogStoreDocumentDecodeError>()(
+class DesktopConnectionCatalogStoreDocumentDecodeError extends Schema.TaggedError<DesktopConnectionCatalogStoreDocumentDecodeError>()(
   "DesktopConnectionCatalogStoreDocumentDecodeError",
   {
     catalogPath: Schema.String,
@@ -161,7 +158,6 @@ export class DesktopConnectionCatalogStore extends Context.Service<
     readonly get: Effect.Effect<
       Option.Option<string>,
       | DesktopConnectionCatalogStoreReadError
-      | DesktopConnectionCatalogStoreDocumentDecodeError
       | DesktopConnectionCatalogStoreDecodeError
       | DesktopConnectionCatalogStoreMigrationError
       | DesktopConnectionCatalogStoreProtectionError
@@ -223,58 +219,30 @@ const readDocument = (fileSystem: FileSystem.FileSystem, catalogPath: string) =>
     ),
   );
 
+// Flushes the new contents to disk before the rename. Without that, power lost soon after a
+// save can leave the catalog zero-filled or empty.
 const writeDocument = Effect.fn("desktop.connectionCatalogStore.writeDocument")(function* (input: {
   readonly fileSystem: FileSystem.FileSystem;
   readonly path: Path.Path;
   readonly catalogPath: string;
   readonly contents: string;
-  readonly suffix: string;
   readonly beforeReplace?: Effect.Effect<void, DesktopConnectionCatalogStoreWriteError>;
 }): Effect.fn.Return<void, DesktopConnectionCatalogStoreWriteError> {
-  const directory = input.path.dirname(input.catalogPath);
-  const tempPath = `${input.catalogPath}.${process.pid}.${input.suffix}.tmp`;
-  yield* input.fileSystem.makeDirectory(directory, { recursive: true }).pipe(
-    Effect.mapError(
-      (cause) =>
-        new DesktopConnectionCatalogStoreWriteError({
-          operation: "create-directory",
-          path: directory,
-          cause,
-        }),
-    ),
-  );
-  yield* Effect.gen(function* () {
-    yield* input.fileSystem.writeFileString(tempPath, input.contents).pipe(
-      Effect.mapError(
-        (cause) =>
-          new DesktopConnectionCatalogStoreWriteError({
-            operation: "write-temporary-file",
-            path: tempPath,
-            cause,
-          }),
-      ),
-    );
-    yield* input.beforeReplace ?? Effect.void;
-    yield* input.fileSystem.rename(tempPath, input.catalogPath).pipe(
-      Effect.mapError(
-        (cause) =>
-          new DesktopConnectionCatalogStoreWriteError({
+  yield* writeFileStringAtomically({
+    filePath: input.catalogPath,
+    contents: input.contents,
+    ...(input.beforeReplace === undefined ? {} : { beforeRename: input.beforeReplace }),
+  }).pipe(
+    Effect.provideService(FileSystem.FileSystem, input.fileSystem),
+    Effect.provideService(Path.Path, input.path),
+    Effect.mapError((cause) =>
+      cause._tag === "DesktopConnectionCatalogStoreWriteError"
+        ? cause
+        : new DesktopConnectionCatalogStoreWriteError({
             operation: "replace-catalog-file",
             path: input.catalogPath,
             cause,
           }),
-      ),
-    );
-  }).pipe(
-    Effect.ensuring(
-      input.fileSystem.remove(tempPath, { force: true }).pipe(
-        Effect.catch((error) =>
-          Effect.logWarning("Could not remove a temporary connection catalog file.", {
-            tempPath,
-            error,
-          }),
-        ),
-      ),
     ),
   );
 });
@@ -382,7 +350,6 @@ export const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const safeStorage = yield* ElectronSafeStorage.ElectronSafeStorage;
-  const random = yield* SecureRandom.SecureRandom;
   const savedEnvironments = yield* DesktopSavedEnvironments.DesktopSavedEnvironments;
   const catalogPath = path.join(environment.stateDir, "connection-catalog.json");
   const encryptionAvailable = safeStorage.isEncryptionAvailable.pipe(
@@ -443,13 +410,11 @@ export const make = Effect.gen(function* () {
           }),
       ),
     );
-    const suffix = (yield* random.uuidV4()).replace(/-/g, "");
     yield* writeDocument({
       fileSystem,
       path,
       catalogPath,
       contents: `${encoded}\n`,
-      suffix,
       beforeReplace,
     });
   });
@@ -474,10 +439,9 @@ export const make = Effect.gen(function* () {
         cause,
       });
     if (!(yield* fileSystem.exists(backupPath).pipe(Effect.mapError(preserveError)))) {
-      const suffix = (yield* random.uuidV4()).replace(/-/g, "");
       // Back up the document that failed to decrypt, not the file at `catalogPath`: a
       // concurrent `set` may already have replaced it.
-      yield* writeDocument({ fileSystem, path, catalogPath: backupPath, contents, suffix }).pipe(
+      yield* writeDocument({ fileSystem, path, catalogPath: backupPath, contents }).pipe(
         Effect.mapError(preserveError),
       );
       yield* Effect.logWarning(
@@ -576,7 +540,18 @@ export const make = Effect.gen(function* () {
         return Option.none<string>();
       }
       return yield* decryptDocument(document.value);
-    }).pipe(Effect.withSpan("desktop.connectionCatalogStore.get")),
+    }).pipe(
+      // A save cut short by power loss can leave NULs or an empty file. Read it as empty so local
+      // projects still load. The file stays in place, so later reads skip the legacy records the
+      // user may have removed, and the next save keeps a copy before replacing it.
+      Effect.catchTags({
+        DesktopConnectionCatalogStoreDocumentDecodeError: () =>
+          Effect.logWarning("The desktop connection catalog is unreadable; starting a new one.", {
+            catalogPath,
+          }).pipe(Effect.as(Option.none<string>())),
+      }),
+      Effect.withSpan("desktop.connectionCatalogStore.get"),
+    ),
     set: Effect.fn("desktop.connectionCatalogStore.set")(function* (catalog) {
       if (!(yield* encryptionAvailable)) {
         return false;

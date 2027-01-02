@@ -80,7 +80,10 @@ export function providerInstanceView(
 export function ProviderTitleIcon({
   instance,
   provider,
-}: Pick<Parameters<typeof providerInstanceView>[0], "instance" | "provider">) {
+  badgeText,
+}: Pick<Parameters<typeof providerInstanceView>[0], "instance" | "provider"> & {
+  readonly badgeText: string | undefined;
+}) {
   const accentColor = normalizeProviderAccentColor(instance.accentColor);
   const local = readProviderConfigText(instance.config, "source") === "local";
   return (
@@ -98,6 +101,7 @@ export function ProviderTitleIcon({
       }
       customIcon={instance.customIcon ?? provider?.customIcon}
       showBadge={Boolean(accentColor)}
+      badgeText={badgeText}
       className="h-5 min-w-5"
       size="compact"
       iconClassName="size-4 text-foreground/80"

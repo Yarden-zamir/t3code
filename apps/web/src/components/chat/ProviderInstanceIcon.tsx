@@ -2,7 +2,7 @@ import { type CSSProperties, memo } from "react";
 
 import {
   normalizeProviderAccentColor,
-  providerAccentForegroundColor,
+  providerAccentTagColors,
   providerInstanceGlyphs,
   providerInstanceInitials,
   providerInstanceTabMetrics,
@@ -94,6 +94,17 @@ function resolveProviderInstanceAcpRegistryIconUrl(input: {
   );
 }
 
+function accentTagStyle(accentColor: string) {
+  const light = providerAccentTagColors(accentColor, "light");
+  const dark = providerAccentTagColors(accentColor, "dark");
+  return {
+    "--tag-fill-light": light.fill,
+    "--tag-letters-light": light.letters,
+    "--tag-fill-dark": dark.fill,
+    "--tag-letters-dark": dark.letters,
+  } as CSSProperties;
+}
+
 export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   driverKind: ProviderDriverKind;
   displayName: string;
@@ -125,10 +136,7 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   const indicatorBackground = props.indicatorBackground ?? "var(--card)";
   const accentColor = normalizeProviderAccentColor(props.accentColor);
   const accentStyle = accentColor
-    ? ({
-        "--provider-accent": accentColor,
-        "--provider-accent-foreground": providerAccentForegroundColor(accentColor),
-      } as CSSProperties)
+    ? ({ "--provider-accent": accentColor } as CSSProperties)
     : undefined;
   const badgeContent = props.badgeContent ?? "initials";
   const iconClassName = cn(props.size === "compact" && "size-3.5", props.iconClassName);
@@ -157,7 +165,7 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
           "pointer-events-none z-30 flex shrink-0 items-center justify-center font-bold leading-none tracking-wide whitespace-nowrap",
           inline ? "relative self-end" : "absolute",
           accentColor
-            ? "bg-(--provider-accent) text-(--provider-accent-foreground)"
+            ? "bg-(--tag-fill-light) text-(--tag-letters-light) dark:bg-(--tag-fill-dark) dark:text-(--tag-letters-dark)"
             : "text-foreground",
         )}
         style={{
@@ -169,7 +177,7 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
           fontSize: rem(tab.fontSize),
           boxShadow: `0 0 0 ${rem(tab.ring)} ${indicatorBackground}`,
           ...(accentColor
-            ? {}
+            ? accentTagStyle(accentColor)
             : {
                 background:
                   "light-dark(color-mix(in srgb, var(--foreground) 10%, var(--background)), color-mix(in srgb, var(--foreground) 24%, var(--background)))",

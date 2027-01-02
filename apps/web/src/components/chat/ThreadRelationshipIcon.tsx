@@ -64,7 +64,7 @@ export function ThreadRelationshipIcon({
   driver?: ProviderDriverKind | undefined;
   provider?: ServerProvider | undefined;
   providerEntries?: ReadonlyArray<ProviderInstanceEntry>;
-  /** For rows that can't take `providerEntries` but sit in the same list as rows that do. */
+  /** Whether any row in the same list may draw a badge, when `providerEntries` alone can't tell. */
   anyInstanceBadge?: boolean;
   status: string | null;
   fallbackIcon?: LucideIcon;
@@ -85,6 +85,7 @@ export function ThreadRelationshipIcon({
           acpRegistryIconUrl={entry?.acpRegistryIconUrl ?? provider?.iconUrl}
           customIcon={entry?.customIcon ?? provider?.customIcon}
           showBadge={showInstanceBadge}
+          badgeText={entry?.initials}
           size="compact"
           iconClassName={iconClassName}
           className="z-auto"

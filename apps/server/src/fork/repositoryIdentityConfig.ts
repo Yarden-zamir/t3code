@@ -14,13 +14,14 @@ export const PREFERRED_REMOTE_NAMES = {
   "origin-first": ["origin", "upstream"],
 } as const satisfies Record<RemoteOrder, ReadonlyArray<string>>;
 
-/** A repository without a usable remote, as the identity cache keeps it. */
-export interface Miss {
+/** What Git said about a repository. `identity` is null for one without a usable remote. */
+export interface Answer {
+  readonly identity: unknown;
   readonly stamp: string | undefined;
-  /** The `include` and `remote` lines that Git printed. */
-  readonly config?: string;
+  /** The `include` and `remote` lines that Git printed for a miss. */
+  readonly config?: string | undefined;
   /** The included file that `stamp` holds next to the repository's own files. */
-  readonly include?: string;
+  readonly include?: string | undefined;
 }
 
 /**
@@ -42,14 +43,13 @@ function onlyInclude(
 }
 
 /** Lets a miss hold until the one file that the repository's Git config includes changes. */
-export const watchInclude = <M extends Miss>(
-  MissClass: new (fields: Miss) => M,
+export const watchInclude = (
   statStamp: (file: string) => Effect.Effect<string | undefined>,
   path: Pick<Path.Path, "isAbsolute">,
 ) => {
   // HOME, XDG_CONFIG_HOME and GIT_CONFIG_* cannot change while the server runs: startup fills in
   // HOME before any service exists, and later refreshes write only LOGIN_SHELL_ENV_NAMES.
-  const includeOf = (miss: Miss) =>
+  const includeOf = (miss: Answer) =>
     onlyInclude(miss.config ?? "", process.env.HOME, path.isAbsolute);
 
   /** The stamp of the repository's own files with that of the included file, if both exist. */
@@ -68,25 +68,24 @@ export const watchInclude = <M extends Miss>(
    * its stamp, so a change during it is seen like any later change.
    */
   const read =
-    <A, E, R>(readGit: (stamp: string | undefined) => Effect.Effect<A | M, E, R>) =>
+    <A extends Answer, E, R>(readGit: (stamp: string | undefined) => Effect.Effect<A, E, R>) =>
     (own: Effect.Effect<string | undefined>) =>
       Effect.gen(function* () {
         const first = yield* Effect.flatMap(own, readGit);
-        if (!(first instanceof MissClass)) return first;
+        if (first.identity !== null) return first;
         const include = includeOf(first);
         const watched = include === undefined ? undefined : yield* stamp(own, include);
-        if (include === undefined || watched === undefined)
-          return new MissClass({ stamp: first.stamp });
+        if (include === undefined || watched === undefined) return first;
         const second = yield* readGit(watched);
-        if (!(second instanceof MissClass)) return second;
-        return new MissClass(
-          includeOf(second) === include ? { stamp: watched, include } : { stamp: undefined },
-        );
+        if (second.identity !== null) return second;
+        return includeOf(second) === include
+          ? { ...second, stamp: watched, include }
+          : { ...second, stamp: undefined };
       });
 
-  /** Whether nothing that the miss was read from has changed. */
-  const holds = (miss: Miss, own: Effect.Effect<string | undefined>) =>
-    Effect.map(stamp(own, miss.include), (current) => current === miss.stamp);
+  /** Whether nothing that the answer was read from has changed. */
+  const holds = (answer: Answer, own: Effect.Effect<string | undefined>) =>
+    Effect.map(stamp(own, answer.include), (current) => current === answer.stamp);
 
   return { holds, read };
 };

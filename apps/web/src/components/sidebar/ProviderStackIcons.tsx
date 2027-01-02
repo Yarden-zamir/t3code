@@ -10,7 +10,7 @@ export type ProviderStackEntry = Pick<
   | "acpRegistryAgentId"
   | "acpRegistryIconUrl"
   | "customIcon"
->;
+> & { readonly initials?: string | undefined };
 
 /** Fork: a thread's providers, oldest first, with the current one last and in full color. */
 export function ProviderStackIcons(props: {
@@ -28,6 +28,7 @@ export function ProviderStackIcons(props: {
       acpRegistryIconUrl={current.acpRegistryIconUrl}
       customIcon={current.customIcon}
       showBadge={props.showCurrentBadge}
+      badgeText={current.initials}
       size="compact"
       iconClassName="opacity-60"
     />

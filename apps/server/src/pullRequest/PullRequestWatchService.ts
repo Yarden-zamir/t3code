@@ -172,7 +172,8 @@ const make = Effect.gen(function* () {
         (link) => link.source !== "stack-dismissed" && threadPullRequestKeysEqual(link, key),
       );
     if (watching) {
-      if (thread.delegatedFrom != null)
+      // A thread that a captain on another machine took over sees its own pull requests through.
+      if (thread.delegatedFrom != null && thread.delegatedFrom.claimId === undefined)
         return yield* new PullRequestWatchRefusedError({ watcherId: null });
       const watcher = yield* findWatcher(PullRequestWatchFailedError, thread, target, before);
       if (watcher?.isSubagentOfCaller)
@@ -245,6 +246,9 @@ const make = Effect.gen(function* () {
           ...(watching && checksPendingAtStart !== undefined
             ? { checksPending: checksPendingAtStart }
             : {}),
+          ...(watching &&
+            !wasWatching &&
+            checksStateAtStart === undefined && { checksUnknown: true }),
         })
         .pipe(
           Effect.catchCause((cause) =>

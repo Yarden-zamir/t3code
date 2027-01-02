@@ -22,7 +22,7 @@ import { useOrderWhileOpen } from "../../hooks/useOrderWhileOpen";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { AppIcon } from "../AppIcon";
 import { ShortcutHint } from "../focusLevels/ShortcutHint";
-import { ProjectEnvironmentBadge } from "../ProjectEnvironmentBadge";
+import { ProjectEnvironmentBadge, ProjectOfflineLabel } from "../ProjectEnvironmentBadge";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { ProjectPinButton } from "../ProjectPinButton";
 import { filterMenuSummary, flipFilterOperator, type FilterOperator } from "../filters/FilterChip";
@@ -291,6 +291,7 @@ function SidebarFilterValues(props: {
                 />
               ) : null}
               <span className="min-w-0 flex-1 truncate">{option.label}</span>
+              {group?.offline ? <ProjectOfflineLabel /> : null}
               {group && projectRows?.environmentBadge ? (
                 <ProjectEnvironmentBadge group={group} {...projectRows.environmentBadge} />
               ) : null}

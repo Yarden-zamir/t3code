@@ -119,6 +119,8 @@ const TERMINAL_OAUTH_ERRORS: ReadonlySet<string> = new Set(["invalid_grant"]);
 const REQUEST_TIMEOUT = "15 seconds";
 
 const stringOf = (value: unknown) => (typeof value === "string" ? value : undefined);
+const strings = (value: unknown): ReadonlyArray<string> =>
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 
 /** The body as text, or undefined once it passes `MAX_RESPONSE_BYTES`; it is read no further. */
 const readCapped = <E>(body: Stream.Stream<Uint8Array, E>) =>
@@ -241,7 +243,6 @@ function discoveryFrom(
   const authorizationEndpoint = endpoint(authServer?.authorization_endpoint);
   const tokenEndpoint = endpoint(authServer?.token_endpoint);
   if (authorizationEndpoint === undefined || tokenEndpoint === undefined) return null;
-  const scopes = authServer?.scopes_supported;
   const methods = authServer?.token_endpoint_auth_methods_supported;
   return {
     resource,
@@ -251,7 +252,7 @@ function discoveryFrom(
     // Like the token endpoint, wherever the issuer's verified metadata puts it: registration
     // sends no secret, and any secret it issues is the issuer's own.
     registrationEndpoint: endpoint(authServer?.registration_endpoint),
-    offlineAccess: Array.isArray(scopes) && scopes.includes("offline_access"),
+    offlineAccess: strings(authServer?.scopes_supported).includes("offline_access"),
     // RFC 8414 §2: without the list, the server takes `client_secret_basic`.
     basicAuthOnly:
       methods === undefined ||

@@ -37,6 +37,7 @@ export type ComposerSlashCommand =
   | "btw"
   | "clear"
   | "fork"
+  | "captain"
   | "wrapped";
 /** Fork: `nextUnread` sends like `background` on a thread, then opens the next unread thread. */
 export type ComposerSubmissionIntent =

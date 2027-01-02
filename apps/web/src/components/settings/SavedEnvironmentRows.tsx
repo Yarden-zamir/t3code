@@ -1,7 +1,7 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { SessionPermissions } from "./SessionPermissions";
-import { objectMenuEntriesProps } from "../../objectMenu";
+import { type ObjectMenuEntry, objectMenuEntriesProps } from "../../objectMenu";
 import { ObjectMenuEntryItems } from "../ObjectMenuEntryItems";
 import {
   ChevronRightIcon,
@@ -26,6 +26,7 @@ import {
   hasSavedBearerRoute,
   connectionErrorText,
   connectionStatusText,
+  connectionStatusTitle,
   environmentMcpUrl,
   localEnvironmentMcpUrl,
   type ConnectionCatalogEntry,
@@ -48,7 +49,12 @@ import {
   useConnectionDiagnosis,
 } from "./ConnectionDiagnosisDetails";
 import { usePreparedConnection } from "~/state/session";
-import { EnvironmentRow, environmentTransportLabel } from "./EnvironmentRow";
+import { useSetEnvironmentPinned } from "~/hooks/useEnvironmentPin";
+import {
+  EnvironmentRow,
+  EnvironmentTransportLabel,
+  environmentTransportLabel,
+} from "./EnvironmentRow";
 import { Menu, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Switch } from "../ui/switch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -67,7 +73,7 @@ import { accessSettingTarget, tunnelOffQuestion } from "@t3tools/client-runtime/
 import { requestConfirmDialog } from "~/confirmDialog";
 import { useAccessSettingsEnvironment } from "./AccessSettingsSection";
 import { useCloudLinkController } from "~/cloud/useCloudLinkController";
-import { usePrimaryCloudLinkState } from "~/cloud/cloudLinkState";
+import { useCloudLinkStatePoll, usePrimaryCloudLinkState } from "~/cloud/cloudLinkState";
 import { t3ConnectMcpUrl } from "@t3tools/client-runtime/t3-connect-state";
 import { useManagedTunnelUsage } from "~/cloud/managedRelayState";
 import { useT3ConnectAccountPage } from "../clerk/T3ConnectAccountPages";
@@ -93,7 +99,6 @@ type SavedBackendListRowProps = {
   environment: EnvironmentPresentation;
   removingEnvironmentId: EnvironmentId | null;
   onSetEnabled: (environmentId: EnvironmentId, enabled: boolean) => void;
-  onSetPinned: (environmentId: EnvironmentId, pinned: boolean) => void;
   onRemove: (environment: EnvironmentPresentation) => void;
   onAddRoute: (environment: EnvironmentPresentation) => void;
   /** The map's details open on a machine's routes; the list keeps them folded. */
@@ -172,7 +177,6 @@ export function SavedBackendListRow({
   environment,
   removingEnvironmentId,
   onSetEnabled,
-  onSetPinned,
   onRemove,
   onAddRoute,
   initialRoutesOpen = false,
@@ -182,7 +186,7 @@ export function SavedBackendListRow({
   const [routesOpen, setRoutesOpen] = useState(initialRoutesOpen);
   const [permissionsOpen, setPermissionsOpen] = useState(false);
   const [diagnosisOpen, setDiagnosisOpen] = useState(false);
-  const [renameOpen, setRenameOpen] = useState(false);
+  const pin = useEnvironmentPinAction(environment);
   const environmentId = environment.environmentId;
   const unsupported = environment.connection.phase === "unsupported";
   const blocked = unsupported && !hasSavedBearerRoute(environment.entry);
@@ -288,26 +292,7 @@ export function SavedBackendListRow({
       : ""
   }`;
 
-  const environmentEntries = [
-    environment.pinned
-      ? {
-          label: gt({ context: "verb, unpin an environment" })`Unpin`,
-          icon: "pin-off",
-          menuIcon: <PinOffIcon />,
-          run: () => onSetPinned(environmentId, false),
-        }
-      : {
-          label: gt({ context: "verb, pin an environment" })`Pin`,
-          icon: "pin",
-          menuIcon: <PinIcon />,
-          run: () => onSetPinned(environmentId, true),
-        },
-    {
-      label: gt`Rename…`,
-      icon: "pencil",
-      menuIcon: <PencilIcon />,
-      run: () => setRenameOpen(true),
-    },
+  const moreEntries: ReadonlyArray<ObjectMenuEntry | null> = [
     {
       label: routesOpen ? gt`Hide routes` : gt`Routes`,
       menuIcon: <RouteIcon />,
@@ -510,14 +495,10 @@ export function SavedBackendListRow({
                   ? gt`Unpin ${{ label: environment.label }}`
                   : gt`Pin ${{ label: environment.label }}`
               }
-              onClick={() => onSetPinned(environmentId, !environment.pinned)}
+              onClick={pin.toggle}
             />
           }
-          label={
-            environment.pinned
-              ? gt({ context: "verb, unpin an environment" })`Unpin`
-              : gt({ context: "verb, pin an environment" })`Pin`
-          }
+          label={pin.label}
         >
           {environment.pinned ? (
             <>
@@ -545,6 +526,61 @@ export function SavedBackendListRow({
         }
         label={blocked ? gt`Client not supported` : enabled ? gt`Switch off` : gt`Switch on`}
       />
+      <EnvironmentActionsMenu
+        environment={environment}
+        disabled={isRemoving}
+        ariaLabel={gt`More actions for ${{ label: environment.label }}`}
+        moreEntries={moreEntries}
+      />
+    </EnvironmentRow>
+  );
+}
+
+function useEnvironmentPinAction({ environmentId, pinned }: EnvironmentPresentation) {
+  const gt = useGT();
+  const setPinned = useSetEnvironmentPinned();
+  return {
+    toggle: () => setPinned(environmentId, !pinned),
+    label: pinned
+      ? gt({ context: "verb, unpin an environment" })`Unpin`
+      : gt({ context: "verb, pin an environment" })`Pin`,
+  };
+}
+
+export function EnvironmentActionsMenu({
+  environment,
+  disabled = false,
+  ariaLabel,
+  moreEntries = [],
+}: {
+  readonly environment: EnvironmentPresentation;
+  readonly disabled?: boolean;
+  readonly ariaLabel?: string;
+  readonly moreEntries?: ReadonlyArray<ObjectMenuEntry | null>;
+}) {
+  const gt = useGT();
+  const pin = useEnvironmentPinAction(environment);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const { environmentId } = environment;
+  const serverConfig =
+    environment.connection.phase === "connected" ? environment.serverConfig : null;
+  const environmentEntries = [
+    {
+      label: pin.label,
+      icon: environment.pinned ? "pin-off" : "pin",
+      menuIcon: environment.pinned ? <PinOffIcon /> : <PinIcon />,
+      run: pin.toggle,
+    },
+    {
+      label: gt`Rename…`,
+      icon: "pencil",
+      menuIcon: <PencilIcon />,
+      run: () => setRenameOpen(true),
+    },
+    ...moreEntries,
+  ];
+  return (
+    <>
       <Menu>
         <MenuTrigger
           {...objectMenuEntriesProps(environmentEntries)}
@@ -553,8 +589,8 @@ export function SavedBackendListRow({
               type="button"
               variant="ghost-muted"
               size="icon-xs"
-              disabled={isRemoving}
-              aria-label={gt`More actions for ${{ label: environment.label }}`}
+              disabled={disabled}
+              aria-label={ariaLabel ?? gt`More actions for this machine`}
             />
           }
         >
@@ -572,12 +608,41 @@ export function SavedBackendListRow({
       <RenameEnvironmentDialog
         open={renameOpen}
         onOpenChange={setRenameOpen}
-        target={{
-          environmentId,
-          label: environment.label,
-          serverConfig: isConnected ? environment.serverConfig : null,
-        }}
+        target={{ environmentId, label: environment.label, serverConfig }}
       />
+    </>
+  );
+}
+
+export function LocalEnvironmentRow({
+  environment,
+}: {
+  readonly environment: EnvironmentPresentation;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  return (
+    <EnvironmentRow
+      kind={resolveEnvironmentMachineKind(environment.serverConfig)}
+      label={environment.label}
+      subtitle={
+        <>
+          <EnvironmentTransportLabel environment={environment} />
+          {" · "}
+          {connectionStatusTitle(environment.connection, m)}
+          {environment.serverConfig
+            ? ` · ${
+                environment.connection.phase === "connected"
+                  ? environment.serverConfig.environment.serverVersion
+                  : gt`Last known host version ${{ version: environment.serverConfig.environment.serverVersion }}`
+              }`
+            : ""}
+        </>
+      }
+    >
+      {environment.entry.target._tag === "PrimaryConnectionTarget" ? (
+        <EnvironmentActionsMenu environment={environment} />
+      ) : null}
     </EnvironmentRow>
   );
 }
@@ -783,20 +848,18 @@ function ConfiguredCloudLinkRow({
       <T>Sign in</T>
     </Button>
   );
-  const refreshLinkState = useEffectEvent(cloudLinkState.refresh);
   // The onboarding dialog keeps this atom mounted from app start, so its revalidate-on-mount never
   // fires for this row. Refresh on open, but leave a read that is still running to answer.
   const refreshOnOpen = useEffectEvent(() => {
     if (!cloudLinkState.isPending) cloudLinkState.refresh();
   });
-  // The server rechecks reachability when the tunnel's 30 s readiness poll changes.
-  // Poll while mounted, so a failed read does not stop later ones.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refreshes the cloud link state on open and every 30 s while mounted
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refreshes the cloud link state once when this row opens
   useEffect(() => {
     refreshOnOpen();
-    const interval = window.setInterval(() => refreshLinkState(), 30_000);
-    return () => window.clearInterval(interval);
   }, []);
+  // The server rechecks reachability when the tunnel's 30 s readiness poll changes.
+  // Poll while mounted and visible, so a failed read does not stop later ones.
+  useCloudLinkStatePoll(cloudLinkState.refresh, 30_000);
   const reachability = managedTunnelActive ? cloudLinkState.data?.reachability : undefined;
   const reachabilityStatus =
     reachability?.status === "reachable" ? (

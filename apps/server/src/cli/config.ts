@@ -582,6 +582,9 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     logWebSocketEvents,
     tailscaleServeEnabled,
     tailscaleServePort,
+    ...(Option.contains(normalizedFlags.tailscaleServeEnabled, true)
+      ? { tailscaleServeRequested: true }
+      : {}),
     ...(tunnelPairingUrl === undefined ? {} : { tunnelPairingUrl }),
     ...(trustedBrowserOrigins.length === 0 ? {} : { trustedBrowserOrigins }),
   };

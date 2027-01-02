@@ -201,6 +201,8 @@ it.effect("signs a server in, hands sessions its token and refreshes it before i
     const { authorizationUrl } = yield* oauth.start(server);
     const approved = new URL(authorizationUrl);
     assert.strictEqual(approved.searchParams.get("client_id"), "registered");
+    // Only the issuer lists offline access; without it an OpenID Connect issuer sends no refresh token.
+    assert.strictEqual(approved.searchParams.get("scope"), "mcp offline_access");
     const callback = new URL(approved.searchParams.get("redirect_uri")!);
     assert.strictEqual(callback.hostname, "127.0.0.1");
     callback.searchParams.set("code", "c");
